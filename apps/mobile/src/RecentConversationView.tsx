@@ -16,7 +16,7 @@ import type{OwnMessageStatus}from './own-message-status-binding.ts';
 import type{createConversationAudioPlayback}from './conversation-audio-playback.ts';
 export type AudioPlaybackFactory=(messageId:string)=>ReturnType<typeof createConversationAudioPlayback>;
 import{searchOlderMessages}from './search-older-messages.ts';
-import{searchLoadedMessages,loadedMessageContext}from './loaded-message-search.ts';
+import{createLoadedMessageSearch}from './loaded-message-search.ts';
 import{createOlderPageGesture}from './older-page-gesture.ts';
 import {useMediaWindowCovered} from './MediaWindow.tsx';
 import type {MessageVisibilityObserver} from './message-visibility-proof.ts';
@@ -460,15 +460,18 @@ const s=StyleSheet.create({removedBody:{fontStyle:'italic',color:'#52675A'},sele
 
 /** Results are read-only; no visibility observer or read receipt attaches here. */
 export function LoadedMessageSearchView({rows,current,onClose,host}:{host?:Host;rows:readonly HistoryMessage[];current:()=>boolean;onClose:()=>void}){
- const [query,setQuery]=useState(''),results=useMemo(()=>searchLoadedMessages(rows,query),[rows,query]);
+ const [query,setQuery]=useState('');
+ const search=useMemo(()=>createLoadedMessageSearch(rows,query),[host,rows,query]);
+ const results=search.matches;
  const [selection,setSelection]=useState<{host:Host|undefined;query:string;id:string}|null>(null);
- const context=selection?.host===host&&selection?.query===query?loadedMessageContext(rows,query,selection.id):null;
+ const context=useMemo(()=>selection?.host===host&&selection?.query===query?search.context(selection.id):null,
+   [host,query,search,selection]);
  const expansion=useRef(0),term=useRef(query);term.current=query;
  const [progress,setProgress]=useState<string|null>(null),[expanding,setExpanding]=useState(false);
  useLayoutEffect(()=>()=>{expansion.current++;},[host]);
  const change=(value:string)=>{if(!current())return;expansion.current++;term.current=value;setExpanding(false);setProgress(null);setSelection(null);setQuery(value);};
  const close=()=>{if(current()){expansion.current++;onClose();}};
- const openContext=(id:string)=>{if(!current()||term.current!==query||!loadedMessageContext(rows,query,id))return;expansion.current++;setExpanding(false);setProgress(null);setSelection({host,query,id});};
+ const openContext=(id:string)=>{if(!current()||term.current!==query||!results.some(row=>row.id===id))return;expansion.current++;setExpanding(false);setProgress(null);setSelection({host,query,id});};
  const leaveContext=()=>{if(current())setSelection(null);};
  const expand=async()=>{
   if(!host||expanding||!current()||!query.trim())return;

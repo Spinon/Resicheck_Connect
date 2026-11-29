@@ -11,7 +11,23 @@ const clipKey=(s:CacheScope,c:AudioTransferRead)=>{if(s.companyId!==c.companyId|
 export function createRecordConversationCache(store:PrivateCacheStore,now:()=>number){
  const records=store.records!;let user:string|null=null,state:CacheRecordState|null=null,version=0,writeVersion=0,ready=false,failed=false,queue=Promise.resolve(),hydrating=Promise.resolve();const listeners=new Set<()=>void>();
  let view:Readonly<{bytes:number;messageBytes:number;audioBytes:number;imageBytes:number;images:number;conversations:number;audios:number;automatic:boolean;ready:boolean;failed:boolean;revision:number;limitMb:number;limitBytes:number;availableBytes:number|null;segmented:boolean}>=Object.freeze({bytes:0,messageBytes:0,audioBytes:0,imageBytes:0,images:0,conversations:0,audios:0,automatic:false,ready:false,failed:false,revision:0,limitMb:CACHE_DEFAULT_MB,limitBytes:CACHE_DEFAULT_MB*1048576,availableBytes:null as number|null,segmented:true});
- function emit(){const rows=user&&state?state.records:[],messageBytes=rows.filter(x=>x.kind==='page').reduce((n,x)=>n+x.bytes,0),audioBytes=rows.filter(x=>x.kind==='audio').reduce((n,x)=>n+x.bytes,0),imageBytes=rows.filter(x=>x.kind==='image').reduce((n,x)=>n+x.bytes,0);view=Object.freeze({bytes:messageBytes+audioBytes+imageBytes,messageBytes,audioBytes,imageBytes,images:rows.filter(x=>x.kind==='image').length,conversations:rows.filter(x=>x.kind==='page').length,audios:rows.filter(x=>x.kind==='audio').length,automatic:!!user&&!!state?.automatic,ready,failed,revision:view.revision+1,limitMb:state?.limitMb??CACHE_DEFAULT_MB,limitBytes:state?.limitBytes??CACHE_DEFAULT_MB*1048576,availableBytes:state?.availableBytes??null,segmented:true});for(const f of [...listeners])try{f();}catch{}}
+ function emit(){
+  let messageBytes=0,audioBytes=0,imageBytes=0,conversations=0,audios=0,images=0;
+  if(user&&state){
+   for(const record of state.records){
+    switch(record.kind){
+     case 'page': conversations++; messageBytes+=record.bytes; break;
+     case 'audio': audios++; audioBytes+=record.bytes; break;
+     case 'image': images++; imageBytes+=record.bytes; break;
+    }
+   }
+  }
+  view=Object.freeze({bytes:messageBytes+audioBytes+imageBytes,messageBytes,audioBytes,imageBytes,
+   images,conversations,audios,automatic:!!user&&!!state?.automatic,ready,failed,revision:view.revision+1,
+   limitMb:state?.limitMb??CACHE_DEFAULT_MB,limitBytes:state?.limitBytes??CACHE_DEFAULT_MB*1048576,
+   availableBytes:state?.availableBytes??null,segmented:true});
+  for(const listener of [...listeners])try{listener();}catch{}
+ }
  function accept(next:CacheRecordState,external=false){if(!validRecordState(next))throw Error('Cache unavailable');if(external&&state&&next.generation!==state.generation){version++;writeVersion++;}state=next;}
  const current=(s:CacheScope)=>ready&&user===s.userId&&[s.userId,s.companyId,s.conversationId].every(cacheUser);
  async function refresh(){if(!user)return;const u=user;let next=await records.open(u);if(user!==u)return;if(next.records.reduce((n,x)=>n+x.bytes,0)>next.limitBytes)next=await records.apply(u,next.generation,{});if(user===u){accept(next,true);failed=false;emit();}}
@@ -28,7 +44,17 @@ export function createRecordConversationCache(store:PrivateCacheStore,now:()=>nu
   async page(s:CacheScope){await hydrating;if(!current(s))return null;try{await refresh();if(!current(s)||!state)return null;const u=user!,gen=state.generation,bytes=await records.get(u,gen,pageKey(s));if(!bytes)return null;try{if(!current(s)||state.generation!==gen)return null;const page=JSON.parse(decoder.decode(bytes));if(!Array.isArray(page.items)||page.items.length>10000||typeof page.hasOlder!=='boolean')throw Error();return page as RecentHistoryPage;}finally{bytes.fill(0);}}catch{failed=true;emit();return null;}},
   putPage(s:CacheScope,page:RecentHistoryPage,ticket:number,removed?:boolean){if(ticket!==version||!current(s)||page.items.length>10000)return;const bytes=encoder.encode(JSON.stringify(page));if(bytes.length>CACHE_RECORD_MAX){bytes.fill(0);return;}void enqueue({...(removed?{removePrefix:clipPrefix(s)}:{}),put:{key:pageKey(s),kind:'page',bytes}}).then(()=>removed?enqueue({removePrefix:imagePrefix(s)}):undefined).catch(()=>{});},
   async audio(s:CacheScope,c:AudioTransferRead){await hydrating;if(!current(s))return null;try{await refresh();if(!current(s)||!state)return null;const b=await records.get(user!,state.generation,clipKey(s,c));if(b&&(!current(s)||b.length!==c.byteLength)){b.fill(0);return null;}return b;}catch{failed=true;emit();return null;}},
-  async hasImage(s:CacheScope,messageId:string){await hydrating;await queue;if(!current(s))return false;try{await refresh();return current(s)&&!!state?.records.some(x=>x.kind==='image'&&x.key===imageKey(s,messageId));}catch{return false;}},
+  async hasImage(s:CacheScope,messageId:string){
+   await hydrating;
+   await queue;
+   if(!current(s))return false;
+   try{
+    await refresh();
+    if(!current(s)||!state)return false;
+    const key=imageKey(s,messageId);
+    return state.records.some(record=>record.kind==='image'&&record.key===key);
+   }catch{return false;}
+  },
   async image(s:CacheScope,messageId:string){await hydrating;await queue;if(!current(s))return null;try{await refresh();if(!current(s)||!state)return null;const generation=state.generation,b=await records.get(user!,generation,imageKey(s,messageId));if(!b)return null;try{if(!current(s)||state?.generation!==generation)return null;return unpackReceivedImage({companyId:s.companyId,conversationId:s.conversationId,messageId},b);}finally{b.fill(0);}}catch{failed=true;emit();return null;}},
   putImage(s:CacheScope,descriptor:ImageDescriptor,b:Uint8Array,ticket:number){if(ticket!==version||!current(s)||descriptor.companyId!==s.companyId||descriptor.conversationId!==s.conversationId)return;try{const bytes=packReceivedImage(descriptor,b);void enqueue({put:{key:imageKey(s,descriptor.messageId),kind:'image',bytes}}).catch(()=>{});}catch{}},
   purgeImage(s:CacheScope,messageId:string){if(!current(s))return;version++;writeVersion++;void enqueue({removePrefix:imageKey(s,messageId)},true).catch(()=>{});},

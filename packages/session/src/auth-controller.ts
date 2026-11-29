@@ -7,6 +7,8 @@ type Status = 'signed-out' | 'authenticating' | 'refreshing' | 'authenticated' |
 export type AuthView = Readonly<{ status: Status; userId: string | null; companyId: string | null; companyLoading: boolean; error: string | null }>;
 type Dependencies<L extends AccessLease> = {
   provider: {
+    verifyCode?: (code:string, signal:AbortSignal) => PromiseLike<unknown>;
+    cancelFactor?: () => void;
     signIn: (credentials: Readonly<{ email: string; password: string }>, signal: AbortSignal) => PromiseLike<unknown>;
     refresh: (refreshToken: string, signal: AbortSignal) => PromiseLike<unknown>;
     restore?: (signal: AbortSignal) => PromiseLike<unknown|null>;
@@ -218,6 +220,11 @@ export function createAuthController<L extends AccessLease>(deps: Dependencies<L
     const credentials = Object.freeze({ email: email.trim(), password });
     return authenticate(signal => deps.provider.signIn(credentials, signal), null, null);
   }
+  function verifyCode(code:string) {
+    const verify = deps.provider.verifyCode;
+    if (!verify || memoryClosed || view.status !== 'signed-out' || !/^\d{6}$/.test(code)) return Promise.resolve(false);
+    return authenticate(signal => verify(code, signal), null, null);
+  }
   function refresh() {
     if (!resume() || !session) return Promise.resolve(false);
     const previous = session, companyId = view.companyId;
@@ -251,6 +258,7 @@ export function createAuthController<L extends AccessLease>(deps: Dependencies<L
   async function signOut():Promise<Readonly<{remoteConfirmed:boolean;localCleared?:boolean}>> {
     if(memoryClosed)return Object.freeze({remoteConfirmed:false,...(deps.provider.forget?{localCleared:false}:{})});
     restorationAllowed=false; recoveryAllowed=false; restoreFlight=null;
+    deps.provider.cancelFactor?.();
     const previous = session;
     // Capture storage cleanup BEFORE reset notifies a possible new login.
     // Failure here must never suppress revocation of the captured RAM session.
@@ -293,7 +301,7 @@ export function createAuthController<L extends AccessLease>(deps: Dependencies<L
   }
   const unsubscribeRecovery=deps.provider.subscribeRecovery?.(recoveryChanged)??(()=>{});
   if(typeof unsubscribeRecovery!=='function')throw unavailable();
-  return Object.freeze({ signIn, refresh, restore, canRestore, recoverExpiredSession, signOut, selectCompany, resume,
+  return Object.freeze({ signIn, verifyCode, refresh, restore, canRestore, recoverExpiredSession, signOut, selectCompany, resume,
     closeMemory(){if(memoryClosed)return;memoryClosed=true;recoveryAllowed=false;restoreFlight=null;try{unsubscribeRecovery();}catch{}reset();},
     snapshot: (): AuthView => view,
     currentLease: (): L | null => resume() ? lease : null,

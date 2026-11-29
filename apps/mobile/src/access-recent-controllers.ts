@@ -49,6 +49,7 @@ export function createAccessRecentControllers(deps:AccessRecentControllerDepende
  let reviewMembershipRead:Readonly<{lease:OnboardingMembershipTextSession;api:ReturnType<typeof createMembershipDirectory>}>|null=null;
  let disposed=false,foreground=true,members:ReturnType<typeof createMembershipHost>|null=null,recent:ReturnType<typeof createMembershipRecentBridge>|null=null,entry:ReturnType<typeof createPatientCompanyEntryHost>|null=null;
  const auth=createAuthController<OnboardingMembershipTextSession>({provider:{
+  ...(provider.verifyCode?{verifyCode:provider.verifyCode,cancelFactor:provider.cancelFactor}:{}),
   signIn:(credentials,signal)=>{if(disposed)throw unavailable();return provider.signIn(credentials,signal);},
   refresh:(token,signal)=>{if(disposed)throw unavailable();return provider.refresh(token,signal);},
   ...(provider.restore?{restore:(signal:AbortSignal)=>{if(disposed)throw unavailable();return provider.restore!(signal);}}:{}),

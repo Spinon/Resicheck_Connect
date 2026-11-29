@@ -109,19 +109,21 @@ export function createPersistentAuthProvider(options:Readonly<{base:Base;store:S
   if(!unexpired(committed))throw unavailable();
   return committed;
  }
- return Object.freeze({
-  signUp:base.signUp,
-  canRestore,
-  subscribeRecovery:(listener:()=>void)=>{if(disposed)return()=>{};recoveryListeners.add(listener);return()=>{recoveryListeners.delete(listener);};},
-  signIn:(input:Parameters<Base['signIn']>[0],signal:AbortSignal)=>{
+ async function establish(signal:AbortSignal, obtain:(signal:AbortSignal)=>Promise<AuthSession>){
    restoreAllowed=false;discardRecovery();restoreFlight=null;
    return run(signal,async task=>{
     const first=await claim(task);live(task);
     if(await clearPort(first.epoch)!==true)throw unavailable();live(task);ownedEpoch=null;
     const next=await claim(task);if(next.record!==null)throw unavailable();live(task);
-    const fresh=session(await fromBase(()=>base.signIn(input,task.controller.signal)));live(task);return persist(task,fresh,next.epoch);
+    const fresh=session(await fromBase(()=>obtain(task.controller.signal)));live(task);return persist(task,fresh,next.epoch);
    });
-  },
+ }
+ return Object.freeze({
+  signUp:base.signUp,
+  canRestore,
+  subscribeRecovery:(listener:()=>void)=>{if(disposed)return()=>{};recoveryListeners.add(listener);return()=>{recoveryListeners.delete(listener);};},
+  signIn:(input:Parameters<Base['signIn']>[0],signal:AbortSignal)=>establish(signal, next=>base.signIn(input,next)),
+  ...(base.verifyCode?{verifyCode:(code:string,signal:AbortSignal)=>establish(signal,next=>base.verifyCode!(code,next)),cancelFactor:base.cancelFactor}:{}),
   refresh:(token:string,signal:AbortSignal)=>{
    const captured=record,e=ownedEpoch;
    return run(signal,async task=>{if(!captured||e===null||token!==captured.refreshToken||record!==captured||ownedEpoch!==e)throw unavailable();return recover(task);});

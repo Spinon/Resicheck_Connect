@@ -4,7 +4,20 @@ export type StaffInvitation = Readonly<{
   id: string; companyId: string; issuerId: string; recipientId: string;
   expiresAt: number; revoked: boolean; consumedBy?: string;
 }>;
-export type Ledger = Readonly<{ data: Snapshot; invitations: readonly StaffInvitation[] }>;
+type StaffManagementEvent = Readonly<{
+  action: 'approve-staff' | 'revoke-staff';
+  actorId: string;
+  companyId: string;
+  userId: string;
+  previous: Membership['state'];
+  state: Membership['state'];
+  at: number;
+}>;
+export type Ledger = Readonly<{
+  data: Snapshot;
+  invitations: readonly StaffInvitation[];
+  staffManagementAudit?: readonly StaffManagementEvent[];
+}>;
 export type MembershipCommand =
   | Readonly<{ kind: 'accept-staff-invite'; invitationId: string }>
   | Readonly<{ kind: 'request-staff' | 'link-patient'; companyId: string }>
@@ -61,5 +74,15 @@ export function transition(ledger: Ledger, principal: Principal | null, command:
   const membership: Membership = { userId, companyId, role, state };
   const memberships = [...db.memberships.filter(m => !(m.userId === userId && m.companyId === companyId && m.role === role)), membership];
   const invitations = command.kind === 'accept-staff-invite' ? ledger.invitations.map(i => i.id === invite!.id ? { ...i, consumedBy: userId } : i) : ledger.invitations;
-  return { ok: true, membership, ledger: { data: { ...db, memberships }, invitations } };
+  const nextLedger = { ...ledger, data: { ...db, memberships }, invitations };
+  if (management && current) {
+    const event: StaffManagementEvent = {
+      action: command.kind, actorId: principal.subject, companyId, userId,
+      previous: current.state, state, at: now,
+    };
+    return { ok: true, membership, ledger: {
+      ...nextLedger, staffManagementAudit: [...(ledger.staffManagementAudit ?? []), event],
+    } };
+  }
+  return { ok: true, membership, ledger: nextLedger };
 }

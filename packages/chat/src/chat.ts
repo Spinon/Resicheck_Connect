@@ -12,6 +12,8 @@ type StoredMessage = TextMessage & Readonly<{ clientMessageId: string }>;
 export type AuditEvent = Readonly<{
   sequence: number; kind: 'conversation-created' | 'message-accepted' | 'message-important-changed';
   actorId: string; companyId: string; conversationId: string; messageId?: string; at: number;
+  /** Result of a recorded importance change. Older events omit this field. */
+  important?: boolean;
 }>;
 export type ChatStore = Readonly<{
   conversations: readonly Conversation[]; messages: readonly StoredMessage[]; audit: readonly AuditEvent[];
@@ -99,7 +101,7 @@ export function setImportant(store: ChatStore, authority: Snapshot, principal: P
   const updated = { ...previous, important: input.important };
   return { ok: true, value: dto(updated), store: { ...store, messages: store.messages.map(m => m.id === updated.id ? updated : m),
     audit: audit(store, { kind: 'message-important-changed', actorId: principal.subject, companyId: updated.companyId,
-      conversationId: updated.conversationId, messageId: updated.id, at: now }) } };
+      conversationId: updated.conversationId, messageId: updated.id, important: updated.important, at: now }) } };
 }
 
 // Cursor is a server sequence within the requested conversation, not an offset into global rows.

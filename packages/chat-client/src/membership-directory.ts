@@ -1,6 +1,6 @@
 import {unreadCountsParams,unreadCountsCommand,decodeUnreadCounts,markInboxReadParams,decodeMarkedRead} from './unread-counts.ts';
 import {inboxSearchParams,inboxSearchCommand,decodeInboxSearch} from './inbox-search.ts';
-import {recentInboxParams,recentInboxCommand,decodeRecentInbox,type InboxCursor,type InboxMessage} from './recent-inbox.ts';
+import {recentInboxParams,recentInboxCommand,decodeRecentInbox,type InboxCursor,type InboxMessage,type StaffInboxSummary} from './recent-inbox.ts';
 // Candidate port/adapter only. No HTTP, credentials, login, UI or persistence.
 import {companySearchKey} from './company-search-key.ts';
 export type MemberRole='manager'|'patient'|'staff';export type MemberState='pending'|'active'|'revoked';
@@ -10,7 +10,7 @@ type Result<T>=Readonly<{ok:true;value:T}|{ok:false;code:'UNAVAILABLE'|'INVALID_
 export type CompanyPublic=Readonly<{companyId:string;name:string;address:string;phone:string}>;
 export type OwnMembership=CompanyPublic&Readonly<{role:MemberRole;state:MemberState;conversationId:string|null}>;
 export type ManagedStaff=Readonly<{companyId:string;userId:string;displayName:string;state:MemberState}>;
-export type StaffConversation=Readonly<{companyId:string;conversationId:string;patientId:string;displayName:string;latestMessage?:InboxMessage|null;unreadCount?:number}>;
+export type StaffConversation=Readonly<{companyId:string;conversationId:string;patientId:string;displayName:string;latestMessage?:InboxMessage|null;staffSummary?:StaffInboxSummary;unreadCount?:number}>;
 export type MemberCursor=Readonly<{companyId:string;role:MemberRole}>;
 type Page<T,C>=Readonly<{items:readonly T[];hasMore:boolean;nextCursor:C|null}>;
 const uuid=(s:unknown):s is string=>typeof s==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s),record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v),role=(s:unknown):s is MemberRole=>s==='manager'||s==='patient'||s==='staff',state=(s:unknown):s is MemberState=>s==='pending'||s==='active'||s==='revoked';

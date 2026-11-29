@@ -1,12 +1,18 @@
 import {parseHistoryTimestamp} from './history-timestamp.ts';
 export type InboxMessage=Readonly<{id:string;sequence:number;acceptedAt:string;senderRole:'staff'|'patient';preview:string;truncated:boolean}>;
 export type InboxCursor=Readonly<{companyId:string;conversationId:string;acceptedAt:string|null;queryKey?:string}>;
-export type RecentInboxRow=Readonly<{companyId:string;conversationId:string;patientId:string;displayName:string;latestMessage:InboxMessage|null}>;
+export type StaffInboxSummary=Readonly<{last:string;principal:string|null;count:number}>;
+export type RecentInboxRow=Readonly<{companyId:string;conversationId:string;patientId:string;displayName:string;latestMessage:InboxMessage|null;staffSummary?:StaffInboxSummary}>;
 const uuid=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x);
 const obj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const timestamp=(x:unknown):x is string=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(x)&&parseHistoryTimestamp(x)!==null;
 function text(x:unknown,max:number):x is string{if(typeof x!=='string'||!x.trim()||[...x].length>max||/[\u0000-\u001f\u007f]/.test(x))return false;for(let i=0;i<x.length;i++){const c=x.charCodeAt(i);if(c>=0xd800&&c<=0xdbff){const low=x.charCodeAt(++i);if(!(low>=0xdc00&&low<=0xdfff))return false;}else if(c>=0xdc00&&c<=0xdfff)return false;}return true;}
 const invalid=()=>{throw Error('Inbox unavailable');};
+function decodeStaffSummary(raw:unknown):StaffInboxSummary|undefined {
+ if(!obj(raw)||!text(raw.last,120)||(raw.principal!==null&&!text(raw.principal,120))
+    ||!Number.isSafeInteger(raw.count)||(raw.count as number)<1)return undefined;
+ return Object.freeze({last:raw.last as string,principal:raw.principal as string|null,count:raw.count as number});
+}
 export function recentInboxParams(p:Record<string,unknown>){
  if(!uuid(p.p_company)||(p.p_after_id!==null&&!uuid(p.p_after_id))||(p.p_after_at!==null&&!timestamp(p.p_after_at))||(p.p_after_id===null&&p.p_after_at!==null))return invalid();
  return Object.freeze({p_company:p.p_company,p_after_at:p.p_after_at as string|null,p_after_id:p.p_after_id as string|null});
@@ -30,7 +36,9 @@ export function decodeRecentInbox(raw:unknown,companyId:string,after:InboxCursor
   // Legacy image summaries have no textual body: SQL returns both preview and truncated null.
   // Map only that exact presentation pair; it supplies no authority or media access.
   if(v.last_message!==null){const m=v.last_message;if(!obj(m))return invalid();const imagePlaceholder=m.preview===null&&m.truncated===null;const preview=imagePlaceholder?'Imagem':m.preview,truncated=imagePlaceholder?false:m.truncated;if(!uuid(m.id)||!Number.isSafeInteger(m.sequence)||(m.sequence as number)<1||!timestamp(m.accepted_at)||!['staff','patient'].includes(m.sender_role as string)||!text(preview,240)||typeof truncated!=='boolean')return invalid();latestMessage=Object.freeze({id:m.id,sequence:m.sequence as number,acceptedAt:m.accepted_at,senderRole:m.sender_role as 'staff'|'patient',preview,truncated});}
-  const row=Object.freeze({companyId,conversationId:v.conversation_id,patientId:v.patient_id,displayName:v.display_name,latestMessage}),cursor=inboxCursor(row);
+  const staffSummary=decodeStaffSummary(v.staff_summary);
+  const row=Object.freeze({companyId,conversationId:v.conversation_id,patientId:v.patient_id,displayName:v.display_name,latestMessage,
+   ...(staffSummary?{staffSummary}:{})}),cursor=inboxCursor(row);
   if(previous&&compareInboxCursor(previous,cursor)>=0)return invalid();previous=cursor;items.push(row);
  }
  let nextCursor:InboxCursor|null=null;

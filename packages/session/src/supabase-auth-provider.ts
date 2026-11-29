@@ -2,7 +2,7 @@ import type { AuthSession } from './auth-controller.ts';
 
 type Credentials = Readonly<{ email: string; password: string }>;
 type Options = { projectUrl: string; publishableKey: string; fetch: typeof globalThis.fetch; now: () => number;
-  schedule: (callback: () => void, ms: number) => () => void; timeoutMs: number; maxPending?: number };
+  schedule: (callback: () => void, ms: number) => () => void; timeoutMs: number; factorFetch?: typeof globalThis.fetch; maxPending?: number };
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const safeCodes = new Set(['invalid_credentials','email_not_confirmed','otp_expired','over_request_rate_limit','over_email_send_rate_limit','weak_password','session_expired','session_not_found','refresh_token_not_found','refresh_token_already_used']);
@@ -18,12 +18,12 @@ function credentials(input: Credentials) {
 
 // Candidate stateless provider. No SDK session mutation, storage, metadata,
 // default fetch, automatic retry or auth activation from a signup response.
-export function createSupabaseAuthProvider({ projectUrl, publishableKey, fetch: fetchRequest, now, schedule, timeoutMs, maxPending = 4 }: Options) {
+export function createSupabaseAuthProvider({ projectUrl, publishableKey, fetch: fetchRequest, now, schedule, timeoutMs, factorFetch, maxPending = 4 }: Options) {
   if (!/^https:\/\/[a-z]{20}\.supabase\.co$/.test(projectUrl) || !/^sb_publishable_[A-Za-z0-9_-]{1,200}$/.test(publishableKey)
-    || typeof fetchRequest !== 'function' || typeof now !== 'function' || typeof schedule !== 'function'
+    || typeof fetchRequest !== 'function' || (factorFetch !== undefined && typeof factorFetch !== 'function') || typeof now !== 'function' || typeof schedule !== 'function'
     || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000 || !Number.isSafeInteger(maxPending) || maxPending < 1 || maxPending > 16) throw failure();
   const pending = new Set<() => void>(); let disposed = false;
-  async function request(endpoint: '/signup' | '/token?grant_type=password' | '/token?grant_type=refresh_token' | '/logout?scope=local', body: object | undefined, signal: AbortSignal, bearer?: string) {
+  async function request(endpoint: '/signup' | '/token?grant_type=password' | '/token?grant_type=refresh_token' | '/logout?scope=local' | '/user' | `/factors/${string}/challenge` | `/factors/${string}/verify`, body: object | undefined, signal: AbortSignal, bearer?: string) {
     if (disposed || signal.aborted || pending.size >= maxPending) throw failure();
     const controller = new AbortController(); let reject!: (e: unknown) => void, done = false, workStarted = false, cancel = () => {};
     const interrupted = new Promise<never>((_, r) => { reject = r; }); void interrupted.catch(() => {});
@@ -46,8 +46,11 @@ export function createSupabaseAuthProvider({ projectUrl, publishableKey, fetch: 
       const url = projectUrl + '/auth/v1' + endpoint;
       const operation = async () => {
         if (disposed || signal.aborted || controller.signal.aborted) throw failure();
-        const response = await fetchRequest(url, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body),
-          headers: Object.freeze({ apikey: publishableKey, Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}) }),
+        const factorRoute = endpoint === '/user' || endpoint.startsWith('/factors/');
+        const send = factorRoute ? factorFetch : fetchRequest;
+        if (!send) throw failure();
+        const response = await send(url, { method: endpoint === '/user' ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body),
+          headers: Object.freeze({ apikey: publishableKey, Accept: 'application/json', ...(factorRoute ? { 'Cache-Control': 'no-store' } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}) }),
           signal: controller.signal, redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
         stream.body = response.body;
         if (disposed || signal.aborted || controller.signal.aborted || response.redirected || response.url && response.url !== url) {
@@ -96,8 +99,75 @@ export function createSupabaseAuthProvider({ projectUrl, publishableKey, fetch: 
     const timestamp = now(); if (!Number.isSafeInteger(timestamp) || timestamp < 0 || !Number.isSafeInteger(expiresAt) || expiresAt <= timestamp) throw failure();
     return Object.freeze({ userId: id, accessToken: access_token, refreshToken: refresh_token, expiresAt });
   }
+  type Challenge = { subject: string; bearer: string; factor: string; id: string; until: number };
+  let challenge: Challenge | null = null, generation = 0;
+  let cancelExpiry = () => {};
+  const observers = new Set<() => void>();
+  function notify() {
+    for (const listener of observers) try { listener(); } catch { /* Observer does not own the session. */ }
+  }
+  function releaseProvisionalSession(bearer:string) {
+    void request('/logout?scope=local', undefined, new AbortController().signal, bearer).catch(() => {});
+  }
+  function cancelFactor(revoke = true) {
+    const captured = challenge;
+    generation++;
+    cancelExpiry();
+    challenge = null;
+    if (revoke && captured) releaseProvisionalSession(captured.bearer);
+    notify();
+  }
+  async function password(input: Credentials, signal: AbortSignal) {
+    cancelFactor();
+    const owner = generation;
+    const result = await request('/token?grant_type=password', credentials(input), signal);
+    const session = decode(result.body, result.started);
+    if (!factorFetch) return session;
+    try {
+      const user = (await request('/user', undefined, signal, session.accessToken)).body;
+      if (!record(user) || user.id !== session.userId || owner !== generation || signal.aborted) throw failure();
+      const factors = user.factors ?? [];
+      if (!Array.isArray(factors)) throw failure();
+      const factor = factors.find(f => record(f) && f.factor_type === 'totp' && f.status === 'verified');
+      if (!factor) return session;
+      if (!uuid(factor.id)) throw failure();
+      const issued = (await request(`/factors/${factor.id}/challenge`, {}, signal, session.accessToken)).body;
+      if (owner !== generation || signal.aborted || !record(issued) || !uuid(issued.id)
+        || typeof issued.expires_at !== 'number' || !Number.isSafeInteger(issued.expires_at)) throw failure();
+      const until = Math.min(session.expiresAt, issued.expires_at * 1000);
+      if (until <= now()) throw failure();
+      challenge = {subject:session.userId, bearer:session.accessToken, factor:factor.id, id:issued.id, until};
+      cancelExpiry = schedule(() => { if (owner === generation) cancelFactor(); }, until - now());
+      notify();
+    } catch (error) {
+      releaseProvisionalSession(session.accessToken);
+      throw error;
+    }
+    // No session is returned to persistence or bound until verification finishes.
+    throw failure();
+  }
+  async function verifyCode(code: string, signal: AbortSignal) {
+    const pending = challenge, owner = generation;
+    if (!pending || !/^\d{6}$/.test(code) || pending.until <= now()) throw failure();
+    let verified = false;
+    try {
+      const r = await request(`/factors/${pending.factor}/verify`, {challenge_id:pending.id, code}, signal, pending.bearer);
+      if (!record(r.body) || !access(r.body.access_token)) throw failure();
+      const user = (await request('/user', undefined, signal, r.body.access_token)).body;
+      if (!record(user) || user.id !== pending.subject || owner !== generation || signal.aborted || pending.until <= now()) throw failure();
+      const session = decode({...r.body, user}, r.started);
+      verified = true;
+      return session;
+    } finally {
+      if (owner === generation) cancelFactor(!verified);
+    }
+  }
   return Object.freeze({
-    signIn: async (input: Credentials, signal: AbortSignal) => { const r = await request('/token?grant_type=password', credentials(input), signal); if (disposed || signal.aborted) throw failure(); return decode(r.body, r.started); },
+    signIn: password,
+    ...(factorFetch ? {verifyCode, cancelFactor: () => cancelFactor(), secondFactor: Object.freeze({
+      snapshot: () => challenge !== null,
+      subscribe: (listener: () => void) => {observers.add(listener); return () => {observers.delete(listener);};},
+    })} : {}),
     refresh: async (refreshToken: string, signal: AbortSignal) => { if (!opaque(refreshToken)) throw failure(); const r = await request('/token?grant_type=refresh_token', { refresh_token: refreshToken }, signal); if (disposed || signal.aborted) throw failure(); return decode(r.body, r.started); },
     signUp: async (input: Credentials, signal: AbortSignal) => {
       const r = await request('/signup', credentials(input), signal);
@@ -109,6 +179,6 @@ export function createSupabaseAuthProvider({ projectUrl, publishableKey, fetch: 
       return Object.freeze({ status: 'submitted' as const });
     },
     revoke: async (session: AuthSession, signal: AbortSignal) => { try { if (!access(session.accessToken)) return false; return (await request('/logout?scope=local', undefined, signal, session.accessToken)).status === 204; } catch { return false; } },
-    dispose: () => { disposed = true; for (const stop of [...pending]) stop(); },
+    dispose: () => { disposed = true; cancelFactor(); observers.clear(); for (const stop of [...pending]) stop(); },
   });
 }

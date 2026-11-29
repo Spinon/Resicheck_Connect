@@ -50,7 +50,7 @@ export function attendants(conversation: Conversation) {
   for (const m of staffMessages) { const entry = counts.get(m.authorId); counts.set(m.authorId, { name: m.authorName, count: (entry?.count ?? 0) + 1 }); }
   const highest = Math.max(0, ...[...counts.values()].map(x => x.count));
   const leaders = [...counts.values()].filter(x => x.count === highest);
-  return { principal: !leaders.length ? 'Sem mensagens da equipe' : leaders.length > 1 ? 'Empate · regra a definir' : `${leaders[0].name} · ${highest} mensagens`, last: staffMessages.at(-1)?.authorName ?? 'Sem mensagens da equipe' };
+  return { principal: !leaders.length ? 'Sem mensagens da equipe' : leaders.length > 1 ? 'Empate · regra a definir' : `${leaders[0].name} · ${highest} ${highest === 1 ? 'mensagem' : 'mensagens'}`, last: staffMessages.at(-1)?.authorName ?? 'Sem mensagens da equipe' };
 }
 export function notificationPreview(preferences: Preferences, event: { company: string; attendant?: string; message: string; important: boolean }) {
   if (preferences.filter === 'important' && !event.important) return null;

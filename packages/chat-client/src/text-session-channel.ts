@@ -1,3 +1,4 @@
+import type{MembershipAdminRpc}from'./membership-admin.ts';
 import{createImageTransfer,type ImageTransfer}from'./image-transfer.ts';
 import type{MembershipLinkRpc}from './membership-secret-link.ts';
 import{canonicalRemovalCommand,type MessageRemovalRpc}from './message-removal.ts';
@@ -29,7 +30,7 @@ export type TextSession=Readonly<{userId:string;sessionKey:string;openConversati
 // Additive concrete lease: reuse this channel's one verified transport, rather
 // than composing two independent Auth binds. Legacy TextSession mocks stay valid.
 export type MembershipTextSession=TextSession&Readonly<{membership:MembershipRpc;staffEmployer:StaffEmployerRpc}>;
-export type OnboardingMembershipTextSession=MembershipTextSession&Readonly<{verifiedAuthSession?:import('./verified-auth-session.ts').VerifiedAuthSession;onboarding:SubjectBoundOnboardingRpc;signupReview?:SignupReviewRpc;companyRegistry?:CompanyRegistryRpc;membershipLinks?:MembershipLinkRpc;membershipLinkCompany?:(id:string,signal:AbortSignal)=>Promise<unknown>}>;
+export type OnboardingMembershipTextSession=MembershipTextSession&Readonly<{verifiedAuthSession?:import('./verified-auth-session.ts').VerifiedAuthSession;onboarding:SubjectBoundOnboardingRpc;membershipAdmin?:MembershipAdminRpc;signupReview?:SignupReviewRpc;companyRegistry?:CompanyRegistryRpc;membershipLinks?:MembershipLinkRpc;membershipLinkCompany?:(id:string,signal:AbortSignal)=>Promise<unknown>}>;
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const unavailable=()=>Error('Text channel unavailable');
@@ -234,7 +235,7 @@ export function createTextSessionChannel(options:Options){
     const signupReview:SignupReviewRpc|undefined=review?(command,signal)=>callScoped(r,signal,()=>review(command,signal)):undefined;
     const registry=verified.value.companyRegistry;
     const companyRegistry:CompanyRegistryRpc|undefined=registry?(command,signal)=>callScoped(r,signal,()=>registry(command,signal)):undefined;
-    return Object.freeze({ok:true,value:Object.freeze({userId,sessionKey,...(verified.value.verifiedAuthSession?{verifiedAuthSession:verified.value.verifiedAuthSession}:{}),membership,staffEmployer,onboarding,...(verified.value.membershipLinks?{membershipLinks:(command:Parameters<MembershipLinkRpc>[0],signal:AbortSignal)=>callScoped(r,signal,()=>verified.value.membershipLinks!(command,signal))}:{}),...(verified.value.membershipLinkCompany?{membershipLinkCompany:async(id:string,signal:AbortSignal)=>{if(!active(r)||signal.aborted)throw unavailable();const value=await verified.value.membershipLinkCompany!(id,signal);if(!active(r)||signal.aborted)throw unavailable();return value;}}:{}),...(companyRegistry?{companyRegistry}:{}),...(signupReview?{signupReview}:{}),openConversation:(co:string,cv:string)=>open(r,co,cv),close:()=>{if(run===r)reset();}})});
+    return Object.freeze({ok:true,value:Object.freeze({userId,sessionKey,...(verified.value.verifiedAuthSession?{verifiedAuthSession:verified.value.verifiedAuthSession}:{}),membership,staffEmployer,onboarding,...(verified.value.membershipAdmin?{membershipAdmin:(command:Parameters<MembershipAdminRpc>[0],signal:AbortSignal)=>callScoped(r,signal,()=>verified.value.membershipAdmin!(command,signal))}:{}),...(verified.value.membershipLinks?{membershipLinks:(command:Parameters<MembershipLinkRpc>[0],signal:AbortSignal)=>callScoped(r,signal,()=>verified.value.membershipLinks!(command,signal))}:{}),...(verified.value.membershipLinkCompany?{membershipLinkCompany:async(id:string,signal:AbortSignal)=>{if(!active(r)||signal.aborted)throw unavailable();const value=await verified.value.membershipLinkCompany!(id,signal);if(!active(r)||signal.aborted)throw unavailable();return value;}}:{}),...(companyRegistry?{companyRegistry}:{}),...(signupReview?{signupReview}:{}),openConversation:(co:string,cv:string)=>open(r,co,cv),close:()=>{if(run===r)reset();}})});
    }catch{if(activation===generation)reset();return{ok:false};}
   },
   signOut:()=>{reset();},

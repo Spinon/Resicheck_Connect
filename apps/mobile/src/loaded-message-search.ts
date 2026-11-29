@@ -7,10 +7,26 @@ export function searchLoadedMessages(rows:readonly HistoryMessage[],query:string
  return rows.filter(row=>row.kind==='text'&&key(row.text).includes(term));
 }
 
-/** A bounded excerpt from the same loaded, authorized window. No fetch or receipt. */
+/** Matches and excerpts belong to one immutable, already authorized window. */
+export function createLoadedMessageSearch(rows: readonly HistoryMessage[], query: string) {
+  const matches = searchLoadedMessages(rows, query);
+  function context(messageId: string) {
+    const matchIndex = matches.findIndex(row => row.id === messageId);
+    if (matchIndex < 0) return null;
+    const index = rows.findIndex(row => row.id === messageId);
+    const start = Math.max(0, index - 2);
+    const end = Math.min(rows.length, index + 3);
+    return Object.freeze({
+      messages: rows.slice(start, end),
+      matchIndex, resultCount: matches.length,
+      previousId: matches[matchIndex - 1]?.id ?? null,
+      nextId: matches[matchIndex + 1]?.id ?? null,
+      hasBefore: start > 0, hasAfter: end < rows.length,
+    });
+  }
+  return { matches, context };
+}
+
 export function loadedMessageContext(rows:readonly HistoryMessage[],query:string,messageId:string){
- const matches=searchLoadedMessages(rows,query),matchIndex=matches.findIndex(row=>row.id===messageId);
- if(matchIndex<0)return null;
- const index=rows.findIndex(row=>row.id===messageId),start=Math.max(0,index-2),end=Math.min(rows.length,index+3);
- return Object.freeze({messages:rows.slice(start,end),matchIndex,resultCount:matches.length,previousId:matches[matchIndex-1]?.id??null,nextId:matches[matchIndex+1]?.id??null,hasBefore:start>0,hasAfter:end<rows.length});
+ return createLoadedMessageSearch(rows,query).context(messageId);
 }

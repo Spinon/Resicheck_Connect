@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "state": "candidate-preparation-no-publication",
+  "release": "0.0.38",
+  "versionCode": 38,
+  "previousRelease": "0.0.37",
+  "previousVersionCode": 37,
+  "projectRef": "ibdlvlwdzmsrbqadrudb",
+  "android": {
+    "package": "com.resicheck.connect.pendingonlinephone",
+    "label": "Connect Teste37",
+    "architectures": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "signingCertificateSha256": "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c",
+    "permissions": [
+      "android.permission.INTERNET",
+      "android.permission.RECORD_AUDIO"
+    ],
+    "allowBackup": false,
+    "usesCleartextTraffic": false,
+    "debuggable": false
+  },
+  "web": {
+    "origin": "https://connect.resicheck.com.br",
+    "basePath": "/",
+    "sameVersion": true,
+    "preserveMainSite": true
+  },
+  "sourceRoots": {
+    "android": "apps/mobile/previews/company-preview-lot.android.tsx",
+    "web": "apps/mobile/previews/company-preview-lot.web.tsx",
+    "imagesOption": "candidate-private-v1",
+    "membershipAdminEnabled": false
+  },
+  "scope": [
+    "Staff inbox indicators and accessible unread counts",
+    "Chat cache and loaded-message search",
+    "Web registration entry",
+    "Membership and audit client compiled with administration off"
+  ],
+  "admissionBeforeBuild": [
+    "Review app-only source against public 0.0.37",
+    "Verify shared Android and web source with administration off",
+    "Verify image availability and run focused release checks"
+  ],
+  "actionsNow": {
+    "bumpApplied": true,
+    "build": false,
+    "webExport": false,
+    "publish": false,
+    "startEmulator": false,
+    "login": false,
+    "grants": false
+  },
+  "releasePolicy": {
+    "singleGroupedApk": true,
+    "noBuildPerSmallChange": true,
+    "webAfterValidatedApk": true,
+    "notesAndHashesSameLot": true
+  },
+  "normalImageAvailability": {
+    "state": "dynamic-normal-development-default-existing-and-new-companies",
+    "hostedAccessExpandedByThisCandidate": false,
+    "backendChanges": false
+  }
+}

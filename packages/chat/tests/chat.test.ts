@@ -115,3 +115,26 @@ test('ambiguous own-patient and staff role cannot silently choose authorship', (
   const db=fixture();const dual={...db,memberships:[...db.memberships,{userId:'patient-a',companyId:'a',role:'staff' as const,state:'active' as const}]};
   assert.deepEqual(sendText(store(),dual,principal('patient-a'),command(),now),{ok:false,code:'UNAVAILABLE'});
 });
+test('APP-050: staff history preserves equal participation and the actual author of the last reply', () => {
+  const db = fixture();
+  let current = store();
+  const writers = ['staff-a', 'staff-a2', 'patient-a'];
+  for (const writer of writers) {
+    const result = ok(sendText(current, db, principal(writer), command(), now, () => 'msg-' + writer));
+    current = result.store;
+  }
+  // Retrying one accepted staff reply must leave the two staff contributions tied.
+  current = ok(sendText(current, db, principal('staff-a'), command(), now, () => {
+    throw Error('Unexpected allocation for an accepted reply');
+  })).store;
+  const history = { companyId: 'a', conversationId: 'chat-a', after: 0, limit: 10 };
+  for (const staff of writers.slice(0, 2)) {
+    const rows = ok(listMessages(current, db, principal(staff), history, now)).value;
+    assert.deepEqual(rows.map(row => [row.sequence, row.senderId, row.senderRole]), [
+      [1, 'staff-a', 'staff'], [2, 'staff-a2', 'staff'], [3, 'patient-a', 'patient'],
+    ]);
+  }
+  for (const outsider of ['admin', 'staff-b']) {
+    assert.equal(listMessages(current, db, principal(outsider), history, now).ok, false);
+  }
+});

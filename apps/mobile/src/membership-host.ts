@@ -31,10 +31,25 @@ export function createMembershipHost(deps:{auth:AuthPort;gate:Gate;schedule:(cb:
  let view:View=Object.freeze({...base,scopeKey:0,stage:'signed-out'});const observers=new Set<()=>void>();
  const removedPreviews=new Set<string>();
  const previewKey=(co:string,cv:string,id:string)=>co+'/'+cv+'/'+id;
- function protectInbox(rows:readonly StaffConversation[]){if(!removedPreviews.size)return rows;let changed=false;const safe=rows.map(row=>{const m=row.latestMessage;if(!m||!removedPreviews.has(previewKey(row.companyId,row.conversationId,m.id))||m.preview==='Mensagem removida'&&!m.truncated)return row;changed=true;return Object.freeze({...row,latestMessage:Object.freeze({...m,preview:'Mensagem removida',truncated:false})});});return changed?Object.freeze(safe):rows;}
+ const removedInConversation=new Set<string>();
+ function protectInbox(rows:readonly StaffConversation[]){
+  if(!removedPreviews.size)return rows;
+  let changed=false;
+  const safe=rows.map(row=>{
+   const m=row.latestMessage;
+   const mask=m&&removedPreviews.has(previewKey(row.companyId,row.conversationId,m.id))
+     &&(m.preview!=='Mensagem removida'||m.truncated);
+   const hideTeam=row.staffSummary&&removedInConversation.has(row.companyId+'/'+row.conversationId);
+   if(!mask&&!hideTeam)return row;
+   changed=true;
+   return Object.freeze({...row,...(hideTeam?{staffSummary:undefined}:{}),
+     ...(mask?{latestMessage:Object.freeze({...m,preview:'Mensagem removida',truncated:false})}:{})});
+  });
+  return changed?Object.freeze(safe):rows;
+ }
  function publish(patch:Partial<View>){if(disposed)return;const inbox=protectInbox(patch.inbox??view.inbox);view=Object.freeze({...view,...patch,inbox});for(const f of [...observers])try{f();}catch{}}
  function enabled(){try{const a=deps.auth.snapshot(),l=a.status==='authenticated'?deps.auth.currentLease():null;return deps.auth.snapshot()===a&&l&&deps.gate.matches(l)?l:null;}catch{return null;}}
- function invalidate(){removedPreviews.clear();badgeRotation=null;version++;const old=job,oldApi=api,oldReader=employerReader,oldHint=employerHint;job=null;jobKind=null;employerHint=null;employerReader=null;api=null;lease=null;old?.abort();oldHint?.controller.abort();oldApi?.close();oldReader?.close();}
+ function invalidate(){removedPreviews.clear();removedInConversation.clear();badgeRotation=null;version++;const old=job,oldApi=api,oldReader=employerReader,oldHint=employerHint;job=null;jobKind=null;employerHint=null;employerReader=null;api=null;lease=null;old?.abort();oldHint?.controller.abort();oldApi?.close();oldReader?.close();}
  const current=(epoch:number,captured:Api,bound:MembershipLease)=>!disposed&&!paused&&epoch===version&&api===captured&&lease===bound&&enabled()===bound;
  function reset(stage:View['stage']){const closing=version+1;invalidate();if(version===closing)publish({...base,scopeKey:view.scopeKey+1,stage});}
  function begin(kind:'search'|'inbox-search'|'read'|'write'){
@@ -152,6 +167,7 @@ export function createMembershipHost(deps:{auth:AuthPort;gate:Gate;schedule:(cb:
   if(!more)badgeRotation=null;
   if(!more)publish({inboxCompany:co,inbox:empty,inboxCursor:null,inboxUnreadEnabled:deps.inboxUnread===true,inboxOnlyUnread:onlyUnread,inboxQuery:q,inboxSearchEnabled:deps.inboxSearch===true,inboxSearchState:'loading',managedCompany:null,staff:empty,staffCursor:null,context:null});
   try{
+   const removalsAtRead=removedPreviews.size;
    const result=q!==''?await captured.searchInbox(co,q,cursor as InboxCursor|null,task.signal):deps.recentInbox===true?await captured.recentInbox(co,cursor as InboxCursor|null,task.signal):await captured.inbox(co,cursor as string|null,task.signal);
    if(!owns()||view.inboxCompany!==co)return false;
    if(!result.ok){publish({inbox:empty,inboxCursor:null,inboxSearchState:result.code==='INVALID_INPUT'?'invalid':'failed',notice:null});return false;}
@@ -159,6 +175,10 @@ export function createMembershipHost(deps:{auth:AuthPort;gate:Gate;schedule:(cb:
    if(deps.inboxUnread===true&&incoming.length){const counts=await captured.unreadCounts(co,incoming.map(row=>row.conversationId),task.signal);if(!owns()||view.inboxCompany!==co)return false;if(counts.ok)incoming=incoming.map((row,i)=>Object.freeze({...row,unreadCount:counts.value[i].unreadCount}));else publish({notice:'read-unavailable'});}
    const pageRows=more&&deps.recentInbox===true?incoming.filter(row=>!view.inbox.some(existing=>existing.conversationId===row.conversationId)):incoming;
    const rows=join(more?view.inbox:empty,pageRows,c=>c.conversationId);if(!rows){publish({notice:'capacity'});return false;}
+   // Only a page fetched after the last observed removal can restore its summary.
+   if(removalsAtRead===removedPreviews.size){
+    for(const row of pageRows)removedInConversation.delete(row.companyId+'/'+row.conversationId);
+   }
    publish({inbox:rows,inboxCursor:result.value.nextCursor,inboxSearchState:'completed',searchState:'idle'});return true;
   }finally{finish(task);}
  }
@@ -175,7 +195,7 @@ export function createMembershipHost(deps:{auth:AuthPort;gate:Gate;schedule:(cb:
   const captured=api,bound=lease,epoch=version,scope=view.scopeKey,company=view.inboxCompany,query=view.inboxQuery,rows=view.inbox;
   const valid=()=>!!captured&&!!bound&&!!company&&current(epoch,captured,bound)&&view.scopeKey===scope&&view.stage==='ready'&&!view.busy&&!view.context&&!job&&view.inboxCompany===company&&view.inboxQuery===query&&view.inbox===rows&&view.inboxSearchState==='completed'&&hasRole(company,'staff');
   if(deps.recentInbox!==true||!valid())return null;
-  const fingerprint=(items:readonly StaffConversation[])=>JSON.stringify(items.slice(0,10).map(r=>[r.conversationId,r.displayName,r.latestMessage]));
+  const fingerprint=(items:readonly StaffConversation[])=>JSON.stringify(items.slice(0,10).map(r=>[r.conversationId,r.displayName,r.latestMessage,r.staffSummary]));
   const baseline=fingerprint(rows),hadMore=rows.length>10||view.inboxCursor!==null;let running=false,failed=false;
   const unavailable=()=>{failed=true;if(valid())publish({scopeKey:scope+1,inbox:empty,inboxCursor:null,inboxQuery:'',inboxSearchState:'failed',notice:'unavailable'});return 'unavailable' as const;};
   return Object.freeze({probe:async(signal:AbortSignal)=>{
@@ -300,6 +320,7 @@ export function createMembershipHost(deps:{auth:AuthPort;gate:Gate;schedule:(cb:
  return Object.freeze({
   maskMessagePreviews:(co:string,cv:string,ids:readonly string[])=>{
    if(!api||!lease||!current(version,api,lease)||view.stage!=='ready'||!uuid(co)||!uuid(cv)||!Array.isArray(ids)||ids.length>5000||ids.some(id=>!uuid(id)))return false;
+   if(ids.length)removedInConversation.add(co+'/'+cv);
    for(const id of ids)removedPreviews.add(previewKey(co,cv,id));
    if(removedPreviews.size>20000){reset('unavailable');return false;}
    const safe=protectInbox(view.inbox);if(safe!==view.inbox)publish({inbox:safe});return true;

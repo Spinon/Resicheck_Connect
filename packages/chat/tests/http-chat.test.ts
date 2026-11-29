@@ -49,6 +49,19 @@ test('local HTTP round trip deduplicates send, scopes reads and importance, then
     const message=store.messages[0];const event={messageId:message.id,companyId:message.companyId,company:'Empresa sintética A',message:message.text,important:message.important};
     const prefs={systemPermissionGranted:true,filter:'important',privacy:1};
     assert.deepEqual(buildNotification(toAccessSnapshot(store,authority),principal('staff-a'),event,prefs,now),{app:'ResiCheck Connect'});
+    const clear={...mark,important:false};
+    assert.equal((await post('/important',{...clear,at:0},'fixture-staff')).status,400);
+    assert.equal((await post('/important',clear,'fixture-staff')).status,200);
+    assert.equal((await post('/important',clear,'fixture-staff')).status,200);
+    const changes=store.audit.filter(e=>e.kind==='message-important-changed');
+    assert.deepEqual(changes.map(e=>e.important),[true,false]);
+    for(const e of changes){
+      assert.equal(e.at,now);
+      assert.equal(e.actorId,'staff-a');
+      assert.equal(e.companyId,'a');
+      assert.equal(e.messageId,mark.messageId);
+      assert.deepEqual(Object.keys(e).sort(),['actorId','at','companyId','conversationId','important','kind','messageId','sequence']);
+    }
     const emojiCommand={...command,clientMessageId:'emoji-http',text:'👩🏾‍⚕️'.repeat(2000)};
     const emojiReply=await post('/send',emojiCommand);assert.equal(emojiReply.status,200);
     const emojiAccepted=await emojiReply.json() as {value:{text:string}};assert.equal(emojiAccepted.value.text,emojiCommand.text);
@@ -60,7 +73,7 @@ test('local HTTP round trip deduplicates send, scopes reads and importance, then
     assert.equal(buildNotification(toAccessSnapshot(store,authority),principal('staff-a'),event,prefs,now),null);
     authority={...authority,memberships:authority.memberships.map(m=>m.userId==='patient-a'?{...m,state:'revoked' as const}:m)};
     const revoked=await post('/send',command);assert.equal(revoked.status,404);assert.deepEqual(await revoked.json(),{code:'UNAVAILABLE'});
-    assert.equal(store.messages.length,2);assert.equal(store.audit.length,3);
+    assert.equal(store.messages.length,2);assert.equal(store.audit.length,4);
     const invalid=await fetch(base+'/send',{method:'POST',headers:{Authorization:'Bearer fixture-patient'},body:'{INVALID_JSON_SENTINEL'});
     assert.equal(invalid.status,400);assert.equal((await invalid.text()).includes('SENTINEL'),false);
     for(const bytes of [[0xc0,0xaf],[0xed,0xa0,0x80],[0xf4,0x90,0x80,0x80],[0xf0,0x9f],[0xff]]) {
@@ -68,6 +81,6 @@ test('local HTTP round trip deduplicates send, scopes reads and importance, then
       const malformed=await fetch(base+'/send',{method:'POST',headers:{Authorization:'Bearer fixture-patient'},body});
       assert.equal(malformed.status,400);assert.deepEqual(await malformed.json(),{code:'INVALID_INPUT'});
     }
-    assert.equal(store.messages.length,2);assert.equal(store.audit.length,3);
+    assert.equal(store.messages.length,2);assert.equal(store.audit.length,4);
   } finally {await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));}
 });
