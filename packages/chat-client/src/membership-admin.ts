@@ -14,7 +14,12 @@ export type StaffAuditEvent = Readonly<{
   after:'active'|'revoked'|null; at:number;
 }>;
 export type StaffAuditPage = Readonly<{events:readonly StaffAuditEvent[]; next:string|null}>;
-export type AdminCommand=StaffAuditCommand|Readonly<{name:'admin_membership_menu_v1';params:Readonly<Record<string,never>>}|{name:'admin_membership_company_v1';params:Readonly<{p_company:string}>}>|Readonly<{name:'admin_membership_companies_v1';params:Readonly<{p_after?:string}>}|{name:'admin_membership_preview_v1';params:Readonly<{p_company:string;p_email:string;p_action:AdminAction;p_role:AdminRole;p_from_role:AdminRole|null}>}|{name:'admin_membership_apply_v1';params:Readonly<{p_preview:string;p_operation:string;p_company:string;p_target:string;p_version:string;p_reason:string}>}>;
+export type ModerationKind='account'|'company';
+export type ModerationReview={p_kind:ModerationKind;p_target:string};
+export type ModerationDecision=ModerationReview & {p_action:'suspend'|'ban'|'revoke';p_expected_revision:string;p_operation:string;p_reason:string;p_ends_at:string|null;p_confirmed:true};
+type ModerationCommand={name:'connect_moderation_menu_v1';params:Record<string,never>}|
+ {name:'review_connect_moderation_v1';params:ModerationReview}|{name:'confirm_connect_moderation_v1';params:ModerationDecision};
+export type AdminCommand=ModerationCommand|StaffAuditCommand|Readonly<{name:'admin_membership_menu_v1';params:Readonly<Record<string,never>>}|{name:'admin_membership_company_v1';params:Readonly<{p_company:string}>}>|Readonly<{name:'admin_membership_companies_v1';params:Readonly<{p_after?:string}>}|{name:'admin_membership_preview_v1';params:Readonly<{p_company:string;p_email:string;p_action:AdminAction;p_role:AdminRole;p_from_role:AdminRole|null}>}|{name:'admin_membership_apply_v1';params:Readonly<{p_preview:string;p_operation:string;p_company:string;p_target:string;p_version:string;p_reason:string}>}>;
 export type MembershipAdminRpc=(command:AdminCommand,signal:AbortSignal)=>Promise<Readonly<{data:unknown;error:null}|{data:null;error:Readonly<{code:string}>}>>;
 export type AdminResult<T>=Readonly<{ok:true;value:T}|{ok:false;uncertain:boolean}>;
 const fail=():never=>{throw Error('Membership administration unavailable');};export const adminUuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
@@ -49,7 +54,22 @@ function auditPage(raw:unknown,params:StaffAuditCommand['params']):StaffAuditPag
   });
   return Object.freeze({events:Object.freeze(events),next:page.next});
 }
-export function membershipAdminCommand(v:AdminCommand):AdminCommand{obj(v,['name','params']);if(v.name==='admin_membership_menu_v1'){obj(v.params,[]);return {name:v.name,params:{}};}
+export function membershipAdminCommand(v:AdminCommand):AdminCommand{obj(v,['name','params']);
+ if(v.name==='review_connect_moderation_v1'||v.name==='confirm_connect_moderation_v1'){
+  const keys=['p_kind','p_target'];
+  if(v.name==='confirm_connect_moderation_v1')keys.push('p_action','p_expected_revision','p_operation','p_reason','p_ends_at','p_confirmed');
+  obj(v.params,keys);
+  if(!['account','company'].includes(v.params.p_kind)||!adminUuid(v.params.p_target))return fail();
+  if(v.name==='confirm_connect_moderation_v1'){
+   const p=v.params;
+   if(!['ban','suspend','revoke'].includes(p.p_action)||!adminUuid(p.p_operation)||!/^\d{1,19}$/.test(p.p_expected_revision)
+     ||!text(p.p_reason,500)||p.p_confirmed!==true||(p.p_action==='suspend'?
+       typeof p.p_ends_at!=='string'||!Number.isFinite(Date.parse(p.p_ends_at)):p.p_ends_at!==null))return fail();
+  }
+  return v;
+ }
+ if(v.name==='connect_moderation_menu_v1'){obj(v.params,[]);return {name:v.name,params:{}};}
+ if(v.name==='admin_membership_menu_v1'){obj(v.params,[]);return {name:v.name,params:{}};}
  if(v.name==='admin_membership_company_v1'){obj(v.params,['p_company']);if(!adminUuid(v.params.p_company))return fail();return {name:v.name,params:{p_company:v.params.p_company}};}
  if(v.name==='read_staff_audit_v1')return auditCommand(v.params);if(v.name==='admin_membership_companies_v1'){const after=v.params.p_after;obj(v.params,after===undefined?[]:['p_after']);if(after!==undefined&&!adminUuid(after))return fail();return Object.freeze({name:v.name,params:Object.freeze(after?{p_after:after}:{})});}if(v.name==='admin_membership_preview_v1'){const p=obj(v.params,['p_company','p_email','p_action','p_role','p_from_role']),q=adminQuery({companyId:p.p_company as string,email:p.p_email as string,action:p.p_action as AdminAction,role:p.p_role as AdminRole,fromRole:p.p_from_role as AdminRole|null});return Object.freeze({name:v.name,params:Object.freeze({p_company:q.companyId,p_email:q.email,p_action:q.action,p_role:q.role,p_from_role:q.fromRole})});}if(v.name==='admin_membership_apply_v1'){const p=obj(v.params,['p_preview','p_operation','p_company','p_target','p_version','p_reason']),a=applyInput({previewId:p.p_preview as string,operationId:p.p_operation as string,companyId:p.p_company as string,targetId:p.p_target as string,version:p.p_version as string,reason:p.p_reason as string});return Object.freeze({name:v.name,params:Object.freeze({p_preview:a.previewId,p_operation:a.operationId,p_company:a.companyId,p_target:a.targetId,p_version:a.version,p_reason:a.reason})});}return fail();}
 function states(v:unknown):AdminStates{const p=obj(v,['staff','patient']);if([p.staff,p.patient].some(x=>x!==null&&!['pending','active','revoked'].includes(x as string)))return fail();return Object.freeze({staff:p.staff,patient:p.patient})as AdminStates;}

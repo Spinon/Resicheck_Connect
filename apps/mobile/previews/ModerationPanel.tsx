@@ -1,3 +1,4 @@
+import {adminUuid,type ModerationKind} from '../../../packages/chat-client/src/membership-admin.ts';
 import React,{useEffect,useRef,useState} from 'react';
 import {ScrollView,Text,TextInput,View} from 'react-native';
 import {AdminPanelButton as Button} from '../src/MembershipAdminView.tsx';
@@ -18,14 +19,22 @@ const kindName={account:'Conta',company:'Empresa'};
 const field={borderWidth:1,borderColor:'#8DAE9B',padding:10,minHeight:46,borderRadius:8} as const;
 function stamp(value:string){return new Date(value).toLocaleString('pt-BR',{timeZone:'UTC'})+' UTC';}
 
-// Only the internal composition supplies provisioned target labels and a session-bound port.
-export function ModerationPanel({enabled=false,targets,port,createId}:{enabled?:boolean;targets:Target[];port:ModerationPort;createId:()=>string}){
+// Product navigation accepts an exact reference for a kind authorized by the server.
+export function ModerationPanel({enabled=false,targets,kinds=[],port,createId}:{kinds?:ModerationKind[];enabled?:boolean;targets:Target[];port:ModerationPort;createId:()=>string}){
  const [selected,setSelected]=useState<Target|null>(null);
+ const [kind,setKind]=useState<ModerationKind>('company'),[reference,setReference]=useState('');
+ const activeKind=kinds.includes(kind)?kind:kinds[0];
+ const id=reference.trim().toLowerCase();
  if(!enabled)return null;
  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:20,gap:12}}>
    <Text accessibilityRole="header" style={{fontSize:24,fontWeight:'700'}}>Moderação</Text>
    {selected?<TargetForm key={selected.kind+selected.target} target={selected} port={port} createId={createId} back={()=>setSelected(null)}/>:
-     targets.map(t=><Button key={t.kind+t.target} icon="search" label={kindName[t.kind]+' · '+t.label} press={()=>setSelected(t)}/>)}
+     activeKind?<View style={{gap:12}}>
+       {kinds.map(k=><Button key={k} label={kindName[k]} icon="search" selected={activeKind===k} press={()=>setKind(k)}/>)}
+       <TextInput accessibilityLabel="Referência do alvo" placeholder="Referência do alvo" autoCapitalize="none"
+         autoCorrect={false} value={reference} onChangeText={setReference} style={field}/>
+       <Button label="Consultar alvo" icon="search" disabled={!adminUuid(id)} press={()=>setSelected({kind:activeKind,target:id,label:id})}/>
+     </View>:targets.map(t=><Button key={t.kind+t.target} icon="search" label={kindName[t.kind]+' · '+t.label} press={()=>setSelected(t)}/>)}
  </ScrollView>;
 }
 function TargetForm({target:t,port,createId,back}:{target:Target;port:ModerationPort;createId:()=>string;back:()=>void}){

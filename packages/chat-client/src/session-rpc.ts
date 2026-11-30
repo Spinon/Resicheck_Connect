@@ -21,7 +21,7 @@ import type {StaffInviteRpc} from './staff-invite-rpc.ts';
 import type {StaffInviteReviewRpc} from './staff-invite-review-rpc.ts';
 import type {MessageImportanceRpc} from './message-importance.ts';
 import type {NotificationPreferencesRpc} from './notification-preferences.ts';
-const membershipAdminPaths=new Set(['/rest/v1/rpc/admin_membership_menu_v1','/rest/v1/rpc/admin_membership_company_v1','/rest/v1/rpc/admin_membership_companies_v1','/rest/v1/rpc/admin_membership_preview_v1','/rest/v1/rpc/admin_membership_apply_v1','/rest/v1/rpc/read_staff_audit_v1']);
+const membershipAdminPaths=new Set(['/rest/v1/rpc/connect_moderation_menu_v1','/rest/v1/rpc/review_connect_moderation_v1','/rest/v1/rpc/confirm_connect_moderation_v1','/rest/v1/rpc/admin_membership_menu_v1','/rest/v1/rpc/admin_membership_company_v1','/rest/v1/rpc/admin_membership_companies_v1','/rest/v1/rpc/admin_membership_preview_v1','/rest/v1/rpc/admin_membership_apply_v1','/rest/v1/rpc/read_staff_audit_v1']);
 const staffInvitePaths={issue:'/rest/v1/rpc/issue_staff_link_invite_v1',accept:'/rest/v1/rpc/accept_staff_link_invite_v1',revoke:'/rest/v1/rpc/revoke_staff_link_invite_v1'} as const;
 type StaffInviteEndpoint=typeof staffInvitePaths[keyof typeof staffInvitePaths];
 const staffInviteReviewPaths={preview:'/rest/v1/rpc/preview_staff_link_invite_v1',accept:'/rest/v1/rpc/accept_staff_link_invite_v2'} as const;
