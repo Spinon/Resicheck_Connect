@@ -104,7 +104,7 @@ export function createMembershipHost(deps:{auth:AuthPort;gate:Gate;schedule:(cb:
   const captured=api,bound=lease,epoch=version;
   const intent=()=>{try{return !signal.aborted&&allowed()===true;}catch{return false;}};
   if(!intent())return 'cancelled';if(!captured||!bound||!current(epoch,captured,bound)||view.context!==null)return 'cancelled';
-  if(!uuid(expected.companyId)||!uuid(expected.conversationId)||!['patient','staff'].includes(expected.kind))return 'denied';
+  if(!uuid(expected.companyId)||!uuid(expected.conversationId)||!['patient','staff'].includes(expected.kind))return 'cancelled';
   const task=begin('read');if(!task)return 'unavailable';const abort=()=>task.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();
   const scope=view.scopeKey+1;
   const live=()=>intent()&&current(epoch,captured,bound)&&job===task&&!task.signal.aborted&&view.context===null&&view.scopeKey===scope;
@@ -115,14 +115,14 @@ export function createMembershipHost(deps:{auth:AuthPort;gate:Gate;schedule:(cb:
    const rows:OwnMembership[]=[];let cursor:MemberCursor|null=null,member:OwnMembership|undefined;
    do{
     if(!live())return 'cancelled';const result=await captured.myMemberships(cursor,task.signal);if(!live())return 'cancelled';if(!result.ok)return failed();
-    if(rows.length+result.value.items.length>maxRows)return 'denied';rows.push(...result.value.items);cursor=result.value.nextCursor;
+    if(rows.length+result.value.items.length>maxRows)return failed();rows.push(...result.value.items);cursor=result.value.nextCursor;
     member=result.value.items.find(m=>m.companyId===expected.companyId&&m.role===expected.kind);
    }while(!member&&cursor!==null);
    if(!member||member.state!=='active'||expected.kind==='patient'&&member.conversationId!==expected.conversationId)return 'denied';
    let context:MemberContext=Object.freeze({companyId:member.companyId,companyName:member.name,conversationId:expected.conversationId,kind:expected.kind});
    if(expected.kind==='staff'){
     let after:string|null=null,seen=0,row:StaffConversation|undefined;
-    do{if(!live())return 'cancelled';const result=await captured.inbox(member.companyId,after,task.signal);if(!live())return 'cancelled';if(!result.ok)return failed();seen+=result.value.items.length;if(seen>maxRows)return 'denied';row=result.value.items.find(item=>item.conversationId===expected.conversationId);after=result.value.nextCursor;}while(!row&&after!==null);
+    do{if(!live())return 'cancelled';const result=await captured.inbox(member.companyId,after,task.signal);if(!live())return 'cancelled';if(!result.ok)return failed();seen+=result.value.items.length;if(seen>maxRows)return failed();row=result.value.items.find(item=>item.conversationId===expected.conversationId);after=result.value.nextCursor;}while(!row&&after!==null);
     if(!row)return 'denied';context=Object.freeze({...context,clientName:row.displayName});
    }
    if(!live())return 'cancelled';job=null;jobKind=null;

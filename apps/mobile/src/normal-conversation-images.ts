@@ -27,7 +27,6 @@ export function createNormalConversationImages(d:Readonly<{cache?:ConversationCa
   const e:Entry={host,scope,senders:new Set(),readers:new Set(),retired:false,sender:null!,reader:null!,lane};entries.add(e);
   const measured=async<T>(field:'uploadMs'|'statusMs'|'confirmMs',action:()=>Promise<T>)=>{const start=d.now();try{return await action();}finally{stats[field]+=d.now()-start;}};
   const read=(...args:Parameters<typeof source.read>)=>lane.run(args[1],async signal=>{
-   try{args[2]?.(Object.freeze({loaded:0,total:null,phase:'verification'}));}catch{}
    const command=args[0],cacheScope={userId:scope.context.userId,companyId:command.companyId,conversationId:command.conversationId};
    const cache=d.cache,resolver=source.resolve,ticket=cache?.ticket();let result:Awaited<ReturnType<typeof source.read>>|null=null;
    let candidate=false,started=d.now();try{candidate=!!cache&&!!resolver&&await cache.hasImage(cacheScope,command.messageId);}catch{}stats.cacheMs+=d.now()-started;
@@ -40,7 +39,11 @@ export function createNormalConversationImages(d:Readonly<{cache?:ConversationCa
     catch{result?.bytes.fill(0);result=null;}stats.cacheMs+=d.now()-started;
    }
    if(!live(e)||signal.aborted){result?.bytes.fill(0);throw Error('Image unavailable');}const hit=!!result;
-   if(!result){started=d.now();result=await source.read(command,signal,args[2]);stats.readMs+=d.now()-started;stats.downloads++;}
+   if(!result){
+    started=d.now();
+    try{args[2]?.(Object.freeze({loaded:0,total:null}));}catch{}
+    result=await source.read(command,signal,args[2]);stats.readMs+=d.now()-started;stats.downloads++;
+   }
    try{
     if(!live(e)||signal.aborted)throw Error('Image unavailable');
     // A cache miss already traverses the full Edge read/authorization path.

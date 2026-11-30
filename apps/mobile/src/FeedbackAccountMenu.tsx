@@ -1,0 +1,71 @@
+import React,{useEffect,useMemo,useState} from 'react';
+import {BackHandler,View} from 'react-native';
+import {InternalAdminHome} from '../previews/InternalAdminHome.tsx';
+import {FeedbackForm,FeedbackInbox,type FeedbackPort} from './Feedback.tsx';
+import {AdminPanelButton as Button} from './MembershipAdminView.tsx';
+import type {FeedbackName,FeedbackRpc} from '../../../packages/chat-client/src/feedback-command.ts';
+
+export type FeedbackMenuActions={onFeedback?:()=>void;onPlatformAdmin?:()=>void};
+import {useMembershipAdminEntry} from './MembershipAdminSurface.tsx';
+import type {MembershipAdminEntry} from './membership-admin-entry.ts';
+import type {ModerationPort,Target} from '../previews/ModerationPanel.tsx';
+
+export type ModerationMenu = {port:ModerationPort; targets:readonly Target[]};
+type Screen='account'|'form'|'admin'|'inbox';
+export function FeedbackAccountMenu({rpc,createId,children,membership,moderation}:{membership?:MembershipAdminEntry|null;moderation?:ModerationMenu;rpc:FeedbackRpc;createId:()=>string;
+  children:(actions:FeedbackMenuActions)=>React.ReactNode}){
+  const [screen,setScreen]=useState<Screen>('account');
+  const membershipState=useMembershipAdminEntry(membership);
+  const [grant,setGrant]=useState<{screen:Screen;unread:number|null;targets:Target[]}|null>(null);
+  const port=useMemo(()=>{
+    async function call<T>(name:FeedbackName,params:Record<string,unknown>):Promise<T>{
+      const result=await rpc({name,params},new AbortController().signal);
+      if(result.error)throw Error('Feedback indisponível');
+      return result.data as T;
+    }
+    const actions:FeedbackPort={
+      submit:d=>call('submit_connect_feedback_v1',d),
+      list:(before,f)=>call('page_connect_feedback_v1',f.query||f.category||f.read!==null||f.resolved!==null
+        ?{p_before:before,p_query:f.query||null,p_category:f.category,p_read:f.read,p_resolved:f.resolved}
+        :{p_before:before}),
+      open:id=>call('open_connect_feedback_v1',{p_id:id}),
+      triage:(id,action)=>call('triage_connect_feedback_v1',{p_id:id,p_action:action}),
+    };
+    return {actions,summary:()=>call<unknown>('summary_connect_feedback_v1',{})};
+  },[rpc]);
+  useEffect(()=>{
+    if(screen!=='account'&&screen!=='admin')return;
+    let live=true;
+    setGrant(null);
+    const summary=port.summary().then(value=>
+      typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:null).catch(()=>null);
+    const targets=Promise.all((moderation?.targets??[]).map(async target=>{
+      try {
+        const review=await moderation!.port.review({p_kind:target.kind,p_target:target.target});
+        return review.kind===target.kind&&review.target===target.target?target:null;
+      } catch {return null;}
+    }));
+    Promise.all([summary,targets]).then(([unread,results])=>{
+      if(live)setGrant({screen,unread,targets:results.filter((target):target is Target=>target!==null)});
+    });
+    return ()=>{live=false;};
+  },[screen,port,moderation]);
+  const current=grant?.screen===screen?grant:null;
+  const available=current&&(current.unread!==null||current.targets.length>0||membershipState.available);
+  const back=()=>{setGrant(null);setScreen(screen==='inbox'?'admin':'account');};
+  useEffect(()=>{
+    if(screen==='account'||membershipState.open)return;
+    const sub=BackHandler.addEventListener('hardwareBackPress',()=>{back();return true;});
+    return ()=>sub.remove();
+  },[screen,membershipState.open]);
+  if(screen==='account')return <>{children({onFeedback:()=>setScreen('form'),
+    onPlatformAdmin:available?()=>setScreen('admin'):undefined})}</>;
+  if(screen==='admin'&&membershipState.open&&membership)return <InternalAdminHome membership={membership} createId={createId}/>;
+  return <View style={{flex:1}}><Button label={screen==='inbox'?'Voltar à administração':'Voltar à minha conta'} icon="back" press={back}/>
+    {screen==='form'?<FeedbackForm submit={port.actions.submit} createId={createId}/>:
+     screen==='inbox'?<FeedbackInbox port={port.actions}/>:
+     current&&available?<InternalAdminHome createId={createId} membership={membership??undefined}
+       targets={current.targets} moderation={current.targets.length?moderation?.port:undefined}
+       feedback={current.unread===null?undefined:{unread:current.unread,open:()=>setScreen('inbox')}}/>:null}
+  </View>;
+}

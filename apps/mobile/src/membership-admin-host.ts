@@ -4,7 +4,7 @@ export type MembershipAdminView=Readonly<{auditPage?:StaffAuditPage|null;phase:'
 const emptyDraft=(action:AdminAction='activate'):Draft=>Object.freeze({email:'',action,role:'staff',fromRole:null,reason:''});
 // Explicit opt-in local candidate. The current callback is a lifetime guard,
 // never proof of authority. Server session/MFA/grants remain mandatory.
-export function createMembershipAdminHost(d:Readonly<{enabled?:boolean;userId:string;rpc:MembershipAdminRpc;current:()=>boolean;now:()=>number;schedule:(f:()=>void,ms:number)=>()=>void;timeoutMs:number;createId:()=>string}>){
+export function createMembershipAdminHost(d:Readonly<{companyReference?:string;enabled?:boolean;userId:string;rpc:MembershipAdminRpc;current:()=>boolean;now:()=>number;schedule:(f:()=>void,ms:number)=>()=>void;timeoutMs:number;createId:()=>string}>){
  if(!Number.isSafeInteger(d.timeoutMs)||d.timeoutMs<1||d.timeoutMs>60000)throw Error('Administration unavailable');
  const adapter=createMembershipAdminAdapter(d);let closed=d.enabled!==true,revision=0,task:AbortController|null=null,cancelTimeout=()=>{},cancelExpiry=()=>{},attempt:AdminApply|null=null;
  const listeners=new Set<()=>void>();let view:MembershipAdminView=Object.freeze({phase:closed?'closed':'idle',companies:Object.freeze([]),companyId:null,draft:emptyDraft(),preview:null,receipt:null,notice:null});
@@ -29,7 +29,7 @@ export function createMembershipAdminHost(d:Readonly<{enabled?:boolean;userId:st
   });
  }
  function auditUnavailable(){
-  put({phase:'unavailable',auditPage:null,companies:[],companyId:null,notice:'Não foi possível confirmar o acesso à auditoria. Consulte novamente as empresas autorizadas.'});
+  put({phase:'unavailable',auditPage:null,companies:[],companyId:null,notice:'Não foi possível confirmar o acesso à auditoria. Consulte novamente as empresas.'});
  }
  return Object.freeze({
  openAudit:()=>showAudit(false), nextAuditPage:()=>showAudit(true),
@@ -43,7 +43,9 @@ export function createMembershipAdminHost(d:Readonly<{enabled?:boolean;userId:st
   return adapter.readStaffAudit(companyId,before,limit,signal);
  },
  snapshot:()=>{if(!live()&&view.phase!=='closed')close(false);return view;},subscribe:(f:()=>void)=>{listeners.add(f);return()=>{listeners.delete(f);};},
- async load(){if(!current()||!['idle','editing','saved','unavailable'].includes(view.phase))return;cancelExpiry();attempt=null;put({phase:'loading',companies:Object.freeze([]),preview:null,receipt:null,notice:null,draft:emptyDraft(),companyId:null});await run(false,s=>adapter.companies(s),r=>{if(r.ok)put({phase:'editing',companies:r.value,notice:r.value.length?null:'Nenhuma empresa disponível para este acesso.'});else put({phase:'unavailable',companies:Object.freeze([]),notice:'Use uma conta de administração autorizada com verificação em duas etapas.'});});},
+ async load(){if(!current()||!['idle','editing','saved','unavailable'].includes(view.phase))return;cancelExpiry();attempt=null;put({phase:'loading',companies:Object.freeze([]),preview:null,receipt:null,notice:null,draft:emptyDraft(),companyId:null});const reference=d.companyReference;
+ await run(false,s=>reference===undefined?adapter.companies(s):adapter.company(s,reference),r=>{
+ if(r.ok)put({phase:'editing',companies:r.value,companyId:reference??null,draft:emptyDraft(reference===undefined?undefined:r.value[0]?.actions[0]),notice:r.value.length?null:'Nenhuma empresa disponível para este acesso.'});else put({phase:'unavailable',companies:Object.freeze([]),notice:'Use uma conta de administração autorizada com verificação em duas etapas.'});});},
  chooseCompany(id:string){if(!current()||view.phase!=='editing'||!view.companies.some(c=>c.companyId===id))return false;cancelExpiry();attempt=null;put({companyId:id,draft:emptyDraft(permitted(id)[0]),preview:null,receipt:null,notice:null});return true;},edit,
  async review(){if(!current()||view.phase!=='editing'||!view.companyId||!permitted(view.companyId).includes(view.draft.action))return;let q;try{q=adminQuery({companyId:view.companyId,email:view.draft.email,action:view.draft.action,role:view.draft.role,fromRole:view.draft.fromRole});if(!adminReason(view.draft.reason))throw Error();}catch{put({notice:'Informe um e-mail exato, os papéis da alteração e um motivo de 10 a 500 caracteres.'});return;}put({phase:'reviewing',preview:null,receipt:null,notice:null});await run(false,s=>adapter.preview(q,s),r=>{if(!r.ok){put({phase:'editing',notice:'Não foi possível revisar essa conta e operação. Confira os dados e seu acesso.'});return;}put({phase:'review',preview:r.value});const token=revision;cancelExpiry=d.schedule(()=>{if(token===revision&&view.phase==='review'){put({phase:'editing',preview:null,notice:'A revisão expirou. Consulte a conta novamente.'});}},Math.max(0,r.value.expiresAt-d.now()));});},
  correct(){if(!current()||view.phase!=='review')return false;revision++;cancelExpiry();attempt=null;put({phase:'editing',preview:null,receipt:null,notice:null});return true;},confirm:()=>apply(false),reconcile:()=>view.phase==='uncertain'?apply(true):Promise.resolve(),

@@ -105,6 +105,7 @@ export function createMembershipRecentBridge(deps:{cache?:ConversationCache;audi
   // its bounded raw admission when a transport ignores cancellation.
   if(recovery!==owned)return;
   if(timedOut&&recoveryCurrent(owned))outcome='unavailable';
+  if(outcome==='denied'&&recoveryCurrent(owned))dropDeniedScope(owned.blocked);
   if(!recoveryCurrent(owned)||outcome!=='unavailable'){interrupted=null;cancelRecovery();if(view.route==='unavailable')publish('unavailable');return;}
   scheduleRecovery(owned);
  }
@@ -113,11 +114,15 @@ export function createMembershipRecentBridge(deps:{cache?:ConversationCache;audi
   cancelRecovery();const owned:Recovery={blocked,attempts:0,cancel:null,timeout:null,request:null};recovery=owned;
   if(!recoveryCurrent(owned)){cancelRecovery();return;}scheduleRecovery(owned);
  }
- function unavailable(c:Capture,reconnect=false){
+ function dropDeniedScope({lease,context}:Pick<Capture,'lease'|'context'>){
+  deps.cache?.drop({userId:lease.userId,companyId:context.companyId,conversationId:context.conversationId});
+  savedDrafts.take(lease,context.companyId,context.conversationId);
+ }
+ function unavailable(c:Capture,reconnect=false,reason?:'access-denied'){
   if(capture!==c)return;
-  if(reconnect&&c.checkpoint&&deps.auth.currentLease()===c.lease&&deps.gate.matches(c.lease)&&!paused)interrupted=Object.freeze({lease:c.lease,companyId:c.context.companyId,conversationId:c.context.conversationId,value:c.checkpoint});
-  else interrupted=null;
-  deps.cache?.drop({userId:c.lease.userId,companyId:c.context.companyId,conversationId:c.context.conversationId});savedDrafts.clear();
+  if(reason==='access-denied'){dropDeniedScope(c);interrupted=null;}
+  else if(reconnect&&c.checkpoint&&deps.auth.currentLease()===c.lease&&deps.gate.matches(c.lease)&&!paused)interrupted=Object.freeze({lease:c.lease,companyId:c.context.companyId,conversationId:c.context.conversationId,value:c.checkpoint});
+  else if(interrupted?.lease!==c.lease||interrupted.companyId!==c.context.companyId||interrupted.conversationId!==c.context.conversationId)interrupted=null;
   cancelRecovery();const blocked=Object.freeze({lease:c.lease,context:c.context,reason:'unavailable' as const});blockedSelection=blocked;closeOwned();
   if(blockedSelection!==blocked)return;
   // This synchronously removes inbox/team/search/draft context; its own normal
@@ -125,7 +130,7 @@ export function createMembershipRecentBridge(deps:{cache?:ConversationCache;audi
   deps.members.retireConversation(c.context);
   if(blockedSelection===blocked&&deps.auth.currentLease()===c.lease){if(reconnect)startRecovery(blocked);publish('unavailable');}
  }
- function update(c:Capture,h:Host,receiptChanged=false){if(!owns(c,true)||host!==h){if(capture===c)unavailable(c);return;}const s=h.snapshot(),history=h.history.snapshot();if(s.status==='unavailable'||s.status==='closed'){unavailable(c);return;}if(history.status==='failed')deps.cache?.drop({userId:c.lease.userId,companyId:c.context.companyId,conversationId:c.context.conversationId});if(receiptChanged||history.busy||history.messages.length>0||!history.busy&&['ready','failed','unavailable'].includes(history.status))publish('chat',h,c.context.companyName,receiptChanged);}
+ function update(c:Capture,h:Host,receiptChanged=false){if(!owns(c,true)||host!==h){if(capture===c)unavailable(c);return;}const s=h.snapshot(),history=h.history.snapshot();if(s.status==='unavailable'||s.status==='closed'){unavailable(c);return;}if(receiptChanged||history.busy||history.messages.length>0||!history.busy&&['ready','failed','unavailable'].includes(history.status))publish('chat',h,c.context.companyName,receiptChanged);}
  async function open(c:Capture){
   try{
    if(!owns(c)){unavailable(c);return;}const allowed=await deps.auth.selectCompany(c.context.companyId);if(!owns(c)){unavailable(c);return;}if(!allowed||!owns(c,true)){unavailable(c);return;}
@@ -135,7 +140,7 @@ export function createMembershipRecentBridge(deps:{cache?:ConversationCache;audi
    c.conversation=conversation;
    // A transport probe can retire its handle before the watch sees the failure.
    // Only an already-open chat owns recovery intent; initial denials do not.
-   stopConversation=conversation.onClose(()=>unavailable(c,host!==null&&view.route==='chat'&&view.host===host));if(!owns(c,true)||!conversation.active()){unavailable(c);return;}
+   stopConversation=conversation.onClose(reason=>unavailable(c,host!==null&&view.route==='chat'&&view.host===host,reason));if(!owns(c,true)||!conversation.active()){unavailable(c);return;}
    const current=()=>owns(c,true)&&c.conversation===conversation&&conversation.active();
    const resume=interrupted?.lease===c.lease&&interrupted.companyId===c.context.companyId&&interrupted.conversationId===c.context.conversationId?interrupted.value:undefined;
    const cacheScope={userId:c.lease.userId,companyId:c.context.companyId,conversationId:c.context.conversationId};
@@ -199,7 +204,7 @@ export function createMembershipRecentBridge(deps:{cache?:ConversationCache;audi
    if(backgroundResume&&(!lease||backgroundResume.lease!==lease||!approved))backgroundResume=null;
    if(recovery&&!recoveryCurrent(recovery))cancelRecovery();
    if(blockedSelection&&(blockedSelection.lease!==lease||blockedSelection.reason==='back'&&blockedSelection.context!==m.context||m.context!==null&&blockedSelection.context!==m.context))blockedSelection=null;
-   if(lease&&approved&&!paused)savedDrafts.bind(lease);else savedDrafts.clear();
+   if(lease&&approved)savedDrafts.bind(lease);else savedDrafts.clear();
    const context=!paused&&lease&&approved&&m.stage==='ready'&&!blockedSelection?m.context:null;
    if(capture&&capture.lease===lease&&capture.context===context&&capture.scope===m.scopeKey&&owns(capture)){if(media&&!media.cap.current()){media=null;for(const f of [...listeners])try{f();}catch{}}return;}
    if(deps.auth.snapshot()!==a||deps.members.snapshot()!==m)continue;
@@ -259,7 +264,7 @@ export function createMembershipRecentBridge(deps:{cache?:ConversationCache;audi
     backgroundResume=Object.freeze({lease:c.lease,context:c.context,reason:'unavailable' as const});
    }else if(interrupted&&priorRecovery?.reason==='unavailable'&&priorRecovery.lease===interrupted.lease&&deps.auth.currentLease()===interrupted.lease&&deps.gate.matches(interrupted.lease)){backgroundResume=priorRecovery;}
    else interrupted=null;
-   paused=true;savedDrafts.clear();closeOwned();publish('memberships');
+   paused=true;closeOwned();publish('memberships');
   },resume(){
    if(disposed)return;paused=false;
    const restore=backgroundResume;backgroundResume=null;

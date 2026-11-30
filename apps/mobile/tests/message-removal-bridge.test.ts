@@ -22,4 +22,4 @@ test('bridge withholds warm originals until removal feed; applies receipt/cache 
  f.bridge.back();assert.equal(controller.snapshot().phase,'closed');assert.equal(f.bridge.snapshot().host,null);
  }finally{f.close();}
 });
-test('failed initial removal scan discards private presentation and cached page',async()=>{const f=await setup(true);try{f.open();await tick();f.releaseFeed();await until(()=>f.bridge.snapshot().route==='unavailable');assert.equal(f.bridge.snapshot().host,null);assert.equal(await f.cache.page(scope),null);}finally{f.close();}});
+test('malformed initial removal scan hides the page until an authorized scan succeeds',async()=>{const f=await setup(true);try{f.open();await tick();f.releaseFeed();await until(()=>f.bridge.snapshot().route==='unavailable');assert.equal(f.bridge.snapshot().host,null);assert.ok(await f.cache.page(scope));}finally{f.close();}});

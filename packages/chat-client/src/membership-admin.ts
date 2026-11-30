@@ -1,5 +1,5 @@
 // APP-266 candidate. UI hints are not authorization; the server verifies live
-// session/AAL2 and company+operation grants on every call. No credentials here.
+// session/AAL2 and global capabilities on every call. No credentials here.
 export type AdminRole='staff'|'patient';export type AdminAction='activate'|'revoke'|'change_role';export type AdminStates=Readonly<{staff:'pending'|'active'|'revoked'|null;patient:'pending'|'active'|'revoked'|null}>;
 export type AdminCompany=Readonly<{companyId:string;name:string;canReadAudit?:true;actions:readonly AdminAction[]}>;
 export type AdminQuery=Readonly<{companyId:string;email:string;action:AdminAction;role:AdminRole;fromRole:AdminRole|null}>;
@@ -14,7 +14,7 @@ export type StaffAuditEvent = Readonly<{
   after:'active'|'revoked'|null; at:number;
 }>;
 export type StaffAuditPage = Readonly<{events:readonly StaffAuditEvent[]; next:string|null}>;
-export type AdminCommand=StaffAuditCommand|Readonly<{name:'admin_membership_companies_v1';params:Readonly<Record<string,never>>}|{name:'admin_membership_preview_v1';params:Readonly<{p_company:string;p_email:string;p_action:AdminAction;p_role:AdminRole;p_from_role:AdminRole|null}>}|{name:'admin_membership_apply_v1';params:Readonly<{p_preview:string;p_operation:string;p_company:string;p_target:string;p_version:string;p_reason:string}>}>;
+export type AdminCommand=StaffAuditCommand|Readonly<{name:'admin_membership_menu_v1';params:Readonly<Record<string,never>>}|{name:'admin_membership_company_v1';params:Readonly<{p_company:string}>}>|Readonly<{name:'admin_membership_companies_v1';params:Readonly<{p_after?:string}>}|{name:'admin_membership_preview_v1';params:Readonly<{p_company:string;p_email:string;p_action:AdminAction;p_role:AdminRole;p_from_role:AdminRole|null}>}|{name:'admin_membership_apply_v1';params:Readonly<{p_preview:string;p_operation:string;p_company:string;p_target:string;p_version:string;p_reason:string}>}>;
 export type MembershipAdminRpc=(command:AdminCommand,signal:AbortSignal)=>Promise<Readonly<{data:unknown;error:null}|{data:null;error:Readonly<{code:string}>}>>;
 export type AdminResult<T>=Readonly<{ok:true;value:T}|{ok:false;uncertain:boolean}>;
 const fail=():never=>{throw Error('Membership administration unavailable');};export const adminUuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
@@ -49,7 +49,9 @@ function auditPage(raw:unknown,params:StaffAuditCommand['params']):StaffAuditPag
   });
   return Object.freeze({events:Object.freeze(events),next:page.next});
 }
-export function membershipAdminCommand(v:AdminCommand):AdminCommand{obj(v,['name','params']);if(v.name==='read_staff_audit_v1')return auditCommand(v.params);if(v.name==='admin_membership_companies_v1'){obj(v.params,[]);return Object.freeze({name:v.name,params:Object.freeze({})});}if(v.name==='admin_membership_preview_v1'){const p=obj(v.params,['p_company','p_email','p_action','p_role','p_from_role']),q=adminQuery({companyId:p.p_company as string,email:p.p_email as string,action:p.p_action as AdminAction,role:p.p_role as AdminRole,fromRole:p.p_from_role as AdminRole|null});return Object.freeze({name:v.name,params:Object.freeze({p_company:q.companyId,p_email:q.email,p_action:q.action,p_role:q.role,p_from_role:q.fromRole})});}if(v.name==='admin_membership_apply_v1'){const p=obj(v.params,['p_preview','p_operation','p_company','p_target','p_version','p_reason']),a=applyInput({previewId:p.p_preview as string,operationId:p.p_operation as string,companyId:p.p_company as string,targetId:p.p_target as string,version:p.p_version as string,reason:p.p_reason as string});return Object.freeze({name:v.name,params:Object.freeze({p_preview:a.previewId,p_operation:a.operationId,p_company:a.companyId,p_target:a.targetId,p_version:a.version,p_reason:a.reason})});}return fail();}
+export function membershipAdminCommand(v:AdminCommand):AdminCommand{obj(v,['name','params']);if(v.name==='admin_membership_menu_v1'){obj(v.params,[]);return {name:v.name,params:{}};}
+ if(v.name==='admin_membership_company_v1'){obj(v.params,['p_company']);if(!adminUuid(v.params.p_company))return fail();return {name:v.name,params:{p_company:v.params.p_company}};}
+ if(v.name==='read_staff_audit_v1')return auditCommand(v.params);if(v.name==='admin_membership_companies_v1'){const after=v.params.p_after;obj(v.params,after===undefined?[]:['p_after']);if(after!==undefined&&!adminUuid(after))return fail();return Object.freeze({name:v.name,params:Object.freeze(after?{p_after:after}:{})});}if(v.name==='admin_membership_preview_v1'){const p=obj(v.params,['p_company','p_email','p_action','p_role','p_from_role']),q=adminQuery({companyId:p.p_company as string,email:p.p_email as string,action:p.p_action as AdminAction,role:p.p_role as AdminRole,fromRole:p.p_from_role as AdminRole|null});return Object.freeze({name:v.name,params:Object.freeze({p_company:q.companyId,p_email:q.email,p_action:q.action,p_role:q.role,p_from_role:q.fromRole})});}if(v.name==='admin_membership_apply_v1'){const p=obj(v.params,['p_preview','p_operation','p_company','p_target','p_version','p_reason']),a=applyInput({previewId:p.p_preview as string,operationId:p.p_operation as string,companyId:p.p_company as string,targetId:p.p_target as string,version:p.p_version as string,reason:p.p_reason as string});return Object.freeze({name:v.name,params:Object.freeze({p_preview:a.previewId,p_operation:a.operationId,p_company:a.companyId,p_target:a.targetId,p_version:a.version,p_reason:a.reason})});}return fail();}
 function states(v:unknown):AdminStates{const p=obj(v,['staff','patient']);if([p.staff,p.patient].some(x=>x!==null&&!['pending','active','revoked'].includes(x as string)))return fail();return Object.freeze({staff:p.staff,patient:p.patient})as AdminStates;}
 const equal=(a:AdminStates,b:AdminStates)=>a.staff===b.staff&&a.patient===b.patient;
 function time(v:unknown):number{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(v))return fail();const n=Date.parse(v);const normalized=v.replace(/\+00:00$/,'Z').replace(/(?:\.(\d{1,6}))?Z$/,(_,f:string|undefined)=>'.'+(f??'').padEnd(3,'0').slice(0,3)+'Z');if(!Number.isFinite(n)||new Date(n).toISOString()!==normalized)return fail();return n;}
@@ -68,5 +70,39 @@ export function createMembershipAdminAdapter(d:Readonly<{userId:string;rpc:Membe
   catch { return {ok:false,uncertain:false}; }
   return call(command,false,raw=>auditPage(raw,command.params),signal);
  }
- return Object.freeze({readStaffAudit,companies:(s:AbortSignal)=>call({name:'admin_membership_companies_v1',params:{}},false,companies,s),preview:(q:AdminQuery,s:AbortSignal)=>{let query;try{query=adminQuery(q);}catch{return Promise.resolve({ok:false as const,uncertain:false});}return call(membershipAdminCommand({name:'admin_membership_preview_v1',params:{p_company:query.companyId,p_email:query.email,p_action:query.action,p_role:query.role,p_from_role:query.fromRole}}),false,v=>preview(v,query,d.userId,d.now()),s);},apply:(input:AdminApply,p:AdminPreview,s:AbortSignal)=>{let a;try{a=applyInput(input);if(a.previewId!==p.previewId||a.companyId!==p.companyId||a.targetId!==p.targetId||a.version!==p.version)throw Error();}catch{return Promise.resolve({ok:false as const,uncertain:false});}return call(membershipAdminCommand({name:'admin_membership_apply_v1',params:{p_preview:a.previewId,p_operation:a.operationId,p_company:a.companyId,p_target:a.targetId,p_version:a.version,p_reason:a.reason}}),true,v=>receipt(v,a,p),s);},close(){closed=true;interrupt?.();}});
+ async function listCompanies(signal:AbortSignal):Promise<AdminResult<readonly AdminCompany[]>> {
+  const result:AdminCompany[]=[];
+  let after:string|undefined;
+  do {
+    const cursor:string|undefined=after;
+    const page=await call({name:'admin_membership_companies_v1',params:cursor?{p_after:cursor}:{}},false,raw=>{
+      const continued=typeof raw==='object' && raw!==null && Object.hasOwn(raw,'next');
+      const data=obj(raw,continued?['companies','next']:['companies']);
+      const items=companies({companies:data.companies});
+      if(continued && (items.length!==50 || data.next!==items.at(-1)?.companyId))return fail();
+      if(cursor || continued){
+        let previous=cursor??'';
+        for(const item of items){
+          if(item.companyId<=previous)return fail();
+          previous=item.companyId;
+        }
+      }
+      return {items,next:continued?items.at(-1)?.companyId:undefined};
+    },signal);
+    if(!page.ok)return page;
+    result.push(...page.value.items);
+    after=page.value.next;
+  } while(after);
+  return {ok:true,value:Object.freeze(result)};
+ }
+ async function company(signal:AbortSignal,reference:string):Promise<AdminResult<readonly AdminCompany[]>> {
+  if(!adminUuid(reference))return {ok:false,uncertain:false};
+  return call({name:'admin_membership_company_v1',params:{p_company:reference}},false,raw=>{
+    const result=companies({companies:[raw]});
+    if(result[0].companyId!==reference)return fail();
+    return result;
+  },signal);
+ }
+ return Object.freeze({available:(signal:AbortSignal)=>call({name:'admin_membership_menu_v1',params:{}},false,
+   data=>typeof data==='boolean'?data:fail(),signal),company,readStaffAudit,companies:listCompanies,preview:(q:AdminQuery,s:AbortSignal)=>{let query;try{query=adminQuery(q);}catch{return Promise.resolve({ok:false as const,uncertain:false});}return call(membershipAdminCommand({name:'admin_membership_preview_v1',params:{p_company:query.companyId,p_email:query.email,p_action:query.action,p_role:query.role,p_from_role:query.fromRole}}),false,v=>preview(v,query,d.userId,d.now()),s);},apply:(input:AdminApply,p:AdminPreview,s:AbortSignal)=>{let a;try{a=applyInput(input);if(a.previewId!==p.previewId||a.companyId!==p.companyId||a.targetId!==p.targetId||a.version!==p.version)throw Error();}catch{return Promise.resolve({ok:false as const,uncertain:false});}return call(membershipAdminCommand({name:'admin_membership_apply_v1',params:{p_preview:a.previewId,p_operation:a.operationId,p_company:a.companyId,p_target:a.targetId,p_version:a.version,p_reason:a.reason}}),true,v=>receipt(v,a,p),s);},close(){closed=true;interrupt?.();}});
 }
