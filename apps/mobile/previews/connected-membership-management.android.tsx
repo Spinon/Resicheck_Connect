@@ -1,3 +1,6 @@
+import {ReturnConfirmationSetting} from '../src/ReturnConfirmationSetting.tsx';
+import {createReturnPrompt} from '../src/return-confirmation.ts';
+import {ReturnConfirmation,returnSettings} from '../src/ReturnConfirmation.android.tsx';
 import {FeedbackAccountMenu,type FeedbackMenuActions} from '../src/FeedbackAccountMenu.tsx';
 import {Image as NativeImage} from 'react-native';
 import {MembershipAdminSurface,useMembershipAdminEntry} from '../src/MembershipAdminSurface.tsx';
@@ -77,10 +80,14 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
    images?.foregroundChanged();recording?.foregroundChanged();
    if(active&&focused)void owned.app?.auth.recoverExpiredSession().catch(()=>{});
   };
+  const returnPrompt=createReturnPrompt(returnSettings);
   const subscriptions:{remove:()=>void}[]=[];
   const schedule=(fn:()=>void,ms:number)=>{const timer=setTimeout(fn,ms);return()=>clearTimeout(timer);};
   try{
-   subscriptions.push(AppState.addEventListener('change',state=>{active=state==='active';emit();}));
+   subscriptions.push(AppState.addEventListener('change',state=>{
+     if(active&&state!=='active')returnPrompt.leave(owned.app?.auth.currentLease()?.userId);
+     active=state==='active';emit();
+   }));
    subscriptions.push(AppState.addEventListener('blur',()=>{focused=false;emit();}));
    subscriptions.push(AppState.addEventListener('focus',()=>{focused=true;emit();}));
    const runtime=createPrivacyAccessRecentRuntimeCore({retainedDomainAccess:{pauseIfNeeded:()=>{if(images?.reviews.pickerGuard.retainDomain()!==true)return false;if(!owned.app?.recent.pauseForegroundAccess())throw Error('Image access unavailable');return true;},resume:signal=>owned.app?.recent.resumeForegroundAccess(signal)??Promise.resolve(false)},retainDomainWhileBackground:()=>recording?.permissionGuard.retainDomain()===true||images?.reviews.pickerGuard.retainDomain()===true,createApp:()=>{const app=createConnectedCompanyRegistry({membershipAdmin,feedback,moderation,...(imageMode?{images:{protocol:'private-v1' as const,digest:imageDigest!}}:{}),...(registryPreviewMode?{companyRegistryPreview:registryPreviewMode}:{}),...(membershipLinkMode?{membershipLinks:{protocol:'secret-v1' as const,origin:'https://connect.resicheck.com.br',randomFill:nativeMembershipInviteRandom(NativeModules.ConnectSecureSession),share:async(url:string)=>{const result=await Share.share({message:url});if(result.action!==Share.sharedAction)throw Error('Sharing cancelled');}}}:{}),...(messageRemovalMode?{messageRemoval:'selection-v1' as const}:{}),cacheStore:nativeConversationCache(NativeModules.ConnectConversationCache),audioHistory:'placeholder-only',...(registryCorrections?{companyRegistryCorrections:registryCorrections}:{}),...(registryMode?{companyRegistry:registryMode==='candidate-on-demand-check'?'on-demand-v1' as const:'worker-check' as const}:{}),...(receiptMode?{messageSeen:'observed-v1' as const,messageReceipts:'observed-v1' as const}:{}),...(audioCandidate?.playback?{audioPlayback:audioCandidate.playback}:{}),publicConfig:config,fetch:nativeFetch,...(textSend?{textSend,inboxFeatures:{recent:true,search:true,unread:true}}:{}),createId:uuid.v4,now:Date.now,schedule,timeoutMs:15000,sessionStore:nativeSecureSessionStore(NativeModules.ConnectSecureSession),localExpiryRecovery:expiryForeground.capture});owned.app=app;if(imageMode){images=createNormalConversationImages({cache:app.cache,recent:app.recent,foreground:()=>active&&focused,createPort:current=>createExpoLocalImage(current,undefined,true),createResource:createExpoReceivedImage,hasDecodedThumbnail:async uri=>(await NativeImage.queryCache?.([uri]))?.[uri]==='memory',digest:imageDigest!,createId:uuid.v4,schedule,now:Date.now,timeoutMs:15000});recordingStops.push(images.reviews.pickerGuard.subscribe(emit));}if(audioCandidate){recording=audioCandidate.createRecordingHost({recent:app.recent,foreground:()=>active&&focused,createId:uuid.v4,now:Date.now,schedule,timeoutMs:15000});recordingStops.push(recording.permissionGuard.subscribe(emit));const timer=setInterval(()=>recording?.tick(),150);recordingStops.push(()=>clearInterval(timer));}void app.restoreSession().catch(()=>{});return app;},native:NativeModules.ConnectPrivacyCurtain as NativePrivacyPort,foreground:{current:()=>active&&focused,subscribe:listener=>{listeners.add(listener);return()=>{listeners.delete(listener);};}}});
@@ -94,7 +101,7 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
     ToastAndroid.show('Conclua ou descarte o áudio antes de sair desta conversa.',ToastAndroid.LONG);return false;
    };
    let disposed=false;
-   return {...runtime,navigation,draftExit,recording,images:images as NormalConversationImages|null,canLeaveConversation,audioComposer:audioCandidate?.composer,dispose(){if(disposed)return;disposed=true;for(const stop of recordingStops)stop();images?.dispose();recording?.dispose();draftExit.dispose();navigation.dispose();expiryForeground.dispose();try{runtime.dispose();}finally{for(const subscription of subscriptions)subscription.remove();listeners.clear();}}};
+   return {...runtime,returnPrompt,navigation,draftExit,recording,images:images as NormalConversationImages|null,canLeaveConversation,audioComposer:audioCandidate?.composer,dispose(){if(disposed)return;disposed=true;for(const stop of recordingStops)stop();images?.dispose();recording?.dispose();draftExit.dispose();navigation.dispose();expiryForeground.dispose();try{runtime.dispose();}finally{for(const subscription of subscriptions)subscription.remove();listeners.clear();}}};
   }catch{
    for(const stop of recordingStops)try{stop();}catch{}
    try{(recording as ReturnType<typeof createScopedRecordingHost>|null)?.dispose();}catch{}
@@ -147,10 +154,11 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
   if(recent.route==='chat'&&recent.host)return <RecentConversationView observeScroll={qaObserve} imageMessageFactory={runtime.images?.readerFor(recent.host)} renderComposer={runtime.images||runtime.recording&&runtime.audioComposer?controls=>runtime.images?<NormalImageComposer images={runtime.images} host={recent.host!} controls={controls} renderText={runtime.recording&&runtime.audioComposer?action=>runtime.audioComposer!(runtime.recording!,recent.host!,controls,action):undefined}/>:runtime.audioComposer!(runtime.recording!,recent.host!,controls):undefined} ownMessageStatuses={app.recent.ownMessageStatusesFor(recent.host)} audioPlaybackEnabled={app.audioPlaybackEnabled} audioPlaybackFactory={app.recent.audioPlaybackFor(recent.host)} messageRemoval={app.recent.messageRemovalFor(recent.host)} visibilityFactory={visibilityFactory} host={recent.host} exitPrompt={exitPrompt} hasNewMessages={recent.hasNewMessages} title={recent.heading?.title} currentUserId={auth.userId??undefined} subtitle={recent.heading?.subtitle} readOnly={!app.textSendEnabled} connected onBack={backFromChat}/>;
   if(navigationView.screen==='company-registration')return shell(app.companyRegistryEnabled?<CompanyRegistryRegistrationView app={app} onOpenCompanies={()=>{if(navigation.current())backToCompanies();}} onBack={()=>{Keyboard.dismiss();navigation.back();}}/>:<View><ConnectedAppBar title="Cadastro da empresa" onBack={()=>navigation.back()}/><Text>Consulta indisponível nesta versão.</Text></View>);
   if(navigationView.screen==='settings'||navigationView.screen==='about'){
+   const userId=app.auth.currentLease()?.userId;
    const profile=app.registration.snapshot().profile;
    const roles=[...new Set(members.members.filter(m=>m.state==='active').map(m=>m.role==='manager'?'Gestor':m.role==='staff'?'Funcionário':'Cliente'))].join(' · ');
    const lease=app.auth.currentLease();
-   const account=(actions:FeedbackMenuActions)=><ConnectedSettingsView {...actions} onMembershipAdmin={!app.moderationEnabled&&!lease?.feedback&&admin.available?()=>{app.membershipAdmin?.begin();}:undefined} cache={app.cache} audioEnabled={app.audioPlaybackEnabled} receiptsEnabled={app.messageReceiptsEnabled} name={profile?.kind==='profile'?profile.name:'Sua conta'} roles={roles} about={navigationView.screen==='about'} onBack={()=>{Keyboard.dismiss();navigation.back();}} onCompanyRegistration={app.companyRegistryEnabled?()=>{if(navigation.current()){Keyboard.dismiss();navigation.go('company-registration');}}:undefined} onCompanies={backToCompanies} onAbout={()=>{navigation.go('about');}} onLogout={()=>{if(navigation.current()){Keyboard.dismiss();void app.recent.signOut();}}}/>;
+   const account=(actions:FeedbackMenuActions)=><ConnectedSettingsView {...actions} privacy={userId?<ReturnConfirmationSetting key={userId} user={userId} store={returnSettings}/>:null} onMembershipAdmin={!app.moderationEnabled&&!lease?.feedback&&admin.available?()=>{app.membershipAdmin?.begin();}:undefined} cache={app.cache} audioEnabled={app.audioPlaybackEnabled} receiptsEnabled={app.messageReceiptsEnabled} name={profile?.kind==='profile'?profile.name:'Sua conta'} roles={roles} about={navigationView.screen==='about'} onBack={()=>{Keyboard.dismiss();navigation.back();}} onCompanyRegistration={app.companyRegistryEnabled?()=>{if(navigation.current()){Keyboard.dismiss();navigation.go('company-registration');}}:undefined} onCompanies={backToCompanies} onAbout={()=>{navigation.go('about');}} onLogout={()=>{if(navigation.current()){Keyboard.dismiss();void app.recent.signOut();}}}/>;
    return shell((lease?.feedback||(app.moderationEnabled&&lease?.membershipAdmin))&&navigationView.screen==='settings'?<FeedbackAccountMenu key={lease.sessionKey} rpc={lease.feedback} adminRpc={app.moderationEnabled?lease.membershipAdmin:undefined} membership={app.membershipAdmin} createId={uuid.v4}>{account}</FeedbackAccountMenu>:account({}));
   }
   if(navigationView.screen==='company'){
@@ -165,9 +173,11 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
  }
  function Ready({runtime}:{runtime:ReturnType<typeof createRuntime>}){
   const state=useSyncExternalStore(runtime.subscribe,runtime.snapshot,runtime.snapshot);
+  const identity=useSyncExternalStore(runtime.app.auth.subscribe,runtime.app.auth.snapshot,runtime.app.auth.snapshot);
+  const user=identity.status==='authenticated'?runtime.app.auth.currentLease()?.userId:undefined;
   const boundary=useSyncExternalStore(runtime.binding.subscribe,runtime.binding.snapshot,runtime.binding.snapshot);
   return <View key={state.readyEpoch===null?'covered':state.readyEpoch} collapsable={false} nativeID={state.readyEpoch===null?'connect-private-'+boundary.stage:'connect-private-ready-'+state.readyEpoch} style={{flex:1}}>
-   {state.readyEpoch===null?<View style={{flex:1,alignItems:'center',justifyContent:'center'}}><Text>ResiCheck Connect</Text></View>:<MediaWindowHost><Journey runtime={runtime}/></MediaWindowHost>}
+   {state.readyEpoch===null?<View style={{flex:1,alignItems:'center',justifyContent:'center'}}><Text>ResiCheck Connect</Text></View>:<ReturnConfirmation prompt={runtime.returnPrompt} user={user}><MediaWindowHost><Journey runtime={runtime}/></MediaWindowHost></ReturnConfirmation>}
   </View>;
  }
  return function ConnectedMembershipManagementApp(){
