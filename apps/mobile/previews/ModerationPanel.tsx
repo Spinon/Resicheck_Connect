@@ -42,6 +42,7 @@ function TargetForm({target:t,port,createId,back}:{target:Target;port:Moderation
  const [reason,setReason]=useState(''),[minutes,setMinutes]=useState('');
  const [command,setCommand]=useState<Command|null>(null),[receipt,setReceipt]=useState<Receipt|null>(null);
  const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
+ const [uncertainOperation,setUncertainOperation]=useState<string|null>(null);
  const lock=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{
@@ -62,7 +63,7 @@ function TargetForm({target:t,port,createId,back}:{target:Target;port:Moderation
      if(!/^[1-9]\d*$/.test(minutes)||!Number.isFinite(deadline.getTime())){setNotice('Informe um prazo válido em minutos.');return;}
      end=deadline.toISOString();
    }
-   setNotice('');setCommand({p_kind:t.kind,p_target:t.target,p_action:action,p_expected_revision:review.revision,
+   setNotice('');setUncertainOperation(null);setCommand({p_kind:t.kind,p_target:t.target,p_action:action,p_expected_revision:review.revision,
      p_operation:createId(),p_reason:reason.trim(),p_ends_at:end,p_confirmed:true});
  }
  async function confirm(){
@@ -76,12 +77,16 @@ function TargetForm({target:t,port,createId,back}:{target:Target;port:Moderation
         !Object.hasOwn(states,r.before)||r.after!==({suspend:'suspended',ban:'banned',revoke:'revoked'} as const)[r.action]||
         (command.p_ends_at===null?r.endsAt!==null:Date.parse(command.p_ends_at)!==Date.parse(r.endsAt??''))||
         !Number.isFinite(Date.parse(r.at)))throw Error();
-     setReceipt(r);setCommand(null);
+     setReceipt(r);setUncertainOperation(null);setCommand(null);
    }catch(e){
      if(!alive.current)return;
      if(e instanceof Error&&e.message==='MODERATION_REFUSED'){
-       setCommand(null);setReview(null);setAction(null);setNotice('A ação foi recusada. Consulte o estado novamente.');
-     }else setNotice('Resultado incerto. Confirme novamente para conferir a mesma operação.');
+       setCommand(null);setReview(null);setAction(null);
+       setNotice(uncertainOperation===command.p_operation?'':'A ação foi recusada. Consulte o estado novamente.');
+     }else{
+       setUncertainOperation(command.p_operation);
+       setNotice('Resultado incerto. Confirme novamente para conferir a mesma operação.');
+     }
    }finally{lock.current=false;if(alive.current)setBusy(false);}
  }
  return <View style={{gap:12}}>
@@ -103,6 +108,10 @@ function TargetForm({target:t,port,createId,back}:{target:Target;port:Moderation
           <Button label="Revisar decisão" icon="search" disabled={!reason.trim()||(action==='suspend'&&!minutes)} press={prepare}/></>}
          {!review&&notice!=='Consultando…'&&<Button label="Consultar novamente" icon="refresh" press={()=>setReload(n=>n+1)}/>}</>}
     </>}
+   {uncertainOperation&&<View style={{gap:4}}>
+     {!command&&<Text accessibilityLiveRegion="polite">O resultado da primeira tentativa continua incerto. Confira o estado do alvo e a referência na auditoria.</Text>}
+     <Text selectable>{'Referência da operação: '+uncertainOperation}</Text>
+   </View>}
    {notice!==''&&<Text accessibilityLiveRegion="polite">{notice}</Text>}
    {!command&&<Button label="Voltar aos alvos" icon="back" press={back}/>}
  </View>;
