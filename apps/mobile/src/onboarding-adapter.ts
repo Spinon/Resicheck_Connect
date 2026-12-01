@@ -119,7 +119,7 @@ export function createOnboardingAdapter(lease:OnboardingLease,createRequestId:()
     },
     async withdrawCompany(request:string,signal:AbortSignal){
       if(!uuid(request))throw failure();let operation=companyWithdrawals.get(request);if(!operation){operation=requestId();companyWithdrawals.set(request,operation);}
-      const status=projectCompanyStatus(await call({name:'withdraw_company',params:{p_request:request,p_operation:operation}},signal),request);if(!status)throw failure();companyCorrections.delete(request);return status;
+      const status=projectCompanyStatus(await call({name:'withdraw_company',params:{p_request:request,p_operation:operation}},signal),request);if(!status||status.state!=='rejected')throw failure();companyCorrections.delete(request);return status;
     },
     async resubmitCompany(previous:string,input:CompanyForm,signal:AbortSignal){
       const checked=validateCompany(input);if(!uuid(previous)||!checked.ok)throw failure();

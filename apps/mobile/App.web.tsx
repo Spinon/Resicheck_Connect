@@ -1,3 +1,4 @@
+import {PendingAccountView} from './src/PendingAccountView.tsx';
 import {FeedbackAccountMenu,PendingOperatorMenu,type FeedbackMenuActions} from './src/FeedbackAccountMenu.tsx';
 import {MembershipAdminSurface,useMembershipAdminEntry} from './src/MembershipAdminSurface.tsx';
 import {MembershipFactorView,useFactorChallenge} from './src/MembershipFactorView.tsx';
@@ -115,14 +116,15 @@ function Journey({app,navigation,recording=null,images=null}:{app:App;navigation
  useEffect(()=>{const prevent=(e:BeforeUnloadEvent)=>{const host=app.recent.snapshot().host,v=host?.snapshot(),media=host&&recording?recording.bind(host).snapshot():null;const audioPending=media?.available&&(media.hasReview||media.draft&&media.draft.phase!=='idle');if(v&&(v.draft||v.sending||v.pending.length)||audioPending){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',prevent);return()=>window.removeEventListener('beforeunload',prevent);},[app,recording]);
   if(factor)return <MembershipFactorView busy={auth.status!=='signed-out'} cancel={()=>{void app.auth.signOut();}}
     confirm={async code=>{if(await app.auth.verifyCode(code)) navigation.go('settings');}}/>;
-  if(auth.status==='authenticated' && admin.available && !gate.ready && app.membershipAdmin && app.moderationEnabled){
-    const session=app.auth.currentLease();
-    if(session?.membershipAdmin)return <PendingOperatorMenu key={session.sessionKey} membership={app.membershipAdmin}
-      adminRpc={session.membershipAdmin} rpc={session.feedback} createId={()=>crypto.randomUUID()} signOut={()=>{void app.auth.signOut();}}/>;
-  }
   if(auth.status==='authenticated' && gate.ready && admin.open && app.membershipAdmin)return <MembershipAdminSurface entry={app.membershipAdmin}/>;
  if(auth.status!=='authenticated')return <MembershipInviteSurface host={app.invites}>{registration.stage==='signup'?<PendingRegistrationHostView host={app.registration} connectedPending/>:<Login app={app} onCreateAccount={()=>app.registration.bind().onStage('signup')}/>}</MembershipInviteSurface>;
- if(!gate.ready)return <MembershipInviteSurface host={app.invites}><View style={s.pending}><WebBrand/><View style={{alignSelf:'flex-start'}}><Button label="Sair da conta" quiet onPress={logout}/></View>{app.companyRegistryEnabled?<CompanyRegistryRegistrationView key="company-registry-panel" app={app} onOpenCompanies={()=>go('companies')}/>:<PendingRegistrationHostView host={app.registration} connectedPending/>}</View></MembershipInviteSurface>;
+  if(!gate.ready){
+    const registrationPage=app.companyRegistryEnabled?<CompanyRegistryRegistrationView app={app}/>:<PendingRegistrationHostView host={app.registration} connectedPending/>;
+    const session=app.auth.currentLease();
+    const pending=session&&auth.status==='authenticated'?<PendingAccountView key={session.sessionKey} user={session.userId} store={returnSettings} signOut={()=>{void app.auth.signOut();}}>{registrationPage}</PendingAccountView>:registrationPage;
+    return <MembershipInviteSurface host={app.invites}>{session?.membershipAdmin&&admin.available&&app.membershipAdmin&&app.moderationEnabled?
+      <PendingOperatorMenu key={session.sessionKey} membership={app.membershipAdmin} adminRpc={session.membershipAdmin} rpc={session.feedback} createId={()=>crypto.randomUUID()}>{pending}</PendingOperatorMenu>:pending}</MembershipInviteSurface>;
+  }
  const userId=app.auth.currentLease()?.userId;
  const profile=registration.profile,name=profile?.kind==='profile'?profile.name:'Sua conta';
  const roles=[...new Set(members.members.filter(m=>m.state==='active').map(m=>m.role==='manager'?'Gestor':m.role==='staff'?'Funcionário':'Cliente'))].join(' · ');

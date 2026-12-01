@@ -1,3 +1,4 @@
+import {PendingAccountView} from '../src/PendingAccountView.tsx';
 import {ReturnConfirmationSetting} from '../src/ReturnConfirmationSetting.tsx';
 import {createReturnPrompt} from '../src/return-confirmation.ts';
 import {ReturnConfirmation,returnSettings} from '../src/ReturnConfirmation.android.tsx';
@@ -132,15 +133,14 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
   const navigation=runtime.navigation.bind();
   if(factor)return <MembershipFactorView busy={auth.status!=='signed-out'} cancel={()=>{void app.auth.signOut();}}
     confirm={async code=>{if(await app.auth.verifyCode(code)) runtime.navigation.go('settings');}}/>;
-  if(auth.status==='authenticated' && admin.available && !gate.ready && app.membershipAdmin && app.moderationEnabled){
-    const session=app.auth.currentLease();
-    if(session?.membershipAdmin)return <PendingOperatorMenu key={session.sessionKey} membership={app.membershipAdmin}
-      adminRpc={session.membershipAdmin} rpc={session.feedback} createId={uuid.v4} signOut={()=>{void app.auth.signOut();}}/>;
-  }
   if(auth.status==='authenticated' && gate.ready && admin.open && app.membershipAdmin)return <MembershipAdminSurface entry={app.membershipAdmin}/>;
   if(auth.status!=='authenticated'||!gate.ready){
-   const restoreSession={available:auth.status==='signed-out'&&recoveryAvailable,retry:()=>{Keyboard.dismiss();void app.restoreSession();}};
-   return <MembershipInviteSurface host={app.invites}>{app.companyRegistryEnabled?<CompanyRegistryRegistrationView app={app} restoreSession={restoreSession}/>:<PendingRegistrationHostView host={app.registration} connectedPending restoreSession={restoreSession}/>}</MembershipInviteSurface>;
+    const restoreSession={available:auth.status==='signed-out'&&recoveryAvailable,retry:()=>{Keyboard.dismiss();void app.restoreSession();}};
+    const registrationPage=app.companyRegistryEnabled?<CompanyRegistryRegistrationView app={app} restoreSession={restoreSession}/>:<PendingRegistrationHostView host={app.registration} connectedPending restoreSession={restoreSession}/>;
+    const session=app.auth.currentLease();
+    const pending=session&&auth.status==='authenticated'?<PendingAccountView key={session.sessionKey} user={session.userId} store={returnSettings} signOut={()=>{void app.auth.signOut();}}>{registrationPage}</PendingAccountView>:registrationPage;
+    return <MembershipInviteSurface host={app.invites}>{session?.membershipAdmin&&admin.available&&app.membershipAdmin&&app.moderationEnabled?
+      <PendingOperatorMenu key={session.sessionKey} membership={app.membershipAdmin} adminRpc={session.membershipAdmin} rpc={session.feedback} createId={uuid.v4}>{pending}</PendingOperatorMenu>:pending}</MembershipInviteSurface>;
   }
   const tabs=connectedTabs(members.members);
   const selectTab=(id:ConnectedTabId)=>{

@@ -88,14 +88,14 @@ export function FeedbackAccountMenu({rpc,createId,children,membership,moderation
 
 /** The customer registration gate remains closed. The server has confirmed this
  * session can open the global panel. Each action still uses its own RPC. */
-export function PendingOperatorMenu({rpc,adminRpc,membership,createId,signOut}:{
+export function PendingOperatorMenu({rpc,adminRpc,membership,createId,children}:{
   rpc?:FeedbackRpc;adminRpc:MembershipAdminRpc;membership:MembershipAdminEntry;
-  createId:()=>string;signOut:()=>void
+  createId:()=>string;children:React.ReactNode
 }){
   return <FeedbackAccountMenu rpc={rpc} adminRpc={adminRpc} membership={membership} createId={createId}>
-    {({onPlatformAdmin})=><View style={{padding:20,gap:12}}>
+    {({onPlatformAdmin})=><View style={{flex:1,minHeight:0}}>
       {onPlatformAdmin&&<Button label="Administração" icon="team" press={onPlatformAdmin}/>}
-      <Button label="Sair da conta" icon="back" press={signOut}/>
+      {children}
     </View>}
   </FeedbackAccountMenu>;
 }

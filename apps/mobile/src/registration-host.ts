@@ -39,7 +39,7 @@ export function createRegistrationHost(deps:Dependencies){
     try{cancel=deps.schedule(stop,deps.timeoutMs);}catch{stop();}return current;
   }
   const current=(generation:number,bound:OnboardingLease)=>!disposed&&generation===version&&lease===bound&&deps.auth.snapshot().status==='authenticated'&&deps.auth.currentLease()===bound;
-  function applyRecovery(recovery:RegistrationRecovery,releaseReview=false){publish({profile:recovery.profile,profileRequestId:recovery.profileRequestId,companyRequestIds:recovery.companyRequestIds,selectedCompanyRequestId:null,nextCompanyCursor:recovery.nextCompanyCursor,companies:recovery.companies,stage:recovery.profile.kind==='not_started'?'profile':'status',busy:false,notice:null,...(releaseReview?{accessReloadRequired:false}:{})});}
+  function applyRecovery(recovery:RegistrationRecovery,releaseReview=false,newCompany=false){publish({profile:recovery.profile,profileRequestId:recovery.profileRequestId,companyRequestIds:recovery.companyRequestIds,selectedCompanyRequestId:null,nextCompanyCursor:recovery.nextCompanyCursor,companies:recovery.companies,stage:recovery.profile.kind==='not_started'?'profile':newCompany?'company':'status',busy:false,notice:null,...(releaseReview?{accessReloadRequired:false}:{})});}
   async function recover(signal?:AbortSignal){
     if(signal?.aborted)return false;
     if(view.accessReloadRequired===true)return reconcileReview(signal);
@@ -98,7 +98,8 @@ export function createRegistrationHost(deps:Dependencies){
       // Never automatically repeat a write or infer rollback from network error.
       const result=await task.wait(()=>api.load(task.controller.signal));if(!current(generation,bound)||task.controller.signal.aborted)throw failure();task.finish();
       const confirmed=knownCompany as Awaited<ReturnType<typeof api.resubmitCompany>>|null;
-      applyRecovery(confirmed&&!result.companyRequestIds.includes(confirmed.requestId)?Object.freeze({...result,companies:Object.freeze([...result.companies,confirmed.status]),companyRequestIds:Object.freeze([...result.companyRequestIds,confirmed.requestId])}):result);
+      const freshCompany=kind==='withdraw-company'&&!mutationFailed&&result.profile.kind==='profile'&&result.profile.state!=='rejected'&&result.profile.identity!=='disputed'&&api.beginCompanyRequest();
+      applyRecovery(confirmed&&!result.companyRequestIds.includes(confirmed.requestId)?Object.freeze({...result,companies:Object.freeze([...result.companies,confirmed.status]),companyRequestIds:Object.freeze([...result.companyRequestIds,confirmed.requestId])}):result,false,freshCompany);
       if(mutationFailed)throw failure();
     }catch{if(current(generation,bound)&&view.busy)publish({profile:null,profileRequestId:null,companyRequestIds:empty,selectedCompanyRequestId:null,nextCompanyCursor:null,companies:empty,stage:'status',busy:false,notice:'unavailable'});throw failure();}
     finally{task.finish();}
@@ -188,7 +189,7 @@ export function createRegistrationHost(deps:Dependencies){
       const company=view.companies[view.companyRequestIds.indexOf(request)];if(!company||company.state!==(stage==='company-correction'?'rejected':'pending')||company.representation==='confirmed'||company.representation==='disputed')return;
       publish({stage,selectedCompanyRequestId:request,notice:null});
     };
-    return Object.freeze({scopeKey:view.scopeKey,stage:view.stage,signupOutcome:view.signupOutcome,authNotice:view.authNotice,profile:view.profile,company:view.companies[0]??null,companies:view.companies,companySubmissionUncertain:adapter?.hasUnconfirmedCompanyRequest()===true,companySubmissionRejected:adapter?.companyRequestRejected()===true,loading:view.busy,statusNotice:view.notice,hasMoreCompanies:!!view.nextCompanyCursor,companyRequestIds:view.companyRequestIds,selectedCompanyRequestId:view.selectedCompanyRequestId,selectedCompany:view.companies[view.companyRequestIds.indexOf(view.selectedCompanyRequestId??'')]??null,
+    return Object.freeze({scopeKey:view.scopeKey,stage:view.stage,signupOutcome:view.signupOutcome,authNotice:view.authNotice,profile:view.profile,company:view.companies.find(c=>c.state!=='rejected')??null,companies:view.companies,companySubmissionUncertain:adapter?.hasUnconfirmedCompanyRequest()===true,companySubmissionRejected:adapter?.companyRequestRejected()===true,loading:view.busy,statusNotice:view.notice,hasMoreCompanies:!!view.nextCompanyCursor,companyRequestIds:view.companyRequestIds,selectedCompanyRequestId:view.selectedCompanyRequestId,selectedCompany:view.companies[view.companyRequestIds.indexOf(view.selectedCompanyRequestId??'')]??null,
       onChooseCompanyCorrection:request=>selectCompany(request,'company-correction'),onChooseCompanyWithdrawal:request=>selectCompany(request,'withdraw-company'),
       onMoreCompanies:async signal=>{
         guard();const bound=lease,api=adapter,cursor=view.nextCompanyCursor;if(!bound||!api||!cursor||view.busy)throw failure();
