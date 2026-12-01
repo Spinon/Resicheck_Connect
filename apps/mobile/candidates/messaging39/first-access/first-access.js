@@ -36,7 +36,7 @@ function showSetup(totp, email) {
     +'?'+new URLSearchParams({secret,issuer,algorithm:'SHA1',digits:'6',period:'30'});
   // GoTrue supplies the QR. Only display it as a passive image in a blob URL.
   const svg=totp.qr_code;
-  if(typeof svg==='string' && svg.length<=200000 && /<svg[\s>]/.test(svg)){
+  if(typeof svg==='string' && svg.length<=2*1024*1024 && /<svg[\s>]/.test(svg)){
     qrUrl=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
     el('qr').src=qrUrl; el('qr').hidden=false;
   }
