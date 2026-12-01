@@ -85,3 +85,17 @@ export function FeedbackAccountMenu({rpc,createId,children,membership,moderation
        feedback={current.unread===null?undefined:{unread:current.unread,open:()=>setScreen('inbox')}}/>:null}
   </View>;
 }
+
+/** The customer registration gate remains closed. The server has confirmed this
+ * session can open the global panel. Each action still uses its own RPC. */
+export function PendingOperatorMenu({rpc,adminRpc,membership,createId,signOut}:{
+  rpc?:FeedbackRpc;adminRpc:MembershipAdminRpc;membership:MembershipAdminEntry;
+  createId:()=>string;signOut:()=>void
+}){
+  return <FeedbackAccountMenu rpc={rpc} adminRpc={adminRpc} membership={membership} createId={createId}>
+    {({onPlatformAdmin})=><View style={{padding:20,gap:12}}>
+      {onPlatformAdmin&&<Button label="Administração" icon="team" press={onPlatformAdmin}/>}
+      <Button label="Sair da conta" icon="back" press={signOut}/>
+    </View>}
+  </FeedbackAccountMenu>;
+}

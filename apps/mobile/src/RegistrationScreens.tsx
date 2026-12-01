@@ -4,7 +4,7 @@ import type{CompanyPreview}from'../../../packages/chat-client/src/company-previe
 import {publicAuthError} from '../../../packages/session/src/public-auth-error.ts';
 import {registrationAuthNotice} from './registration-auth-notice.ts';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard,KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Keyboard,KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { validateCompany, validateProfile,validateCredentials, type CompanyForm, type CompanyStatus, type ProfileForm, type ProfileStatus,type RegistrationField } from './registration-forms.ts';
 import {createIdentifierEditor,editRegistrationIdentifier,selectRegistrationIdentifier,beginRegistrationIdentifierSelection,type RegistrationIdentifier,type IdentifierSelection,type IdentifierEditor} from './registration-identifiers.ts';
 
@@ -173,6 +173,8 @@ function Fields(props:RegistrationScreenProps){
       {recoverable&&button('Tentar recuperar entrada',()=>{setPassword('');setPasswordVisible(false);setProblem(null);setNotice('');Keyboard.dismiss();props.restoreSession!.retry();},true)}
       {button(props.stage==='signup'?'Criar conta':'Entrar',()=>{void submit();})}
       {button(props.stage==='signup'?'Já tenho conta':'Criar uma conta',()=>props.onStage(props.stage==='signup'?'login':'signup'),true)}
+      {props.connectedPending && props.stage==='login' && Platform.OS==='android' &&
+        button('Primeiro acesso administrativo',()=>{void Linking.openURL('https://connect.resicheck.com.br/primeiro-acesso-adm/').catch(()=>setNotice('Não foi possível abrir o Connect no navegador.'));},true)}
     </>}
     {(props.stage==='profile'||props.stage==='profile-correction')&&<>
       <Text style={s.body}>A checagem dos dígitos do CPF confere apenas o formato. A identidade ainda precisa ser confirmada.</Text>

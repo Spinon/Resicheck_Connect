@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://ibdlvlwdzmsrbqadrudb.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Primeiro acesso administrativo · Connect</title><link rel="stylesheet" href="./first-access.css"></head>
+<body><main><h1>Primeiro acesso administrativo</h1><p id="status" role="status">Entre com sua conta do Connect para consultar a designação.</p>
+<form id="login"><label>E-mail <input id="email" type="email" autocomplete="username" required></label><label>Senha <input id="password" type="password" autocomplete="current-password" required></label><button disabled>Entrar</button></form>
+<section id="offer" hidden><h2>Designação</h2><p id="scope"></p><button id="start">Continuar com autenticador</button></section>
+<form id="factor" hidden><p id="instructions"></p><output id="secret"></output><label>Código de seis dígitos <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button>Confirmar designação</button></form>
+<button id="cancel" hidden>Sair</button><a href="../">Voltar ao Connect</a></main><script type="module" src="./first-access.js"></script></body></html>

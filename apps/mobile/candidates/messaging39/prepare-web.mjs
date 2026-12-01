@@ -97,6 +97,12 @@ export async function prepareMessaging39Web(candidate){
  if(oldReceipt){assert.equal(oldReceipt.originalSha256,hash(original));assert.equal(oldReceipt.preparedSha256,hash(prepared));assert.equal(oldReceipt.sourceFingerprint,snapshot.fingerprint);}
  if(!archived)await fs.writeFile(originalPath,original,{flag:'wx'});
  const publicDir=await safe(root,outputRelative+'/public',{directory:true});
+ const enrollmentDir=path.join(publicDir,'primeiro-acesso-adm');
+ await fs.mkdir(enrollmentDir,{recursive:true});
+ for(const name of ['index.html','first-access.css','first-access.js']){
+   const input=await safe(root,'apps/mobile/candidates/messaging39/first-access/'+name);
+   await fs.copyFile(input,path.join(enrollmentDir,name));
+ }
  const notices=path.join(publicDir,'third-party');await fs.mkdir(notices,{recursive:true});await fs.copyFile(await safe(root,'packages/text/UNICODE-SEGMENTER-LICENSE.txt'),path.join(notices,'unicode-segmenter-MIT.txt'));await fs.copyFile(await safe(root,'packages/text/tests/fixtures/UNICODE-LICENSE.txt'),path.join(notices,'unicode-data-V3.txt'));
  if(configReady)await fs.writeFile(path.join(publicDir,'connect-public-config.json'),input);
  else await fs.writeFile(path.join(publicDir,'connect-public-config.example.json'),JSON.stringify(messaging39PublicConfigExample,null,2)+'\n');

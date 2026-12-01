@@ -1,7 +1,7 @@
 import {ReturnConfirmationSetting} from '../src/ReturnConfirmationSetting.tsx';
 import {createReturnPrompt} from '../src/return-confirmation.ts';
 import {ReturnConfirmation,returnSettings} from '../src/ReturnConfirmation.android.tsx';
-import {FeedbackAccountMenu,type FeedbackMenuActions} from '../src/FeedbackAccountMenu.tsx';
+import {FeedbackAccountMenu,PendingOperatorMenu,type FeedbackMenuActions} from '../src/FeedbackAccountMenu.tsx';
 import {Image as NativeImage} from 'react-native';
 import {MembershipAdminSurface,useMembershipAdminEntry} from '../src/MembershipAdminSurface.tsx';
 import {MembershipFactorView,useFactorChallenge} from '../src/MembershipFactorView.tsx';
@@ -132,6 +132,11 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
   const navigation=runtime.navigation.bind();
   if(factor)return <MembershipFactorView busy={auth.status!=='signed-out'} cancel={()=>{void app.auth.signOut();}}
     confirm={async code=>{if(await app.auth.verifyCode(code)) runtime.navigation.go('settings');}}/>;
+  if(auth.status==='authenticated' && admin.available && !gate.ready && app.membershipAdmin && app.moderationEnabled){
+    const session=app.auth.currentLease();
+    if(session?.membershipAdmin)return <PendingOperatorMenu key={session.sessionKey} membership={app.membershipAdmin}
+      adminRpc={session.membershipAdmin} rpc={session.feedback} createId={uuid.v4} signOut={()=>{void app.auth.signOut();}}/>;
+  }
   if(auth.status==='authenticated' && gate.ready && admin.open && app.membershipAdmin)return <MembershipAdminSurface entry={app.membershipAdmin}/>;
   if(auth.status!=='authenticated'||!gate.ready){
    const restoreSession={available:auth.status==='signed-out'&&recoveryAvailable,retry:()=>{Keyboard.dismiss();void app.restoreSession();}};
