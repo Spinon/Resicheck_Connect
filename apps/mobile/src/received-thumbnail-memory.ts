@@ -15,6 +15,11 @@ export function createReceivedThumbnailMemory() {
   return {
     get:(key:string)=>recent.get(key),
     forget,
+    forgetConversation(companyId:string,conversationId:string,messageId?:string){
+      for(const [key,{descriptor:d}] of recent){
+        if(d.companyId===companyId&&d.conversationId===conversationId&&(messageId===undefined||d.messageId===messageId))forget(key);
+      }
+    },
     clear(){recent.clear();characters=0;},
     remember(key:string,value:Saved){
       if(value.preview.uri.length>maxCharacters)return;

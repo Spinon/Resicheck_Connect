@@ -19,12 +19,15 @@ export function createNormalConversationImages(d:Readonly<{cache?:ConversationCa
  const foreground=()=>{try{return !closed&&d.foreground()===true;}catch{return false;}};
  const live=(e:Entry)=>!e.retired&&foreground()&&e.scope.current();
  function retire(e:Entry){if(e.retired)return;e.retired=true;entries.delete(e);e.lane.close();for(const s of e.senders)s.close();for(const r of e.readers)r.close();e.senders.clear();e.readers.clear();}
- let session:string|undefined;
+ let session:string|undefined, sessionUserId:string|undefined;
  const sync=()=>{if(d.recent.snapshot?.().route==='signed-out')thumbnails.clear();for(const e of [...entries])if(!live(e))retire(e);};
  const stop=d.recent.subscribe(sync);
+ const stopInvalidations=d.recent.onMediaInvalidated?.(({userId,companyId,conversationId},messageId)=>{
+  if(sessionUserId===userId)thumbnails.forgetConversation(companyId,conversationId,messageId);
+ });
  function bind(host:Host){if(!foreground())return null;sync();const scope=d.recent.captureImageScope(host);if(!scope?.current())return null;
   const sessionId=JSON.stringify([scope.context.userId,scope.context.sessionKey]);
-  if(session!==sessionId){thumbnails.clear();session=sessionId;}
+  if(session!==sessionId){thumbnails.clear();session=sessionId;sessionUserId=scope.context.userId;}
   for(const e of entries)if(e.host===host&&e.scope===scope)return e;
   const source=scope.conversation.imageTransfer!,lane=createImageOperationLane({current:()=>live(e),busy:()=>source.busy?.()??false,schedule:d.schedule,timeoutMs:d.timeoutMs});
   const e:Entry={host,scope,senders:new Set(),readers:new Set(),retired:false,sender:null!,reader:null!,lane};entries.add(e);
@@ -80,7 +83,7 @@ export function createNormalConversationImages(d:Readonly<{cache?:ConversationCa
     const cacheScope={userId:scope.context.userId,companyId:scope.context.companyId,conversationId:scope.context.conversationId};
     const ticket=cache.ticket();
     const [stored,decoded]=await Promise.all([cache.hasImage(cacheScope,id),saved.preview.uri.startsWith('data:image/')||d.hasDecodedThumbnail?.(saved.preview.uri).catch(()=>false)||false]);
-    if(!stored||!decoded)return null;
+    if(!stored||!decoded){if(thumbnails.get(key)===saved)thumbnails.forget(key);return null;}
     if(!readable()||signal.aborted)return null;
     // The bitmap was verified when created. Reauthorize immediately before showing it.
     const descriptor=await lane.run(signal,s=>source.resolve!({companyId:cacheScope.companyId,conversationId:cacheScope.conversationId,messageId:id},s));
@@ -100,8 +103,8 @@ export function createNormalConversationImages(d:Readonly<{cache?:ConversationCa
  }
  return Object.freeze({metrics:()=>Object.freeze({...stats}),reviews,senderFor:(host:Host)=>bind(host)?.sender,readerFor:(host:Host)=>bind(host)?.reader,
   blocksNavigation(host:Host){const review=reviews.bind(host).snapshot().review;if(imageReviewBlocksNavigation(review))return true;for(const e of entries)if(e.host===host&&live(e)&&[...e.senders].some(s=>!['closed','sent','failed','rejected','cancelled'].includes(s.snapshot().phase)))return true;return false;},
-  foregroundChanged(){if(!foreground())thumbnails.clear();reviews.foregroundChanged();sync();},
-  dispose(){if(closed)return;closed=true;thumbnails.clear();stop();for(const e of [...entries])retire(e);try{reviews.dispose();}catch{cleanupFailed=true;}},cleanupPending:()=>cleanupFailed||reviews.cleanupPending(),retryFinalCleanup:()=>{try{const ok=reviews.retryFinalCleanup();if(ok)cleanupFailed=false;return ok;}catch{return false;}}
+  foregroundChanged(){reviews.foregroundChanged();sync();},
+  dispose(){if(closed)return;closed=true;thumbnails.clear();stop();stopInvalidations?.();for(const e of [...entries])retire(e);try{reviews.dispose();}catch{cleanupFailed=true;}},cleanupPending:()=>cleanupFailed||reviews.cleanupPending(),retryFinalCleanup:()=>{try{const ok=reviews.retryFinalCleanup();if(ok)cleanupFailed=false;return ok;}catch{return false;}}
  });
 }
 export type NormalConversationImages=ReturnType<typeof createNormalConversationImages>;

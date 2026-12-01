@@ -2,7 +2,7 @@ import{createMessageRemovalSync}from './message-removal-sync.ts';
 import{createMessageRemovalController}from './message-removal-controller.ts';
 import type{RecentHistoryPage}from '../../../packages/chat-client/src/recent-history-read.ts';
 import{createAudioAutoDownload}from './audio-auto-download.ts';
-import type{ConversationCache}from './conversation-cache.ts';
+import type{CacheScope,ConversationCache}from './conversation-cache.ts';
 import type{createConversationAudioUi}from './conversation-audio-ui.ts';
 import{createOwnMessageStatusBinding}from './own-message-status-binding.ts';
 import{createDeliveredWindowBinding}from './delivered-window-binding.ts';
@@ -19,6 +19,7 @@ import type {createMembershipHost,MemberContext} from './membership-host.ts';
 import {createRecentConversationHost} from './recent-conversation-host.ts';
 import type {ConversationMediaCapability} from './conversation-media-scope.ts';
 
+type MediaInvalidation=(scope:CacheScope,messageId?:string)=>void;
 type Members=Pick<ReturnType<typeof createMembershipHost>,'snapshot'|'subscribe'|'reload'|'retireConversation'|'updateConversationUnread'>&Partial<Pick<ReturnType<typeof createMembershipHost>,'restoreConversation'|'leaveConversation'|'maskMessagePreviews'>>;
 type Auth={snapshot:()=>AuthView;currentLease:()=>TextSession|null;subscribe:(fn:()=>void)=>()=>void;selectCompany:(company:string)=>Promise<boolean>;signOut:()=>Promise<unknown>};
 type Gate={matches:(lease:TextSession)=>boolean;subscribe:(fn:()=>void)=>()=>void};
@@ -114,8 +115,14 @@ export function createMembershipRecentBridge(deps:{cache?:ConversationCache;audi
   cancelRecovery();const owned:Recovery={blocked,attempts:0,cancel:null,timeout:null,request:null};recovery=owned;
   if(!recoveryCurrent(owned)){cancelRecovery();return;}scheduleRecovery(owned);
  }
+ const mediaInvalidations=new Set<MediaInvalidation>();
+ function forgetMedia(scope:CacheScope,messageId?:string){
+  for(const notify of mediaInvalidations)notify(scope,messageId);
+ }
  function dropDeniedScope({lease,context}:Pick<Capture,'lease'|'context'>){
-  deps.cache?.drop({userId:lease.userId,companyId:context.companyId,conversationId:context.conversationId});
+  const scope={userId:lease.userId,companyId:context.companyId,conversationId:context.conversationId};
+  forgetMedia(scope);
+  deps.cache?.drop(scope);
   savedDrafts.take(lease,context.companyId,context.conversationId);
  }
  function unavailable(c:Capture,reconnect=false,reason?:'access-denied'){
@@ -147,7 +154,9 @@ export function createMembershipRecentBridge(deps:{cache?:ConversationCache;audi
    const initialCacheTicket=deps.cache?.ticket();
    const candidatePage=await deps.cache?.page(cacheScope);let cachedPage=candidatePage&&conversation.revalidateAccess&&await conversation.revalidateAccess()?candidatePage:null;if(!current()){unavailable(c);return;}let cacheTicket=deps.cache?.ticket();let lastCachedPage=cachedPage;
    let ownedHost:Host|null=null,removalNeedsAudioPurge=false;
-   const sync=deps.messageRemoval===true?createMessageRemovalSync({context:cacheScope,rpc:conversation.messageRemoval??(()=>Promise.reject(Error('Conversation unavailable'))),current,purgeMedia:async items=>{if(!current())throw Error('Conversation unavailable');if(deps.cache){if(removalNeedsAudioPurge)await deps.cache.purgeAudio(cacheScope);removalNeedsAudioPurge=false;for(const item of items)deps.cache.purgeImage(cacheScope,item.messageId);await deps.cache.flush();cacheTicket=deps.cache.ticket();if(ownedHost&&lastCachedPage&&sync?.snapshot().started){lastCachedPage=sync.protect(lastCachedPage);deps.cache.putPage(cacheScope,lastCachedPage,cacheTicket,false);await deps.cache.flush();}}if(!current())throw Error('Conversation unavailable');},apply:items=>{if(current()){removalNeedsAudioPurge=items.some(item=>{const row=lastCachedPage?.items.find(row=>row.id===item.messageId);return !row||!row.removed_scope&&row.kind==='audio';});deps.members.maskMessagePreviews?.(cacheScope.companyId,cacheScope.conversationId,items.map(m=>m.messageId));if(ownedHost&&current())ownedHost.history.applyRemovals(items);}}}):null;
+   const sync=deps.messageRemoval===true?createMessageRemovalSync({context:cacheScope,rpc:conversation.messageRemoval??(()=>Promise.reject(Error('Conversation unavailable'))),current,purgeMedia:async items=>{if(!current())throw Error('Conversation unavailable');
+    for(const item of items)forgetMedia(cacheScope,item.messageId);
+    if(deps.cache){if(removalNeedsAudioPurge)await deps.cache.purgeAudio(cacheScope);removalNeedsAudioPurge=false;for(const item of items)deps.cache.purgeImage(cacheScope,item.messageId);await deps.cache.flush();cacheTicket=deps.cache.ticket();if(ownedHost&&lastCachedPage&&sync?.snapshot().started){lastCachedPage=sync.protect(lastCachedPage);deps.cache.putPage(cacheScope,lastCachedPage,cacheTicket,false);await deps.cache.flush();}}if(!current())throw Error('Conversation unavailable');},apply:items=>{if(current()){removalNeedsAudioPurge=items.some(item=>{const row=lastCachedPage?.items.find(row=>row.id===item.messageId);return !row||!row.removed_scope&&row.kind==='audio';});deps.members.maskMessagePreviews?.(cacheScope.companyId,cacheScope.conversationId,items.map(m=>m.messageId));if(ownedHost&&current())ownedHost.history.applyRemovals(items);}}}):null;
    if(sync){
     removalSync=sync;
     await sync.poll();
@@ -236,6 +245,7 @@ export function createMembershipRecentBridge(deps:{cache?:ConversationCache;audi
  return Object.freeze({messageRemovalFor:(expected:Host)=>host===expected&&capture&&owns(capture,true)?removal??undefined:undefined,audioPlaybackFor:(expected:Host)=>host===expected&&capture&&owns(capture,true)&&expected.snapshot().status==='active'?audioUi?.factory:undefined,ownMessageStatusesFor:(expected:Host)=>host===expected&&capture&&owns(capture,true)&&expected.snapshot().status==='active'?authorStatuses?.snapshot()??Object.freeze([]):Object.freeze([]),ownMessageStatuses:()=>authorStatuses?.snapshot()??Object.freeze([]),snapshot:()=>view,
   pauseForegroundAccess(){const c=capture,h=host,w=accessWatch;if(!c||!h||!w||view.route!=='chat'||!owns(c,true)||!w.pause())return false;coveredAccess=Object.freeze({capture:c,host:h,watch:w});return true;},
   async resumeForegroundAccess(signal:AbortSignal){const held=coveredAccess;const current=()=>!signal.aborted&&coveredAccess===held&&held!==null&&capture===held.capture&&host===held.host&&accessWatch===held.watch&&owns(held.capture,true);if(!held||!current())return false;return await held.watch.resume(signal)&&current();},
+  onMediaInvalidated(fn:MediaInvalidation){mediaInvalidations.add(fn);return()=>{mediaInvalidations.delete(fn);};},
   captureImageScope,captureMediaScope,captureSeenScope,captureAudioSendScope,subscribe:(fn:()=>void)=>{if(disposed)return()=>{};listeners.add(fn);return()=>{listeners.delete(fn);};},
   retainDraft(expected:Host){const c=capture;if(disposed||paused||!c||host!==expected||!owns(c,true))return false;const v=expected.snapshot();return v.status==='active'&&!v.sending&&!v.pending.length&&savedDrafts.save(c.lease,c.context.companyId,c.context.conversationId,v.draft);},
   clearPrivateView():undefined{if(disposed)return undefined;if(capture&&host===null&&capture.conversation===null&&owns(capture)){publish('opening',null,capture.context.companyName);return undefined;}cancelRecovery();backgroundResume=null;interrupted=null;savedDrafts.clear();closeOwned();publish(deps.auth.snapshot().status==='authenticated'?blockedSelection?.reason==='unavailable'?'unavailable':'memberships':'signed-out');return undefined;},
@@ -272,6 +282,6 @@ export function createMembershipRecentBridge(deps:{cache?:ConversationCache;audi
    sync();
    if(restore&&blockedSelection===restore){startRecovery(restore);if(recovery)publish('unavailable');else{blockedSelection=null;publish('memberships');}}
   },
-  dispose(){if(disposed)return;cancelRecovery();backgroundResume=null;interrupted=null;disposed=true;savedDrafts.clear();for(const stop of stops)stop();closeOwned();view=Object.freeze({revision:view.revision+1,route:'signed-out',company:null,heading:null,host:null,hasNewMessages:false,recovering:false});for(const f of [...listeners])try{f();}catch{}listeners.clear();},
+  dispose(){if(disposed)return;cancelRecovery();backgroundResume=null;interrupted=null;disposed=true;mediaInvalidations.clear();savedDrafts.clear();for(const stop of stops)stop();closeOwned();view=Object.freeze({revision:view.revision+1,route:'signed-out',company:null,heading:null,host:null,hasNewMessages:false,recovering:false});for(const f of [...listeners])try{f();}catch{}listeners.clear();},
  });
 }
