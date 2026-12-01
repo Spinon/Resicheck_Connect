@@ -19,7 +19,31 @@ async function api(path, body, bearer = token, method = 'POST') {
 function logout(bearer) {
   if (bearer) void api('/auth/v1/logout?scope=local',undefined,bearer).catch(()=>{});
 }
+let qrUrl;
+function clearSetup() {
+  el('setup').hidden=true; el('qr').hidden=true;
+  el('qr').removeAttribute('src'); el('authenticator').removeAttribute('href');
+  if(qrUrl) URL.revokeObjectURL(qrUrl);
+  qrUrl=undefined; el('secret').textContent='';
+  el('setup').querySelector('details').open=false;
+}
+function showSetup(totp, email) {
+  const secret=totp?.secret;
+  if (!/^[A-Z2-7]{16,128}=*$/.test(secret??'')) throw Error();
+  el('secret').textContent=secret;
+  const issuer='ResiCheck Connect';
+  el('authenticator').href='otpauth://totp/'+encodeURIComponent(issuer+':'+email)
+    +'?'+new URLSearchParams({secret,issuer,algorithm:'SHA1',digits:'6',period:'30'});
+  // GoTrue supplies the QR. Only display it as a passive image in a blob URL.
+  const svg=totp.qr_code;
+  if(typeof svg==='string' && svg.length<=200000 && /<svg[\s>]/.test(svg)){
+    qrUrl=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+    el('qr').src=qrUrl; el('qr').hidden=false;
+  }
+  el('setup').hidden=false;
+}
 function clear(message) {
+  clearSetup();
   generation++;
   logout(token);
   token=subject=offer=factor=challenge=undefined;
@@ -74,11 +98,10 @@ el('start').onclick=()=>void once(async current=>{
   if (!uuid(q.id)) throw Error();
   factor=selected.id; challenge=q.id;
   if (!existing) {
-    if (!/^[A-Z2-7]{16,128}=*$/.test(selected.totp?.secret??'')) throw Error();
-    el('secret').textContent=selected.totp.secret;
+    showSetup(selected.totp,user.email);
   }
   el('instructions').textContent=existing?'Use o autenticador já associado à sua conta.':
-    'Adicione esta chave ao seu autenticador pessoal como código baseado em tempo. Mantenha a chave no seu aparelho.';
+    'Neste telefone, abra seu autenticador ou insira a chave manualmente. Em outro aparelho, escaneie o QR. Depois, volte aqui e informe o código.';
   el('offer').hidden=true; el('factor').hidden=false; el('status').textContent='Verificação em duas etapas';
 });
 el('factor').onsubmit=e=>{
@@ -86,7 +109,7 @@ el('factor').onsubmit=e=>{
   void once(async current=>{
     const code=el('code').value;
     if (!/^\d{6}$/.test(code)) throw Error();
-    el('code').value=''; el('secret').textContent='';
+    el('code').value=''; clearSetup();
     const result=await api('/auth/v1/factors/'+factor+'/verify',{challenge_id:challenge,code});
     if (generation!==current) { logout(result.access_token); return; }
     if (typeof result.access_token!=='string') throw Error();
