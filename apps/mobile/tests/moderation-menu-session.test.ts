@@ -33,3 +33,24 @@ test('moderation uses its own opt-in and the current authenticated lease',async(
   }
   assert.deepEqual(paths,[origin+'/rest/v1/rpc/connect_moderation_menu_v1']);
 });
+
+test('only an explicit moderation transaction refusal is safe to classify as refused',async()=>{
+  const actor='c5110000-0000-4000-8000-000000000001',key='sb_publishable_synthetic';
+  let status=400,code='P0001';
+  const send:typeof fetch=async()=>Response.json({code},{status});
+  const auth:typeof fetch=async()=>Response.json({id:actor,role:'authenticated'});
+  const channel=createTextSessionChannel({projectUrl:origin,publishableKey:key,enableMembershipAdmin:true,
+    fetch:createMembershipAdminFetch(send,key,auth,true,false,true),now:()=>1000,schedule:()=>()=>{},timeoutMs:1000});
+  try{
+    const session=await channel.bindSession({userId:actor,sessionKey:'qa',accessToken:'synthetic',expiresAt:90000});
+    assert.ok(session.ok);
+    const rpc=session.value.membershipAdmin;assert.ok(rpc);
+    const decision={name:'confirm_connect_moderation_v1',params:{p_kind:'company',p_target:'c5110000-0000-4000-8000-000000000002',
+      p_action:'ban',p_operation:'c5110000-0000-4000-8000-000000000003',p_expected_revision:'0',p_reason:'QA',
+      p_confirmed:true,p_ends_at:null}} as const;
+    const signal=new AbortController().signal;
+    assert.equal((await rpc(decision,signal)).error?.code,'MODERATION_REFUSED');
+    code='UNKNOWN';assert.equal((await rpc(decision,signal)).error?.code,'UNAVAILABLE');
+    status=502;code='P0001';await assert.rejects(()=>rpc(decision,signal));
+  }finally{channel.signOut();}
+});

@@ -228,7 +228,12 @@ export function createSessionRpcTransport({ receivedAudioCache, projectUrl, publ
       const membershipAdmin:MembershipAdminRpc=async(raw,signal)=>{
         if(!enableMembershipAdmin||!active(current)||signal.aborted)return denied();
         try{const c=membershipAdminCommand(raw),response=await request(current,('/rest/v1/rpc/'+c.name) as `/rest/v1/rpc/${AdminCommand['name']}`,JSON.stringify(c.params),signal,c.name==='admin_membership_companies_v1'?65536:8192);
-          if(!active(current))throw unavailable();return response.status===200?{data:response.value,error:null}:{data:null,error:{code:'UNAVAILABLE'}};
+          if(!active(current))throw unavailable();
+          if(response.status===200)return {data:response.value,error:null};
+          // PostgREST returns HTTP 400 / P0001 when the moderation transaction explicitly refuses this confirmation.
+          if(c.name==='confirm_connect_moderation_v1'&&response.status===400&&record(response.value)&&response.value.code==='P0001')
+            return {data:null,error:{code:'MODERATION_REFUSED'}};
+          return {data:null,error:{code:'UNAVAILABLE'}};
         }catch{if(current.invalidation==='auth-denied')return denied();throw unavailable();}
       };
       const signupReview:SignupReviewRpc=async(command,signal)=>{

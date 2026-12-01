@@ -26,7 +26,7 @@ export function FeedbackAccountMenu({rpc,createId,children,membership,moderation
     },
     async confirm(params){
       const r=await adminRpc({name:'confirm_connect_moderation_v1',params},new AbortController().signal);
-      if(r.error)throw Error('MODERATION_UNAVAILABLE');
+      if(r.error)throw Error(r.error.code==='MODERATION_REFUSED'?'MODERATION_REFUSED':'MODERATION_UNAVAILABLE');
       return r.data as Awaited<ReturnType<ModerationPort['confirm']>>;
     }
   }:undefined,[adminRpc]);
