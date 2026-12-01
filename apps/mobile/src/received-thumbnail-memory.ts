@@ -1,18 +1,27 @@
 import type {ImageDescriptor} from '../../../packages/chat-client/src/image-contract.ts';
 import type {LocalImagePreview} from './local-image.ts';
 
-// Only names and descriptors. Android owns bitmap eviction; we never pin a bitmap or a file.
+// Bounds include the encoded thumbnail strings. Original blobs and files remain reader-owned.
 type Saved = Readonly<{descriptor:ImageDescriptor;preview:LocalImagePreview}>;
+const maxEntries=100;
+const maxCharacters=512*1024;
 export function createReceivedThumbnailMemory() {
-  const recent = new Map<string, Saved>();
+  const recent=new Map<string,Saved>();
+  let characters=0;
+  function forget(key:string) {
+    const old=recent.get(key);
+    if(old){characters-=old.preview.uri.length;recent.delete(key);}
+  }
   return {
-    get: (key:string) => recent.get(key),
-    forget: (key:string) => recent.delete(key),
-    clear: () => recent.clear(),
-    remember(key:string, value:Saved) {
-      recent.delete(key);
-      recent.set(key, value);
-      if (recent.size > 100) recent.delete(recent.keys().next().value!);
+    get:(key:string)=>recent.get(key),
+    forget,
+    clear(){recent.clear();characters=0;},
+    remember(key:string,value:Saved){
+      if(value.preview.uri.length>maxCharacters)return;
+      forget(key);
+      recent.set(key,value);
+      characters+=value.preview.uri.length;
+      while(recent.size>maxEntries||characters>maxCharacters)forget(recent.keys().next().value!);
     },
   };
 }

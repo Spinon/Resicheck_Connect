@@ -52,3 +52,26 @@ test('received image synchronous invalidation during subscribe cannot expose a r
  assert.equal(reader!.snapshot().phase,'closed');assert.equal(reader!.cleanupPending(),true);
  detachFails=false;assert.equal(reader!.retryCleanup(),true);assert.equal(resources,0);
 });
+
+test('a thumbnail completing after navigation cannot publish or retain the old image',async()=>{
+ let current=true,remembered=0,releases=0,finish!:()=>void,entered!:()=>void;
+ const started=new Promise<void>(r=>{entered=r;});
+ const reader=createConversationImageRead({command,scope:{current:()=>current,subscribe:()=>()=>{}},
+  transport:{active:()=>true,read:async()=>({bytes:Uint8Array.from(png),descriptor})},
+  createResource:async(bytes,d)=>{const r=await createWebReceivedImage(bytes,d);return {...r,release(){r.release();releases++;}};},
+  createThumbnail:async()=>{entered();await new Promise<void>(r=>{finish=r;});return 'data:image/png;base64,AA==';},
+  rememberThumbnail:()=>{remembered++;}});
+ const pending=reader.load();await started;current=false;reader.close();finish();await pending;
+ assert.deepEqual([reader.snapshot().phase,reader.snapshot().preview,remembered,releases],['closed',null,0,1]);
+});
+
+test('reusing a slot requires the matching conversation and message even on a warm read',async()=>{
+ const foreign={...descriptor,conversationId:id(8),messageId:id(9)};
+ let reads=0;
+ const resource=await createWebReceivedImage(Uint8Array.from(png),foreign);
+ const reader=createConversationImageRead({command,scope:{current:()=>true,subscribe:()=>()=>{}},
+  transport:{active:()=>true,read:async()=>{reads++;return {descriptor:foreign,bytes:Uint8Array.from(png)};}},
+  createResource:createWebReceivedImage,restoreThumbnail:async()=>({descriptor:foreign,preview:resource.preview})});
+ try{await reader.load();assert.deepEqual([reader.snapshot().phase,reader.snapshot().preview,reads],['failed',null,0]);}
+ finally{reader.close();resource.release();}
+});

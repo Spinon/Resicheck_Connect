@@ -12,16 +12,19 @@ import type{ImageReviewPort,createImageReview}from'./image-review.ts';
 type Recent=ReturnType<typeof createMembershipRecentBridge>;type Host=ReturnType<typeof createRecentConversationHost>;
 /** Root-owned normal presentation composition. No token lookup, Auth login,
  * server grant, inspection proof or publication decision lives in this owner. */
-export function createNormalConversationImages(d:Readonly<{cache?:ConversationCache;hasDecodedThumbnail?:(uri:string)=>Promise<boolean>;recent:Recent;foreground:()=>boolean;createPort:(current:()=>boolean)=>ImageReviewPort;createResource:(bytes:Uint8Array,descriptor:ImageDescriptor)=>Promise<ImageResource>;digest:(bytes:Uint8Array)=>Promise<string>;createId:()=>string;schedule:(f:()=>void,ms:number)=>()=>void;now:()=>number;timeoutMs:number}>){
+export function createNormalConversationImages(d:Readonly<{cache?:ConversationCache;createThumbnail?:(preview:import('./local-image.ts').LocalImagePreview)=>Promise<string|null>;hasDecodedThumbnail?:(uri:string)=>Promise<boolean>;recent:Recent;foreground:()=>boolean;createPort:(current:()=>boolean)=>ImageReviewPort;createResource:(bytes:Uint8Array,descriptor:ImageDescriptor)=>Promise<ImageResource>;digest:(bytes:Uint8Array)=>Promise<string>;createId:()=>string;schedule:(f:()=>void,ms:number)=>()=>void;now:()=>number;timeoutMs:number}>){
  const stats={downloads:0,cacheHits:0,readMs:0,cacheMs:0,cacheReadMs:0,cacheVerifyMs:0,cacheWriteMs:0,authorizeMs:0,decodeMs:0,prepareMs:0,hashMs:0,uploadMs:0,statusMs:0,confirmMs:0};const reviews=createScopedImageReviewHost({...d,createPort:current=>{const port=d.createPort(current);return{...port,prepare:async(source,mode)=>{const start=d.now();try{return await port.prepare(source,mode);}finally{stats.prepareMs+=d.now()-start;}}};}});let closed=false,cleanupFailed=false;const entries=new Set<Entry>();
  type Entry={host:Host;scope:NonNullable<ReturnType<Recent['captureImageScope']>>;senders:Set<ReturnType<typeof createScopedReviewedImage>>;readers:Set<ReturnType<typeof createConversationImageRead>>;retired:boolean;sender:(review:ReturnType<typeof createImageReview>)=>ReturnType<typeof createScopedReviewedImage>;reader:ImageMessageFactory;lane:ReturnType<typeof createImageOperationLane>};
  const thumbnails=createReceivedThumbnailMemory();
  const foreground=()=>{try{return !closed&&d.foreground()===true;}catch{return false;}};
  const live=(e:Entry)=>!e.retired&&foreground()&&e.scope.current();
  function retire(e:Entry){if(e.retired)return;e.retired=true;entries.delete(e);e.lane.close();for(const s of e.senders)s.close();for(const r of e.readers)r.close();e.senders.clear();e.readers.clear();}
- const sync=()=>{for(const e of [...entries])if(!live(e))retire(e);};
+ let session:string|undefined;
+ const sync=()=>{if(d.recent.snapshot?.().route==='signed-out')thumbnails.clear();for(const e of [...entries])if(!live(e))retire(e);};
  const stop=d.recent.subscribe(sync);
  function bind(host:Host){if(!foreground())return null;sync();const scope=d.recent.captureImageScope(host);if(!scope?.current())return null;
+  const sessionId=JSON.stringify([scope.context.userId,scope.context.sessionKey]);
+  if(session!==sessionId){thumbnails.clear();session=sessionId;}
   for(const e of entries)if(e.host===host&&e.scope===scope)return e;
   const source=scope.conversation.imageTransfer!,lane=createImageOperationLane({current:()=>live(e),busy:()=>source.busy?.()??false,schedule:d.schedule,timeoutMs:d.timeoutMs});
   const e:Entry={host,scope,senders:new Set(),readers:new Set(),retired:false,sender:null!,reader:null!,lane};entries.add(e);
@@ -67,24 +70,30 @@ export function createNormalConversationImages(d:Readonly<{cache?:ConversationCa
    return history.status==='ready'&&row?.kind==='image'&&!row.removedScope;
   };
   const thumbnailKey=(id:string)=>JSON.stringify([scope.context.sessionKey,scope.context.userId,scope.context.companyId,scope.context.conversationId,id]);
-  const known=(id:string)=>!!d.hasDecodedThumbnail&&thumbnails.get(thumbnailKey(id))!==undefined;
+  const reusable=!!d.createThumbnail||!!d.hasDecodedThumbnail;
+  const known=(id:string)=>reusable&&thumbnails.get(thumbnailKey(id))!==undefined;
   e.reader=Object.assign((id:string)=>{for(const prior of [...e.readers])if(prior.snapshot().phase==='closed')e.readers.delete(prior);const readable=()=>visible(id);if(!readable()||e.readers.size>=100)throw Error('Image unavailable');
    const key=thumbnailKey(id);
    const restore=async(signal:AbortSignal)=>{
     const saved=thumbnails.get(key),cache=d.cache;
-    if(!saved||!cache||!source.resolve||!d.hasDecodedThumbnail)return null;
+    if(!saved||!cache||!source.resolve||!reusable)return null;
     const cacheScope={userId:scope.context.userId,companyId:scope.context.companyId,conversationId:scope.context.conversationId};
     const ticket=cache.ticket();
-    const [stored,decoded]=await Promise.all([cache.hasImage(cacheScope,id),d.hasDecodedThumbnail(saved.preview.uri).catch(()=>false)]);
+    const [stored,decoded]=await Promise.all([cache.hasImage(cacheScope,id),saved.preview.uri.startsWith('data:image/')||d.hasDecodedThumbnail?.(saved.preview.uri).catch(()=>false)||false]);
     if(!stored||!decoded)return null;
     if(!readable()||signal.aborted)return null;
     // The bitmap was verified when created. Reauthorize immediately before showing it.
     const descriptor=await lane.run(signal,s=>source.resolve!({companyId:cacheScope.companyId,conversationId:cacheScope.conversationId,messageId:id},s));
-    if(!readable()||signal.aborted||ticket!==cache.ticket()||!sameImageDescriptor(descriptor,saved.descriptor))throw Error('Image unavailable');
+    if(!readable()||signal.aborted||ticket!==cache.ticket())throw Error('Image unavailable');
+    if(!sameImageDescriptor(descriptor,saved.descriptor)){thumbnails.forget(key);return null;}
     return saved;
    };
-   let controller:ReturnType<typeof createConversationImageRead>;controller=createConversationImageRead({command:{companyId:scope.context.companyId,conversationId:scope.context.conversationId,messageId:id},scope:{current:readable,subscribe:fn=>{const stops=[d.recent.subscribe(fn),host.history.subscribe(fn)];return()=>{for(const stop of stops)stop();};}},transport:transfer,restoreThumbnail:d.hasDecodedThumbnail?restore:undefined,
-    rememberThumbnail:d.hasDecodedThumbnail?(descriptor,preview)=>thumbnails.remember(key,{descriptor,preview}):undefined,
+   let controller:ReturnType<typeof createConversationImageRead>;controller=createConversationImageRead({command:{companyId:scope.context.companyId,conversationId:scope.context.conversationId,messageId:id},scope:{current:readable,subscribe:fn=>{const stops=[d.recent.subscribe(fn),host.history.subscribe(fn)];return()=>{for(const stop of stops)stop();};}},transport:transfer,restoreThumbnail:reusable?restore:undefined,
+    forgetThumbnail:uri=>{if(thumbnails.get(key)?.preview.uri===uri)thumbnails.forget(key);},
+    createThumbnail:d.cache&&source.resolve?d.createThumbnail:undefined,
+    rememberThumbnail:reusable?(descriptor,preview)=>{
+     if(preview.uri.startsWith('data:image/')||d.hasDecodedThumbnail)thumbnails.remember(key,{descriptor,preview});
+    }:undefined,
     createResource:async(bytes,descriptor)=>{const started=d.now();try{return await d.createResource(bytes,descriptor);}finally{stats.decodeMs+=d.now()-started;}}});
    const original=controller;controller=Object.freeze({...original,close(){e.readers.delete(controller);original.close();}});e.readers.add(controller);return controller;},{known,available:visible,subscribe:(fn:()=>void)=>{const stops=[d.recent.subscribe(fn),host.history.subscribe(fn)];return()=>{for(const stop of stops)stop();};}});
   return e;

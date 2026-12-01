@@ -14,7 +14,9 @@ export function PrivateImageMessage({messageId,factory,onSelect,visible=false}:{
  useEffect(()=>{if(!available||!visible&&!requested){setOwner(null);return;}let reader:ConversationImageRead;try{reader=factory(messageId);}catch{setOwner(null);return;}setOwner({id:messageId,factory,reader});return()=>reader.close();},[messageId,factory,available,visible,requested]);
  if(!available)return <View style={[s.open,{width:thumbnailWidth}]} accessible accessibilityLabel="Imagem indisponível"><ConnectIcon name="image" color="#718078" size={32}/></View>;
  const warm=factory.known?.(messageId)===true;
- return owner?.id===messageId&&owner.factory===factory?<MediaPrivacySurface><ImageBody reader={owner.reader} onSelect={onSelect}/></MediaPrivacySurface>:<Pressable accessibilityRole="button" accessibilityLabel="Carregar miniatura da imagem" onPress={()=>setRequested(true)} style={warm?{width:thumbnailWidth,height:220}:[s.open,{width:thumbnailWidth}]}>{!warm&&<ConnectIcon name="image" color="#185C45" size={32}/>}</Pressable>;
+ if((visible||requested)&&owner?.id===messageId&&owner.factory===factory)return <MediaPrivacySurface><ImageBody reader={owner.reader} onSelect={onSelect}/></MediaPrivacySurface>;
+ if(visible||warm)return <View style={{width:thumbnailWidth,height:220}}/>;
+ return <Pressable accessibilityRole="button" accessibilityLabel="Carregar miniatura da imagem" onPress={()=>setRequested(true)} style={[s.open,{width:thumbnailWidth}]}><ConnectIcon name="image" color="#185C45" size={32}/></Pressable>;
 }
 function ImageBody({reader,onSelect}:{reader:ConversationImageRead;onSelect?:()=>void}){
  const thumbnailWidth=Math.min(260,Math.max(100,useWindowDimensions().width-88));const v=useSyncExternalStore(reader.subscribe,reader.snapshot,reader.snapshot);
