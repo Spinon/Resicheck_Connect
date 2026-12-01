@@ -5,7 +5,7 @@ import {AdminPanelButton as Button} from './MembershipAdminView.tsx';
 export type Category='bug'|'suggestion';
 type Draft={p_request:string;p_category:Category;p_subject:string|null;p_description:string};
 type Row={id:string;category:Category;is_read:boolean;resolved:boolean};
-type Detail=Row&{subject:string|null;description:string};
+type Detail=Row&{subject:string|null;description:string;can_triage?:boolean};
 type Filters={query:string;category:Category|null;read:boolean|null;resolved:boolean|null};
 const allReports:Filters={query:'',category:null,read:null,resolved:null};
 type Action='unread'|'resolve'|'reopen';
@@ -112,7 +112,7 @@ function InboxResults({port,filters,apply}:{port:InboxPort;filters:Filters;apply
     }catch{forget();setError(true);}finally{locked.current=false;setLoadingMore(false);}
   }
   async function choose(id:string,action?:Action){
-    if(locked.current)return;
+    if(locked.current || (action && (detail?.id!==id || detail.can_triage!==true)))return;
     locked.current=true;setBusy(true);setError(false);
     try{
       if(action){await port.triage(id,action);setDetail(null);setRefresh(n=>n+1);}
@@ -124,8 +124,10 @@ function InboxResults({port,filters,apply}:{port:InboxPort;filters:Filters;apply
     {error?<><Text>Caixa indisponível para esta sessão.</Text><Button label="Tentar novamente" icon="refresh" press={()=>setRefresh(n=>n+1)}/></>:
       busy?<Text>Carregando…</Text>:detail?<><Text>{categoryName[detail.category]}</Text><Text>{status(detail)}</Text>
         {detail.subject&&<Text>{detail.subject}</Text>}<Text>{detail.description}</Text>
-        <Button label={detail.resolved?'Reabrir':'Resolver'} icon="check" press={()=>choose(detail.id,detail.resolved?'reopen':'resolve')}/>
-        <Button label="Marcar como não lido" icon="back" press={()=>choose(detail.id,'unread')}/>
+        {detail.can_triage===true&&<>
+          <Button label={detail.resolved?'Reabrir':'Resolver'} icon="check" press={()=>choose(detail.id,detail.resolved?'reopen':'resolve')}/>
+          <Button label="Marcar como não lido" icon="back" press={()=>choose(detail.id,'unread')}/>
+        </>}
         <Button label="Voltar à caixa" icon="back" press={()=>setRefresh(n=>n+1)}/></>:
       <><Text>{'Não lidos: '+unread}</Text>{rows.map(row=><Button key={row.id} label={categoryName[row.category]+' · '+status(row)} icon="search" press={()=>choose(row.id)}/>)}
         {rows.length===0&&<Text>Nenhum relato encontrado.</Text>}
