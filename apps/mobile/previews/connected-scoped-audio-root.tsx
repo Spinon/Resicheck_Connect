@@ -12,7 +12,7 @@ import{createConversationAudioUi}from'../src/conversation-audio-ui.ts';
 import{LOCAL_AUDIO_LIMITS}from'../src/local-audio.ts';
 /** Candidate factory only. No registerRootComponent, config lookup, login or default activation.
  * local-recording is the default and adds no audio RPC. connected-pilot requires explicit post-approval selection and includes the existing protected message-removal flow. */
-export function createConnectedScopedAudioRoot(config:unknown,fetcher:typeof fetch,mode:'local-recording'|'connected-pilot'='local-recording',receiptMode?:'candidate-observed-v1',registryMode?:'candidate-worker-check'|'candidate-on-demand-check',registryCorrections?:'candidate-own-company',messageRemovalMode:'candidate-selection-v1'|undefined=mode==='connected-pilot'?'candidate-selection-v1':undefined,membershipLinkMode?:'candidate-secret-v1',registryPreviewMode?:'candidate-preview-v1',imageMode?:'candidate-private-v1'){
+export function createConnectedScopedAudioRoot(config:unknown,fetcher:typeof fetch,mode:'local-recording'|'connected-pilot'='local-recording',receiptMode?:'candidate-observed-v1',registryMode?:'candidate-worker-check'|'candidate-on-demand-check',registryCorrections?:'candidate-own-company',messageRemovalMode:'candidate-selection-v1'|undefined=mode==='connected-pilot'?'candidate-selection-v1':undefined,membershipLinkMode?:'candidate-secret-v1',registryPreviewMode?:'candidate-preview-v1',imageMode?:'candidate-private-v1', ...adminModes: [] | ['totp-v1','internal-v1','internal-v1']){
  if(registryPreviewMode!==undefined&&(registryPreviewMode!=='candidate-preview-v1'||registryMode!=='candidate-on-demand-check'))throw Error('Registry preview unavailable');
  if(messageRemovalMode!==undefined&&messageRemovalMode!=='candidate-selection-v1')throw Error('Removal unavailable');
  if(!['local-recording','connected-pilot'].includes(mode))throw Error('Audio unavailable');
@@ -23,7 +23,7 @@ export function createConnectedScopedAudioRoot(config:unknown,fetcher:typeof fet
    createRecordingHost:deps=>createScopedRecordingHost({...deps,sendEnabled:mode==='connected-pilot',createPort:()=>createExpoLocalAudioPort(recorder),createFiles:snapshot=>createExpoPrivateDemoAudio(recorder,snapshot),createSource:(snapshot,current)=>createExpoReviewedAudioSource(recorder,snapshot,current)}),
    composer:(recording,host,controls,attachmentAction)=><ScopedAudioComposer recording={recording} conversation={host} controls={controls} attachmentAction={attachmentAction}/>,
    ...(mode==='connected-pilot'?{playback:{protocol:'scoped-v1' as const,createUi:createConversationAudioUi,digest:digest!}}:{}),
-  },registryMode,registryCorrections,messageRemovalMode,membershipLinkMode,registryPreviewMode,imageMode),[recorder]);
+  },registryMode,registryCorrections,messageRemovalMode,membershipLinkMode,registryPreviewMode,imageMode,adminModes[0],adminModes[1],adminModes[2]),[recorder]);
   return <Root/>;
  };
 }

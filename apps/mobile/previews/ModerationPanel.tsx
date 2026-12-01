@@ -109,7 +109,7 @@ function TargetForm({target:t,port,createId,back}:{target:Target;port:Moderation
          {!review&&notice!=='Consultando…'&&<Button label="Consultar novamente" icon="refresh" press={()=>setReload(n=>n+1)}/>}</>}
     </>}
    {uncertainOperation&&<View style={{gap:4}}>
-     {!command&&<Text accessibilityLiveRegion="polite">O resultado da primeira tentativa continua incerto. Confira o estado do alvo e a referência na auditoria.</Text>}
+     {!command&&<Text accessibilityLiveRegion="polite">O resultado da primeira tentativa continua incerto. Confira o estado do alvo. Guarde a referência para conferência por um operador autorizado.</Text>}
      <Text selectable>{'Referência da operação: '+uncertainOperation}</Text>
    </View>}
    {notice!==''&&<Text accessibilityLiveRegion="polite">{notice}</Text>}

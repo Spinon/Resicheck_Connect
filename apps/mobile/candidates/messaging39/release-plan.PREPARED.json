@@ -32,7 +32,7 @@
     "android": "apps/mobile/previews/company-preview-lot.android.tsx",
     "web": "apps/mobile/previews/company-preview-lot.web.tsx",
     "imagesOption": "candidate-private-v1",
-    "membershipAdminEnabled": false
+    "membershipAdminEnabled": true
   },
   "scope": [
     "Global ADM membership, moderation and feedback using server authorization and MFA",

@@ -3,5 +3,5 @@ import React from'react';
 import{registerRootComponent}from'expo';
 import{ConnectBuildInfoProvider}from'../../src/ConnectBuildInfo.tsx';
 import{createCompanyPreviewLotAndroidRoot}from'../../previews/company-preview-lot.android.tsx';
-const Root=createCompanyPreviewLotAndroidRoot({"schemaVersion":1,"projectRef":"ibdlvlwdzmsrbqadrudb","projectUrl":"https://ibdlvlwdzmsrbqadrudb.supabase.co","publishableKey":"INPUT_REQUIRED"},fetch,'candidate-private-v1');
+const Root=createCompanyPreviewLotAndroidRoot({"schemaVersion":1,"projectRef":"ibdlvlwdzmsrbqadrudb","projectUrl":"https://ibdlvlwdzmsrbqadrudb.supabase.co","publishableKey":"INPUT_REQUIRED"},fetch,'candidate-private-v1'/*REVIEWED_ADMIN_MODES*/);
 registerRootComponent(function App(){return <ConnectBuildInfoProvider value={{"versionName":"0.0.39","versionCode":39,"internalQa":false}}><Root/></ConnectBuildInfoProvider>;});

@@ -6,6 +6,7 @@ import assert from'node:assert/strict';
 import{createHash}from'node:crypto';
 import{createRequire}from'node:module';
 import{fileURLToPath}from'node:url';
+import {reviewedAdminModes} from './prepare-source.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const failure=()=>Error('Messaging39 web preparation unavailable');
 const configRelative='apps/mobile/candidates/messaging39/connect-public-config.INPUT.json';
@@ -37,7 +38,7 @@ export function patchMessaging39DefaultExport(source,previewSource,plan,ts){
   assert(ts.isCallExpression(call)&&ts.isIdentifier(call.expression)&&call.expression.text==='createConnectWebRoot');
   assert.equal(call.arguments.length,7);assert(call.arguments.slice(0,6).every(ts.isStringLiteral));
   assert(ts.isIdentifier(call.arguments[6])&&call.arguments[6].text==='imageMode');
-  const modes=[...call.arguments.slice(0,6).map(n=>n.text),plan.sourceRoots.imagesOption];
+  const modes=[...call.arguments.slice(0,6).map(n=>n.text),plan.sourceRoots.imagesOption,...reviewedAdminModes(plan)];
   const defaults=before.statements.filter(n=>ts.isExportAssignment(n)&&!n.isExportEquals);
   assert.equal(defaults.length,1);const node=defaults[0];
   assert(ts.isCallExpression(node.expression)&&ts.isIdentifier(node.expression.expression)&&node.expression.expression.text==='createConnectWebRoot'&&node.expression.arguments.length===0);

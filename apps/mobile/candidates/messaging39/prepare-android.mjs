@@ -1,5 +1,5 @@
 import fs from'node:fs/promises';import path from'node:path';import assert from'node:assert/strict';import{createHash}from'node:crypto';import{fileURLToPath}from'node:url';
-import{assertMessaging39CandidateRoot,snapshotMessaging39Source,readMessaging39Plan,readMessaging39PublicConfig}from'./prepare-source.mjs';
+import{reviewedAdminModes,assertMessaging39CandidateRoot,snapshotMessaging39Source,readMessaging39Plan,readMessaging39PublicConfig}from'./prepare-source.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 export async function prepareMessaging39Android(input,applyNative=false){
  const root=await assertMessaging39CandidateRoot(input),snapshot=await snapshotMessaging39Source(root),plan=await readMessaging39Plan(root),config=await readMessaging39PublicConfig(root),base=path.join(root,'output/messaging39-candidate/android'),mobile=path.join(root,'apps/mobile');
@@ -7,7 +7,11 @@ export async function prepareMessaging39Android(input,applyNative=false){
  let manifest=await read('apps/mobile/candidates/connected-basic-text/AndroidManifest.xml');
  assert.equal(manifest.split('__APP_LABEL__').length,2);
  manifest=manifest.replace('__APP_LABEL__',plan.android.label).replace('android.permission.RECORD_AUDIO" tools:node="remove"','android.permission.RECORD_AUDIO"');
- const entry=(await read('apps/mobile/candidates/messaging39/entry.android.tsx.template')).replace(/createCompanyPreviewLotAndroidRoot\(\{[^\n]+?\},fetch,/, 'createCompanyPreviewLotAndroidRoot('+JSON.stringify(config)+',fetch,');
+ const adminModes=reviewedAdminModes(plan);
+ const adminSlot='/*REVIEWED_ADMIN_MODES*/';
+ const template=await read('apps/mobile/candidates/messaging39/entry.android.tsx.template');
+ assert.equal(template.split(adminSlot).length,2);
+ const entry=template.replace(adminSlot,adminModes.map(mode=>','+JSON.stringify(mode)).join('')).replace(/createCompanyPreviewLotAndroidRoot\(\{[^\n]+?\},fetch,/, 'createCompanyPreviewLotAndroidRoot('+JSON.stringify(config)+',fetch,');
  assert(entry.includes(plan.release)&&entry.includes('versionCode":39'));assert(manifest.includes('PrivacyActivity')&&manifest.includes('allowBackup="false"')&&manifest.includes('usesCleartextTraffic="false"'));
  const embedded={name:plan.android.label,slug:'connect-messaging39',version:plan.release,sdkVersion:'57.0.0',platforms:['android'],android:{package:plan.android.package,versionCode:plan.versionCode,permissions:plan.android.permissions,allowBackup:false},extra:{deliveryCandidate:true,realBackend:true,companyRegistryEnabled:true,normalImageAvailabilityRequired:true,buildProfile:'phone',sourceFingerprint:snapshot.fingerprint},updates:{enabled:false}};
  for(const[name,value]of[['entry.tsx',entry],['AndroidManifest.xml',manifest],['app.config',JSON.stringify(embedded)+'\n']])await fs.writeFile(path.join(base,name),value);
@@ -31,7 +35,7 @@ export async function prepareMessaging39Android(input,applyNative=false){
   await fs.copyFile(path.join(root,'packages/text/UNICODE-SEGMENTER-LICENSE.txt'),path.join(notices,'unicode-segmenter-MIT.txt'));await fs.copyFile(path.join(root,'packages/text/tests/fixtures/UNICODE-LICENSE.txt'),path.join(notices,'unicode-data-V3.txt'));
   nativeReviewed=true;
  }
- const receipt={schemaVersion:1,state:applyNative?'native-generated-reviewed-not-built':'prepared-for-native-generation',release:plan.release,versionCode:plan.versionCode,sourceFingerprint:snapshot.fingerprint,planSha256:snapshot.planSha256,publicConfigSha256:snapshot.publicConfigSha256,namespace:'com.resicheck.connect.demo',applicationId:plan.android.package,nativeReviewed,entrySha256:hash(Buffer.from(entry)),manifestSha256:hash(Buffer.from(manifest)),expoConfigSha256:hash(Buffer.from(JSON.stringify(embedded)+'\n')),prebuildConfigSha256:hash(Buffer.from(JSON.stringify(stage,null,2)+'\n')),signed:false,apkBuilt:false,legacyBuildersChanged:false,preparationPath:'output/messaging39-candidate/android',nativeInit:'apps/mobile/android/messaging39-android.init.gradle'};
+ const receipt={schemaVersion:1,state:applyNative?'native-generated-reviewed-not-built':'prepared-for-native-generation',release:plan.release,versionCode:plan.versionCode,sourceFingerprint:snapshot.fingerprint,planSha256:snapshot.planSha256,publicConfigSha256:snapshot.publicConfigSha256,namespace:'com.resicheck.connect.demo',applicationId:plan.android.package,adminModes,nativeReviewed,entrySha256:hash(Buffer.from(entry)),manifestSha256:hash(Buffer.from(manifest)),expoConfigSha256:hash(Buffer.from(JSON.stringify(embedded)+'\n')),prebuildConfigSha256:hash(Buffer.from(JSON.stringify(stage,null,2)+'\n')),signed:false,apkBuilt:false,legacyBuildersChanged:false,preparationPath:'output/messaging39-candidate/android',nativeInit:'apps/mobile/android/messaging39-android.init.gradle'};
  await fs.writeFile(path.join(base,'receipt.json'),JSON.stringify(receipt,null,2)+'\n');return receipt;
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===path.resolve(process.argv[1])){try{assert.equal(process.argv.length,5);assert.equal(process.argv[2],'--root');assert(['--prepare-only','--apply-native'].includes(process.argv[4]));console.log(JSON.stringify(await prepareMessaging39Android(process.argv[3],process.argv[4]==='--apply-native')));}catch(e){console.error('Messaging39 Android preparation unavailable: '+e.message);process.exitCode=1;}}
