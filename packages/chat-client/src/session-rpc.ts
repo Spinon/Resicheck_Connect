@@ -89,6 +89,7 @@ export function createSessionRpcTransport({ receivedAudioCache, projectUrl, publ
     const interrupted = new Promise<never>((_, r) => { reject = r; });
     void interrupted.catch(() => {});
     let done = false, cancel = () => {};
+    let unverifiedForbidden = false;
     const stream = { reader: null as ReadableStreamDefaultReader<Uint8Array> | null };
     const job = { abort: () => {
       if (done) return;
@@ -112,9 +113,17 @@ export function createSessionRpcTransport({ receivedAudioCache, projectUrl, publ
         if (!active(current) || controller.signal.aborted) { try { await response.body?.cancel(); } catch {} throw unavailable(); }
         if (response.redirected || response.url && response.url !== url) throw unavailable();
         const status = response.status;
-        if (status === 401 || status === 403) { if (run === current) close('auth-denied'); throw unavailable(); }
+        const optionalLookup = endpoint === '/rest/v1/rpc/admin_membership_menu_v1'
+          || endpoint === '/rest/v1/rpc/admin_membership_company_v1'
+          || endpoint === '/rest/v1/rpc/connect_moderation_menu_v1'
+          || endpoint === '/rest/v1/rpc/summary_connect_feedback_v1';
+        if (status === 401 || (status === 403 && !optionalLookup)) {
+          if (run === current) close('auth-denied');
+          throw unavailable();
+        }
+        unverifiedForbidden = status === 403;
         if (status === 429) { try { await response.body?.cancel(); } catch {} return { status, value: null }; }
-        if (status >= 500 || status < 200 || status >= 300 && status !== 400 && status !== 409 && status !== 422) throw unavailable();
+        if (status >= 500 || status < 200 || status >= 300 && !unverifiedForbidden && status !== 400 && status !== 409 && status !== 422) throw unavailable();
         if(status===204&&membershipVoidEndpoints.has(endpoint)){
           const body204=response.body,length204=response.headers.get('content-length');
           if(length204!==null&&length204!=='0'){
@@ -152,12 +161,22 @@ export function createSessionRpcTransport({ receivedAudioCache, projectUrl, publ
         }
         const bytes = new Uint8Array(size); let offset = 0;
         for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-        return { status, value: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown };
+        const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+        if (unverifiedForbidden) {
+          // PostgREST can deny EXECUTE on a closed optional RPC to a valid session.
+          if (!record(value) || value.code !== '42501') throw unavailable();
+          unverifiedForbidden = false;
+          return { status, value: null };
+        }
+        return { status, value };
       };
       const result = await Promise.race([interrupted, operation()]);
       if (!active(current) || callerSignal?.aborted) throw unavailable();
       return result;
-    } catch { throw unavailable(); }
+    } catch {
+      if (unverifiedForbidden && run === current) close('auth-denied');
+      throw unavailable();
+    }
     finally {
       done = true; current.jobs.delete(job);
       try { cancel(); } catch {}
