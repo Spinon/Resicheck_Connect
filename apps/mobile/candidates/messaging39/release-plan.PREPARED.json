@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "state": "candidate-preparation-no-publication",
+  "release": "0.0.39",
+  "versionCode": 39,
+  "previousRelease": "0.0.38",
+  "previousVersionCode": 38,
+  "projectRef": "ibdlvlwdzmsrbqadrudb",
+  "android": {
+    "package": "com.resicheck.connect.pendingonlinephone",
+    "label": "Connect Teste37",
+    "architectures": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "signingCertificateSha256": "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c",
+    "permissions": [
+      "android.permission.INTERNET",
+      "android.permission.RECORD_AUDIO"
+    ],
+    "allowBackup": false,
+    "usesCleartextTraffic": false,
+    "debuggable": false
+  },
+  "web": {
+    "origin": "https://connect.resicheck.com.br",
+    "basePath": "/",
+    "sameVersion": true,
+    "preserveMainSite": true
+  },
+  "sourceRoots": {
+    "android": "apps/mobile/previews/company-preview-lot.android.tsx",
+    "web": "apps/mobile/previews/company-preview-lot.web.tsx",
+    "imagesOption": "candidate-private-v1",
+    "membershipAdminEnabled": false
+  },
+  "scope": [
+    "Global ADM membership, moderation and feedback using server authorization and MFA",
+    "Recent image thumbnails retained during the session after access revalidation",
+    "Optional return confirmation in account privacy settings"
+  ],
+  "admissionBeforeBuild": [
+    "Review release code against public 0.0.38",
+    "Complete hosted pre-alpha ADM acceptance and independent code review",
+    "Verify matching Android and web configuration and approved release composition"
+  ],
+  "actionsNow": {
+    "bumpApplied": true,
+    "build": false,
+    "webExport": false,
+    "publish": false,
+    "startEmulator": false,
+    "login": false,
+    "grants": false
+  },
+  "releasePolicy": {
+    "singleGroupedApk": true,
+    "noBuildPerSmallChange": true,
+    "webAfterValidatedApk": true,
+    "notesAndHashesSameLot": true
+  },
+  "normalImageAvailability": {
+    "state": "dynamic-normal-development-default-existing-and-new-companies",
+    "hostedAccessExpandedByThisCandidate": false,
+    "backendChanges": false
+  }
+}
