@@ -14,23 +14,27 @@ type Recent=ReturnType<typeof createMembershipRecentBridge>;type Host=ReturnType
  * server grant, inspection proof or publication decision lives in this owner. */
 export function createNormalConversationImages(d:Readonly<{cache?:ConversationCache;createThumbnail?:(preview:import('./local-image.ts').LocalImagePreview)=>Promise<string|null>;hasDecodedThumbnail?:(uri:string)=>Promise<boolean>;recent:Recent;foreground:()=>boolean;createPort:(current:()=>boolean)=>ImageReviewPort;createResource:(bytes:Uint8Array,descriptor:ImageDescriptor)=>Promise<ImageResource>;digest:(bytes:Uint8Array)=>Promise<string>;createId:()=>string;schedule:(f:()=>void,ms:number)=>()=>void;now:()=>number;timeoutMs:number}>){
  const stats={downloads:0,cacheHits:0,readMs:0,cacheMs:0,cacheReadMs:0,cacheVerifyMs:0,cacheWriteMs:0,authorizeMs:0,decodeMs:0,prepareMs:0,hashMs:0,uploadMs:0,statusMs:0,confirmMs:0};const reviews=createScopedImageReviewHost({...d,createPort:current=>{const port=d.createPort(current);return{...port,prepare:async(source,mode)=>{const start=d.now();try{return await port.prepare(source,mode);}finally{stats.prepareMs+=d.now()-start;}}};}});let closed=false,cleanupFailed=false;const entries=new Set<Entry>();
- type Entry={host:Host;scope:NonNullable<ReturnType<Recent['captureImageScope']>>;senders:Set<ReturnType<typeof createScopedReviewedImage>>;readers:Set<ReturnType<typeof createConversationImageRead>>;retired:boolean;sender:(review:ReturnType<typeof createImageReview>)=>ReturnType<typeof createScopedReviewedImage>;reader:ImageMessageFactory;lane:ReturnType<typeof createImageOperationLane>};
+ type Entry={host:Host;scope:NonNullable<ReturnType<Recent['captureImageScope']>>;senders:Set<ReturnType<typeof createScopedReviewedImage>>;readers:Set<ReturnType<typeof createConversationImageRead>>;parked:Map<string,{reader:ReturnType<typeof createConversationImageRead>;ticket:number}>;invalidate:(id?:string)=>void;retired:boolean;sender:(review:ReturnType<typeof createImageReview>)=>ReturnType<typeof createScopedReviewedImage>;reader:ImageMessageFactory;lane:ReturnType<typeof createImageOperationLane>};
  const thumbnails=createReceivedThumbnailMemory();
  const foreground=()=>{try{return !closed&&d.foreground()===true;}catch{return false;}};
  const live=(e:Entry)=>!e.retired&&foreground()&&e.scope.current();
- function retire(e:Entry){if(e.retired)return;e.retired=true;entries.delete(e);e.lane.close();for(const s of e.senders)s.close();for(const r of e.readers)r.close();e.senders.clear();e.readers.clear();}
+ function retire(e:Entry){if(e.retired)return;e.retired=true;entries.delete(e);e.lane.close();for(const s of e.senders)s.close();for(const r of e.readers)r.close();e.senders.clear();e.readers.clear();e.parked.clear();}
  let session:string|undefined, sessionUserId:string|undefined;
  const sync=()=>{if(d.recent.snapshot?.().route==='signed-out')thumbnails.clear();for(const e of [...entries])if(!live(e))retire(e);};
  const stop=d.recent.subscribe(sync);
  const stopInvalidations=d.recent.onMediaInvalidated?.(({userId,companyId,conversationId},messageId)=>{
   if(sessionUserId===userId)thumbnails.forgetConversation(companyId,conversationId,messageId);
+  for(const entry of entries){
+   const c=entry.scope.context;
+   if(c.userId===userId&&c.companyId===companyId&&c.conversationId===conversationId)entry.invalidate(messageId);
+  }
  });
  function bind(host:Host){if(!foreground())return null;sync();const scope=d.recent.captureImageScope(host);if(!scope?.current())return null;
   const sessionId=JSON.stringify([scope.context.userId,scope.context.sessionKey]);
   if(session!==sessionId){thumbnails.clear();session=sessionId;sessionUserId=scope.context.userId;}
   for(const e of entries)if(e.host===host&&e.scope===scope)return e;
   const source=scope.conversation.imageTransfer!,lane=createImageOperationLane({current:()=>live(e),busy:()=>source.busy?.()??false,schedule:d.schedule,timeoutMs:d.timeoutMs});
-  const e:Entry={host,scope,senders:new Set(),readers:new Set(),retired:false,sender:null!,reader:null!,lane};entries.add(e);
+  const e:Entry={host,scope,senders:new Set(),readers:new Set(),parked:new Map(),invalidate:()=>{},retired:false,sender:null!,reader:null!,lane};entries.add(e);
   const measured=async<T>(field:'uploadMs'|'statusMs'|'confirmMs',action:()=>Promise<T>)=>{const start=d.now();try{return await action();}finally{stats[field]+=d.now()-start;}};
   const read=(...args:Parameters<typeof source.read>)=>lane.run(args[1],async signal=>{
    const command=args[0],cacheScope={userId:scope.context.userId,companyId:command.companyId,conversationId:command.conversationId};
@@ -66,16 +70,57 @@ export function createNormalConversationImages(d:Readonly<{cache?:ConversationCa
    commit:(...args:Parameters<typeof source.commit>)=>lane.run(args[2],signal=>measured('confirmMs',()=>source.commit(args[0],args[1],signal)),true),read};
 
   e.sender=review=>{for(const prior of [...e.senders])if(['closed','sent'].includes(prior.snapshot().phase))e.senders.delete(prior);if(!live(e)||e.senders.size>=4)throw Error('Image unavailable');const controller=createScopedReviewedImage({enabled:true,context:scope.context,current:()=>live(e),review,transport:transfer,digest:async bytes=>{const start=d.now();try{return await d.digest(bytes);}finally{stats.hashMs+=d.now()-start;}},createId:d.createId,schedule:d.schedule,timeoutMs:d.timeoutMs,onSent:()=>{if(!live(e))return;review.discard();if(live(e))void host.refreshLatest().catch(()=>{});}});e.senders.add(controller);return controller;};
-  const visible=(id:string)=>{
-   if(!live(e))return false;
+  const authorizedRow=(id:string)=>{
+   if(!live(e))return undefined;
    const history=host.history.snapshot(),row=history.messages.find(m=>m.id===id);
    if(row?.removedScope)thumbnails.forget(thumbnailKey(id));
-   return history.status==='ready'&&row?.kind==='image'&&!row.removedScope;
+   return history.status==='ready'&&row?.kind==='image'&&!row.removedScope?row:undefined;
   };
+  const visible=(id:string)=>authorizedRow(id)!==undefined;
   const thumbnailKey=(id:string)=>JSON.stringify([scope.context.sessionKey,scope.context.userId,scope.context.companyId,scope.context.conversationId,id]);
   const reusable=!!d.createThumbnail||!!d.hasDecodedThumbnail;
   const known=(id:string)=>reusable&&thumbnails.get(thumbnailKey(id))!==undefined;
-  e.reader=Object.assign((id:string)=>{for(const prior of [...e.readers])if(prior.snapshot().phase==='closed')e.readers.delete(prior);const readable=()=>visible(id);if(!readable()||e.readers.size>=100)throw Error('Image unavailable');
+  const messageOf=new WeakMap<ReturnType<typeof createConversationImageRead>,string>();
+  const readerTicket=new WeakMap<ReturnType<typeof createConversationImageRead>,number>();
+  const available=(id:string,held?:ReturnType<typeof createConversationImageRead>)=>visible(id)||
+   (!!held&&messageOf.get(held)===id&&e.readers.has(held)&&held.snapshot().phase==='ready');
+  e.invalidate=id=>{
+   for(const r of [...e.readers])if(id===undefined||messageOf.get(r)===id)r.close();
+  };
+  // Recycle cells within this live, subscribed conversation only. A new host
+  // must resolve the descriptor again through the existing restoration path.
+  const warm=(id:string)=>{
+   const item=e.parked.get(id);
+   if(!item||!visible(id)||item.ticket!==d.cache?.ticket())return undefined;
+   const view=item.reader.snapshot(),saved=thumbnails.get(thumbnailKey(id));
+   return saved&&view.phase==='ready'&&view.preview===saved.preview?item.reader:undefined;
+  };
+  const park=(id:string,r:ReturnType<typeof createConversationImageRead>)=>{
+   const saved=thumbnails.get(thumbnailKey(id)),ticket=d.cache?.ticket();
+   if(!saved?.preview.uri.startsWith('data:image/png;base64,')||ticket===undefined||readerTicket.get(r)!==ticket||!visible(id)||messageOf.get(r)!==id||
+      r.snapshot().preview!==saved.preview||!r.releaseOriginal()){r.close();return;}
+   const previous=e.parked.get(id);
+   if(previous&&previous.reader!==r)previous.reader.close();
+   e.parked.delete(id);e.parked.set(id,{reader:r,ticket});
+   while(e.parked.size>12)e.parked.values().next().value!.reader.close();
+  };
+  e.reader=Object.assign((id:string)=>{const parked=warm(id);if(parked){e.parked.delete(id);return parked;}
+   e.parked.get(id)?.reader.close();
+   for(const prior of [...e.readers])if(prior.snapshot().phase==='closed')e.readers.delete(prior);
+   let lastAuthorized=authorizedRow(id);
+   if(!lastAuthorized||e.readers.size>=100)throw Error('Image unavailable');
+   const ticket=d.cache?.ticket();
+   const readable=()=>{
+    const row=authorizedRow(id);
+    if(row)lastAuthorized=row;
+    return row!==undefined;
+   };
+   const retainReadyPreview=()=>{
+    if(!live(e)||ticket!==d.cache?.ticket())return false;
+    const page=host.history.snapshot();
+    return page.status==='loading'&&page.busy&&page.mode==='latest'&&!page.cancelling&&
+     !!lastAuthorized&&!lastAuthorized.removedScope&&page.messages.includes(lastAuthorized);
+   };
    const key=thumbnailKey(id);
    const restore=async(signal:AbortSignal)=>{
     const saved=thumbnails.get(key),cache=d.cache;
@@ -91,14 +136,16 @@ export function createNormalConversationImages(d:Readonly<{cache?:ConversationCa
     if(!sameImageDescriptor(descriptor,saved.descriptor)){thumbnails.forget(key);return null;}
     return saved;
    };
-   let controller:ReturnType<typeof createConversationImageRead>;controller=createConversationImageRead({command:{companyId:scope.context.companyId,conversationId:scope.context.conversationId,messageId:id},scope:{current:readable,subscribe:fn=>{const stops=[d.recent.subscribe(fn),host.history.subscribe(fn)];return()=>{for(const stop of stops)stop();};}},transport:transfer,restoreThumbnail:reusable?restore:undefined,
+   let controller:ReturnType<typeof createConversationImageRead>;controller=createConversationImageRead({command:{companyId:scope.context.companyId,conversationId:scope.context.conversationId,messageId:id},scope:{current:readable,retainReadyPreview,subscribe:fn=>{const stops=[d.recent.subscribe(fn),host.history.subscribe(fn)];return()=>{for(const stop of stops)stop();};}},transport:transfer,restoreThumbnail:reusable?restore:undefined,
     forgetThumbnail:uri=>{if(thumbnails.get(key)?.preview.uri===uri)thumbnails.forget(key);},
     createThumbnail:d.cache&&source.resolve?d.createThumbnail:undefined,
     rememberThumbnail:reusable?(descriptor,preview)=>{
      if(preview.uri.startsWith('data:image/')||d.hasDecodedThumbnail)thumbnails.remember(key,{descriptor,preview});
     }:undefined,
     createResource:async(bytes,descriptor)=>{const started=d.now();try{return await d.createResource(bytes,descriptor);}finally{stats.decodeMs+=d.now()-started;}}});
-   const original=controller;controller=Object.freeze({...original,close(){e.readers.delete(controller);original.close();}});e.readers.add(controller);return controller;},{known,available:visible,subscribe:(fn:()=>void)=>{const stops=[d.recent.subscribe(fn),host.history.subscribe(fn)];return()=>{for(const stop of stops)stop();};}});
+   const original=controller;controller=Object.freeze({...original,close(){if(e.parked.get(id)?.reader===controller)e.parked.delete(id);e.readers.delete(controller);original.close();}});messageOf.set(controller,id);if(d.cache)readerTicket.set(controller,d.cache.ticket());e.readers.add(controller);return controller;},{warm,park,known,available,
+   dimensions:(id:string,held?:ReturnType<typeof createConversationImageRead>)=>available(id,held)?thumbnails.get(thumbnailKey(id))?.descriptor:undefined,
+   subscribe:(fn:()=>void)=>{const stops=[d.recent.subscribe(fn),host.history.subscribe(fn)];return()=>{for(const stop of stops)stop();};}});
   return e;
  }
  return Object.freeze({metrics:()=>Object.freeze({...stats}),reviews,senderFor:(host:Host)=>bind(host)?.sender,readerFor:(host:Host)=>bind(host)?.reader,

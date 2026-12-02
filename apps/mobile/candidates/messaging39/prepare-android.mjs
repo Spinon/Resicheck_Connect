@@ -11,8 +11,11 @@ export async function prepareMessaging39Android(input,applyNative=false){
  const adminSlot='/*REVIEWED_ADMIN_MODES*/';
  const template=await read('apps/mobile/candidates/messaging39/entry.android.tsx.template');
  assert.equal(template.split(adminSlot).length,2);
- const entry=template.replace(adminSlot,adminModes.map(mode=>','+JSON.stringify(mode)).join('')).replace(/createCompanyPreviewLotAndroidRoot\(\{[^\n]+?\},fetch,/, 'createCompanyPreviewLotAndroidRoot('+JSON.stringify(config)+',fetch,');
- assert(entry.includes(plan.release)&&entry.includes('versionCode":39'));assert(manifest.includes('PrivacyActivity')&&manifest.includes('allowBackup="false"')&&manifest.includes('usesCleartextTraffic="false"'));
+ const versionSlot='__CONNECT_BUILD_INFO__';
+ assert.equal(template.split(versionSlot).length,2);
+ const buildInfo=JSON.stringify({versionName:plan.release,versionCode:plan.versionCode,internalQa:false});
+ const entry=template.replace(versionSlot,buildInfo).replace(adminSlot,adminModes.map(mode=>','+JSON.stringify(mode)).join('')).replace(/createCompanyPreviewLotAndroidRoot\(\{[^\n]+?\},fetch,/, 'createCompanyPreviewLotAndroidRoot('+JSON.stringify(config)+',fetch,');
+ assert(entry.includes('value={'+buildInfo+'}'));assert(manifest.includes('PrivacyActivity')&&manifest.includes('allowBackup="false"')&&manifest.includes('usesCleartextTraffic="false"'));
  const embedded={name:plan.android.label,slug:'connect-messaging39',version:plan.release,sdkVersion:'57.0.0',platforms:['android'],android:{package:plan.android.package,versionCode:plan.versionCode,permissions:plan.android.permissions,allowBackup:false},extra:{deliveryCandidate:true,realBackend:true,companyRegistryEnabled:true,normalImageAvailabilityRequired:true,buildProfile:'phone',sourceFingerprint:snapshot.fingerprint},updates:{enabled:false}};
  for(const[name,value]of[['entry.tsx',entry],['AndroidManifest.xml',manifest],['app.config',JSON.stringify(embedded)+'\n']])await fs.writeFile(path.join(base,name),value);
  // Prebuild keeps the existing Kotlin namespace; the isolated Gradle adapter

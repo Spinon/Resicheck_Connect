@@ -19,7 +19,11 @@ export type ModerationReview={p_kind:ModerationKind;p_target:string};
 export type ModerationDecision=ModerationReview & {p_action:'suspend'|'ban'|'revoke';p_expected_revision:string;p_operation:string;p_reason:string;p_ends_at:string|null;p_confirmed:true};
 type ModerationCommand={name:'connect_moderation_menu_v1';params:Record<string,never>}|
  {name:'review_connect_moderation_v1';params:ModerationReview}|{name:'confirm_connect_moderation_v1';params:ModerationDecision};
-export type AdminCommand=ModerationCommand|StaffAuditCommand|Readonly<{name:'admin_membership_menu_v1';params:Readonly<Record<string,never>>}|{name:'admin_membership_company_v1';params:Readonly<{p_company:string}>}>|Readonly<{name:'admin_membership_companies_v1';params:Readonly<{p_after?:string}>}|{name:'admin_membership_preview_v1';params:Readonly<{p_company:string;p_email:string;p_action:AdminAction;p_role:AdminRole;p_from_role:AdminRole|null}>}|{name:'admin_membership_apply_v1';params:Readonly<{p_preview:string;p_operation:string;p_company:string;p_target:string;p_version:string;p_reason:string}>}>;
+type PendingCommand={name:'admin_personal_pending_v1';params:{p_mode:'menu'}|{p_mode:'list';p_after:string|null}|{p_mode:'detail';p_subject:string;p_request:string}};
+export type DirectoryKind='company'|'user';
+export type DirectoryField='name'|'email'|'cnpj';
+type DirectoryCommand={name:'admin_directory_lookup_v1';params:{p_kind:'menu'}|{p_kind:DirectoryKind;p_field:DirectoryField;p_query:string;p_after:string|null;p_id:string|null}};
+export type AdminCommand=DirectoryCommand|PendingCommand|ModerationCommand|StaffAuditCommand|Readonly<{name:'admin_membership_menu_v1';params:Readonly<Record<string,never>>}|{name:'admin_membership_company_v1';params:Readonly<{p_company:string}>}>|Readonly<{name:'admin_membership_companies_v1';params:Readonly<{p_after?:string}>}|{name:'admin_membership_preview_v1';params:Readonly<{p_company:string;p_email:string;p_action:AdminAction;p_role:AdminRole;p_from_role:AdminRole|null}>}|{name:'admin_membership_apply_v1';params:Readonly<{p_preview:string;p_operation:string;p_company:string;p_target:string;p_version:string;p_reason:string}>}>;
 export type MembershipAdminRpc=(command:AdminCommand,signal:AbortSignal)=>Promise<Readonly<{data:unknown;error:null}|{data:null;error:Readonly<{code:string}>}>>;
 export type AdminResult<T>=Readonly<{ok:true;value:T}|{ok:false;uncertain:boolean}>;
 const fail=():never=>{throw Error('Membership administration unavailable');};export const adminUuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
@@ -67,6 +71,22 @@ export function membershipAdminCommand(v:AdminCommand):AdminCommand{obj(v,['name
        typeof p.p_ends_at!=='string'||!Number.isFinite(Date.parse(p.p_ends_at)):p.p_ends_at!==null))return fail();
   }
   return v;
+ }
+ if(v.name==='admin_directory_lookup_v1'){
+  const p=v.params;
+  if(p.p_kind==='menu'){obj(p,['p_kind']);return v;}
+  obj(p,['p_kind','p_field','p_query','p_after','p_id']);
+  if(!['company','user'].includes(p.p_kind)||!(p.p_field==='name'||p.p_field===(p.p_kind==='company'?'cnpj':'email'))||
+    typeof p.p_query!=='string'||p.p_query.trim().length<2||p.p_query.length>254||
+    (p.p_after!==null&&!adminUuid(p.p_after))||(p.p_id!==null&&!adminUuid(p.p_id))||(p.p_id&&p.p_after))return fail();
+  return v;
+ }
+ if(v.name==='admin_personal_pending_v1'){
+  const p=v.params;
+  if(p.p_mode==='menu'){obj(p,['p_mode']);return v;}
+  if(p.p_mode==='list'){obj(p,['p_mode','p_after']);if(p.p_after===null||adminUuid(p.p_after))return v;}
+  if(p.p_mode==='detail'){obj(p,['p_mode','p_subject','p_request']);if(adminUuid(p.p_subject)&&adminUuid(p.p_request))return v;}
+  return fail();
  }
  if(v.name==='connect_moderation_menu_v1'){obj(v.params,[]);return {name:v.name,params:{}};}
  if(v.name==='admin_membership_menu_v1'){obj(v.params,[]);return {name:v.name,params:{}};}

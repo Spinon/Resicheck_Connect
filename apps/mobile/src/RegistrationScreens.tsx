@@ -1,3 +1,4 @@
+import {ConnectVersionFooter} from './ConnectBuildInfo.tsx';
 import{createCompanyPreviewDraft}from'./company-preview-draft.ts';
 import{canonicalRegistryCnpj}from'../../../packages/access/src/company-registry.ts';
 import type{CompanyPreview}from'../../../packages/chat-client/src/company-preview.ts';
@@ -183,6 +184,7 @@ function Fields(props:RegistrationScreenProps){
       {props.connectedPending && props.stage==='login' && Platform.OS==='android' &&
         button('Primeiro acesso administrativo',()=>{void Linking.openURL('https://connect.resicheck.com.br/primeiro-acesso-adm/').catch(()=>setNotice('Não foi possível abrir o Connect no navegador.'));},true)}
     </>}
+    {props.stage==='login'&&<ConnectVersionFooter/>}
     {(props.stage==='profile'||props.stage==='profile-correction')&&<>
       <Text style={s.body}>A checagem dos dígitos do CPF confere apenas o formato. A identidade ainda precisa ser confirmada.</Text>
       {field('name','Nome',name,setName,'cpf',{autoComplete:'name'})}{field('cpf','CPF',cpf,cpfInput.change,null,{keyboardType:'number-pad',autoComplete:'off',selection:cpfInput.selection,onPressIn:cpfInput.beginSelection,onSelectionChange:event=>cpfInput.select(event.nativeEvent.selection)})}

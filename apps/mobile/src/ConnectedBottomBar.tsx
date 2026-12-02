@@ -16,9 +16,9 @@ export function ConnectedBottomBar({tabs,active,onSelect,disabled=false}:Props){
 }
 const s=StyleSheet.create({
  bar:{flexDirection:'row',alignItems:'stretch',flexShrink:0,paddingHorizontal:8,paddingTop:8,paddingBottom:8,borderTopWidth:1,borderTopColor:'#E1EAE3',backgroundColor:'#FFFFFF'},
- tab:{flex:1,minWidth:56,minHeight:60,alignItems:'center',justifyContent:'center',paddingHorizontal:2,paddingVertical:2,gap:3,borderRadius:12},
- iconPill:{width:48,height:30,borderRadius:10,overflow:'hidden',alignItems:'center',justifyContent:'center'},
- selected:{backgroundColor:'#DFEEE3'},
+ tab:{flex:1,minWidth:56,minHeight:52,alignItems:'center',justifyContent:'center',paddingHorizontal:2,paddingVertical:2,gap:3,borderRadius:12},
+ iconPill:{width:48,height:28,borderRadius:14,overflow:'hidden',alignItems:'center',justifyContent:'center'},
+ selected:{backgroundColor:'#D8EDCF'},
  label:{fontSize:12,lineHeight:18,fontWeight:'500',textAlign:'center'},
  selectedLabel:{fontWeight:'700'},
  pressed:{backgroundColor:'#EDF5EE'},

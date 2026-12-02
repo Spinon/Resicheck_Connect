@@ -21,7 +21,7 @@ import type {StaffInviteRpc} from './staff-invite-rpc.ts';
 import type {StaffInviteReviewRpc} from './staff-invite-review-rpc.ts';
 import type {MessageImportanceRpc} from './message-importance.ts';
 import type {NotificationPreferencesRpc} from './notification-preferences.ts';
-const membershipAdminPaths=new Set(['/rest/v1/rpc/connect_moderation_menu_v1','/rest/v1/rpc/review_connect_moderation_v1','/rest/v1/rpc/confirm_connect_moderation_v1','/rest/v1/rpc/admin_membership_menu_v1','/rest/v1/rpc/admin_membership_company_v1','/rest/v1/rpc/admin_membership_companies_v1','/rest/v1/rpc/admin_membership_preview_v1','/rest/v1/rpc/admin_membership_apply_v1','/rest/v1/rpc/read_staff_audit_v1']);
+const membershipAdminPaths=new Set(['/rest/v1/rpc/admin_directory_lookup_v1','/rest/v1/rpc/admin_personal_pending_v1','/rest/v1/rpc/connect_moderation_menu_v1','/rest/v1/rpc/review_connect_moderation_v1','/rest/v1/rpc/confirm_connect_moderation_v1','/rest/v1/rpc/admin_membership_menu_v1','/rest/v1/rpc/admin_membership_company_v1','/rest/v1/rpc/admin_membership_companies_v1','/rest/v1/rpc/admin_membership_preview_v1','/rest/v1/rpc/admin_membership_apply_v1','/rest/v1/rpc/read_staff_audit_v1']);
 const staffInvitePaths={issue:'/rest/v1/rpc/issue_staff_link_invite_v1',accept:'/rest/v1/rpc/accept_staff_link_invite_v1',revoke:'/rest/v1/rpc/revoke_staff_link_invite_v1'} as const;
 type StaffInviteEndpoint=typeof staffInvitePaths[keyof typeof staffInvitePaths];
 const staffInviteReviewPaths={preview:'/rest/v1/rpc/preview_staff_link_invite_v1',accept:'/rest/v1/rpc/accept_staff_link_invite_v2'} as const;
@@ -115,6 +115,8 @@ export function createSessionRpcTransport({ receivedAudioCache, projectUrl, publ
         const status = response.status;
         const optionalLookup = endpoint === '/rest/v1/rpc/admin_membership_menu_v1'
           || endpoint === '/rest/v1/rpc/admin_membership_company_v1'
+          || endpoint === '/rest/v1/rpc/admin_directory_lookup_v1'
+          || endpoint === '/rest/v1/rpc/admin_personal_pending_v1'
           || endpoint === '/rest/v1/rpc/connect_moderation_menu_v1'
           || endpoint === '/rest/v1/rpc/summary_connect_feedback_v1';
         if (status === 401 || (status === 403 && !optionalLookup)) {
@@ -246,7 +248,7 @@ export function createSessionRpcTransport({ receivedAudioCache, projectUrl, publ
       };
       const membershipAdmin:MembershipAdminRpc=async(raw,signal)=>{
         if(!enableMembershipAdmin||!active(current)||signal.aborted)return denied();
-        try{const c=membershipAdminCommand(raw),response=await request(current,('/rest/v1/rpc/'+c.name) as `/rest/v1/rpc/${AdminCommand['name']}`,JSON.stringify(c.params),signal,c.name==='admin_membership_companies_v1'?65536:8192);
+        try{const c=membershipAdminCommand(raw),response=await request(current,('/rest/v1/rpc/'+c.name) as `/rest/v1/rpc/${AdminCommand['name']}`,JSON.stringify(c.params),signal,(c.name==='admin_membership_companies_v1'||c.name==='admin_personal_pending_v1'||c.name==='admin_directory_lookup_v1')?65536:8192);
           if(!active(current))throw unavailable();
           if(response.status===200)return {data:response.value,error:null};
           // PostgREST returns HTTP 400 / P0001 when the moderation transaction explicitly refuses this confirmation.

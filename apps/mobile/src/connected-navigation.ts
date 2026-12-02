@@ -45,6 +45,11 @@ export function leaveConnectedConversation(navigation:Pick<ReturnType<typeof cre
 }
 
 type ConversationMembership=Readonly<{companyId:string;role:string;state:string;conversationId?:string|null}>;
+export function soleManagedCompany(state:{members:readonly ConversationMembership[];memberCursor:unknown;busy:boolean}):string|null{
+ if(state.busy||state.memberCursor!==null)return null;
+ const managers=state.members.filter(member=>member.role==='manager'&&member.state==='active');
+ return managers.length===1&&uuid(managers[0].companyId)?managers[0].companyId:null;
+}
 /** A shortcut chooses presentation context only; the host/backend still authorize it. */
 export function staffInboxShortcut(members:readonly ConversationMembership[],selectedCompanyId:string|null,complete:boolean):string|null{
  if(!complete||!Array.isArray(members))return null;

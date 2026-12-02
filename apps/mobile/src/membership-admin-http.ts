@@ -2,7 +2,7 @@ import {feedbackCommand,feedbackNames,type FeedbackName} from '../../../packages
 import {membershipAdminCommand,type AdminCommand} from '../../../packages/chat-client/src/membership-admin.ts';
 import {AUTH_DIAGNOSTIC_ORIGIN as origin} from './auth-diagnostic-http.ts';
 
-const names=new Set<AdminCommand['name']>(['connect_moderation_menu_v1','review_connect_moderation_v1','confirm_connect_moderation_v1','admin_membership_menu_v1','admin_membership_company_v1','admin_membership_companies_v1','admin_membership_preview_v1',
+const names=new Set<AdminCommand['name']>(['admin_directory_lookup_v1','admin_personal_pending_v1','connect_moderation_menu_v1','review_connect_moderation_v1','confirm_connect_moderation_v1','admin_membership_menu_v1','admin_membership_company_v1','admin_membership_companies_v1','admin_membership_preview_v1',
   'admin_membership_apply_v1','read_staff_audit_v1']);
 const allowedHeaders=new Set(['apikey','accept','authorization','content-profile','accept-profile','content-type']);
 const unavailable=()=>Error('Administration connection unavailable');

@@ -5,7 +5,7 @@ export type ImageResource=Readonly<{preview:LocalImagePreview;release:()=>void}>
 export function sameImageDescriptor(a:ImageDescriptor,b:ImageDescriptor){return Object.keys(a).every(key=>a[key as keyof ImageDescriptor]===b[key as keyof ImageDescriptor]);}
 /** Owned display URI; authenticated transport may use the encrypted disk cache. current+subscribe must
  * include session, foreground, conversation and the latest removal projection. */
-export function createConversationImageRead(input:Readonly<{command:ImageMessage;scope:{current:()=>boolean;subscribe:(f:()=>void)=>()=>void};transport:Pick<ImageTransfer,'read'|'active'>;restoreThumbnail?:(signal:AbortSignal)=>Promise<Readonly<{preview:LocalImagePreview;descriptor:ImageDescriptor}>|null>;createThumbnail?:(preview:LocalImagePreview)=>Promise<string|null>;forgetThumbnail?:(uri:string)=>void;rememberThumbnail?:(descriptor:ImageDescriptor,preview:LocalImagePreview)=>void;createResource:(bytes:Uint8Array,descriptor:ImageDescriptor)=>Promise<ImageResource>}>){
+export function createConversationImageRead(input:Readonly<{command:ImageMessage;scope:{current:()=>boolean;retainReadyPreview?:()=>boolean;subscribe:(f:()=>void)=>()=>void};transport:Pick<ImageTransfer,'read'|'active'>;restoreThumbnail?:(signal:AbortSignal)=>Promise<Readonly<{preview:LocalImagePreview;descriptor:ImageDescriptor}>|null>;createThumbnail?:(preview:LocalImagePreview)=>Promise<string|null>;forgetThumbnail?:(uri:string)=>void;rememberThumbnail?:(descriptor:ImageDescriptor,preview:LocalImagePreview)=>void;createResource:(bytes:Uint8Array,descriptor:ImageDescriptor)=>Promise<ImageResource>}>){
  const d=Object.freeze({...input,scope:Object.freeze({...input.scope})});
  const command=imageMessage(d.command);let closed=false,pending=false,resource:ImageResource|null=null,cleanupFailed=false,detachFailed=false;
  let view=Object.freeze({phase:'idle' as 'idle'|'loading'|'ready'|'failed'|'closed',preview:null as LocalImagePreview|null,progress:null as ImageByteProgress|null});const listeners=new Set<()=>void>();const ac=new AbortController();let unsubscribe=()=>{};
@@ -14,7 +14,13 @@ export function createConversationImageRead(input:Readonly<{command:ImageMessage
  const release=()=>{if(!resource)return;try{resource.release();resource=null;cleanupFailed=false;}catch{cleanupFailed=true;}};
  const detach=()=>{try{unsubscribe();unsubscribe=()=>{};detachFailed=false;}catch{detachFailed=true;}};
  function close(){if(closed)return;closed=true;view=Object.freeze({phase:'closed',preview:null,progress:null});ac.abort();detach();release();emit();}
- const refresh=()=>{if(!live())close();};unsubscribe=d.scope.subscribe(refresh);if(closed)detach();refresh();
+ const refresh=()=>{
+  if(closed||live())return;
+  // An already displayed preview can survive a same-page refresh. Starting I/O
+  // and opening the original still require the ordinary live scope.
+  try{if(view.phase==='ready'&&d.scope.retainReadyPreview?.()&&d.transport.active())return;}catch{}
+  close();
+ };unsubscribe=d.scope.subscribe(refresh);if(closed)detach();refresh();
  let expected:ImageDescriptor|null=null;
  let thumbnailFailed=false,restored=false,restoreAttempted=false,opening:Promise<string|null>|null=null;
  async function materialize(showProgress:boolean){
@@ -32,7 +38,7 @@ export function createConversationImageRead(input:Readonly<{command:ImageMessage
      preview=Object.freeze({...p,uri});restored=true;
     }
    }
-   if(showProgress)d.rememberThumbnail?.(r.descriptor,preview);
+   if(showProgress){expected=r.descriptor;d.rememberThumbnail?.(r.descriptor,preview);}
    resource=created;created=null;return preview;
   }finally{bytes?.fill(0);if(created){try{created.release();}catch{resource=created;cleanupFailed=true;close();}}}
  }
@@ -61,6 +67,10 @@ export function createConversationImageRead(input:Readonly<{command:ImageMessage
   return opening;
  }
  return Object.freeze({snapshot:()=>{refresh();return view;},subscribe:(f:()=>void)=>{listeners.add(f);return()=>{listeners.delete(f);};},load,viewerUri,
+  releaseOriginal(){
+   if(!live()||pending||opening||view.phase!=='ready')return false;
+   release();restored=true;return !cleanupFailed;
+  },
   displayFailed(){
    if(!live()||pending||view.phase!=='ready')return;
    if(restored&&!opening){

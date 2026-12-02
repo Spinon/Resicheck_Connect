@@ -1,3 +1,4 @@
+import {chatThumbnailSize} from './chat-thumbnail-size.ts';
 import{ConnectIcon}from'./ConnectIcon.tsx';
 import{ safelyMeasureView }from './safe-view-measurement.ts';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
@@ -87,11 +88,13 @@ export function LocalImagePreviewView({preview,label='Ampliar imagem local',thum
   if(!uri||!allowed())return;
   setExpandedSource(uri);invalidateGeometry();reset(1);isOpen.current=true;setOpenUri(preview.uri);
  };
- const width=Math.min(published&&compact?260:300,Math.max(100,window.width-88)),ratio=preview.width&&preview.height?preview.height/preview.width:1;
+ const maxWidth=Math.min(published&&compact?260:300,Math.max(100,window.width-88)),ratio=preview.width&&preview.height?preview.height/preview.width:1;
  const thumbnailLimit=Number.isFinite(thumbnailMaxHeight)&&thumbnailMaxHeight>=96&&thumbnailMaxHeight<=400?thumbnailMaxHeight:260;
  // The composer already reserves this frame. Center its contained image and
  // overlay in that same box, including wide images, without resizing on progress.
- const thumbnailHeight=compact?(published?220:thumbnailLimit):Math.min(thumbnailLimit,width*ratio);
+ const fitted=published&&compact&&preview.width&&preview.height?chatThumbnailSize(window.width,{width:preview.width,height:preview.height},thumbnailLimit):null;
+ const width=fitted?.width??maxWidth;
+ const thumbnailHeight=fitted?.height??(compact?thumbnailLimit:Math.min(thumbnailLimit,width*ratio));
  // Give Android one fixed layout target at the explicit 4x zoom ceiling. A
  // fit-size decode followed only by GPU scaling can blur document text. This
  // target does not change per pinch or restore detail absent from the source.
@@ -100,7 +103,7 @@ export function LocalImagePreviewView({preview,label='Ampliar imagem local',thum
  if(failed)return <Text accessibilityRole="alert">A prévia não está disponível. Selecione o arquivo de origem novamente.</Text>;
  if(preview.mime==='application/pdf')return <Text>Documento original. PDF não é regravado; prévia PDF indisponível.</Text>;
  if(!preview.width||!preview.height)return <Text>Original preservado. Prévia indisponível para esta resolução.</Text>;
- return <View style={s.preview}>{!compact&&<ImageAction label={label} onPress={show} onSelect={onSelect}/>}<Pressable accessibilityRole="button" accessibilityLabel={label} onPress={show} delayLongPress={onSelect?350:undefined} onLongPress={onSelect}><Image fadeDuration={published&&compact?0:undefined} key={'thumbnail-'+preview.uri} onError={()=>fail(preview.uri)} accessibilityLabel={published?"Imagem da conversa":"Imagem local, não enviada"} source={{uri:preview.uri}} resizeMode="contain" style={{width,height:thumbnailHeight}}/></Pressable>
+ return <View style={s.preview}>{!compact&&<ImageAction label={label} onPress={show} onSelect={onSelect}/>}<Pressable accessibilityRole="button" accessibilityLabel={label} style={published&&compact?{overflow:'hidden',borderRadius:8}:undefined} onPress={show} delayLongPress={onSelect?350:undefined} onLongPress={onSelect}><Image fadeDuration={published&&compact?0:undefined} key={'thumbnail-'+preview.uri} onError={()=>fail(preview.uri)} accessibilityLabel={published?"Imagem da conversa":"Imagem local, não enviada"} source={{uri:preview.uri}} resizeMode="contain" style={{width,height:thumbnailHeight}}/></Pressable>
  <MediaWindow priority={20} key={'modal-'+preview.uri} visible={open} onShow={measureViewport} onClose={close}><SafeAreaView style={s.screen} onAccessibilityEscape={close}>
   <View style={s.controls}><Pressable accessibilityRole="button" accessibilityLabel="Fechar imagem ampliada" onPress={close} style={s.viewerAction}><ConnectIcon name="back" color="white"/></Pressable><View style={{flex:1}}/>{([{label:'Menos zoom',action:()=>changeZoom(-1),glyph:'−'},{label:'Mais zoom',action:()=>changeZoom(1),glyph:'+'},{label:'Ajustar imagem',action:adjustImage,glyph:'↺'}]).map(button=><Pressable key={button.label} accessibilityRole="button" accessibilityLabel={button.label} onPress={button.action} disabled={!geometryReady} style={s.viewerAction}><Text style={{color:'white',fontSize:24}}>{button.glyph}</Text></Pressable>)}</View>
   <View ref={viewport} testID="image-preview-viewport" collapsable={false} accessible accessibilityRole="adjustable" accessibilityLabel="Imagem ampliada para conferência" accessibilityHint="Use os botões de zoom ou as ações de acessibilidade para mover a imagem em quatro direções e ajustar a imagem inteira." accessibilityValue={{min:1,max:4,now:transform.scale,text:'Zoom '+zoomLabel+' vezes'}} accessibilityActions={[{name:'increment',label:'Mais zoom'},{name:'decrement',label:'Menos zoom'},{name:'moveLeft',label:'Mover imagem para a esquerda'},{name:'moveRight',label:'Mover imagem para a direita'},{name:'moveUp',label:'Mover imagem para cima'},{name:'moveDown',label:'Mover imagem para baixo'},{name:'fitImage',label:'Ajustar imagem inteira e centralizar'},{name:'escape',label:'Fechar imagem ampliada'}]} onAccessibilityAction={event=>{const action=event.nativeEvent.actionName;if(action==='increment')changeZoom(1);else if(action==='decrement')changeZoom(-1);else if(action==='moveLeft')moveImage(-1,0);else if(action==='moveRight')moveImage(1,0);else if(action==='moveUp')moveImage(0,-1);else if(action==='moveDown')moveImage(0,1);else if(action==='fitImage')adjustImage();else if(action==='escape')close();}} onAccessibilityEscape={close} style={s.viewport} onLayout={()=>{if(isOpen.current){invalidateGeometry();measureViewport();}}} {...responder.panHandlers}>

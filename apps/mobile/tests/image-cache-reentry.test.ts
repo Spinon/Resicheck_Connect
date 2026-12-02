@@ -34,18 +34,56 @@ async function fixture(historical=false){
  let auth={status:'authenticated',userId:scope.userId,companyId:null as string|null,companyLoading:false,error:null};
  let membership={stage:'ready',scopeKey:1,context:null as null|{companyId:string;companyName:string;conversationId:string;kind:'patient'}};
  let removed=false,deny=false,operations=200,scans=0,downloads=0,reads=0;
+ let duringRead:(()=>Promise<void>)|undefined;
  let duringScan:(()=>Promise<void>)|undefined;
  const lease={userId:scope.userId,sessionKey:'synthetic-only',close:()=>{},openConversation:()=>{
   let active=true;return {active:()=>active,onClose:(notify:(reason:'access-denied')=>void)=>{blocked=()=>notify('access-denied');return()=>{blocked=()=>{};};},close:()=>{active=false;},rpc:async()=>({data:null,error:{code:'42501'}}),history:async()=>({ok:false}),imageTransfer:{active:()=>active,busy:()=>false,resolve:async()=>{if(deny||removed)throw Error('Synthetic denied');return descriptor;},read:async()=>{if(deny||removed)throw Error('Synthetic denied');downloads++;return {descriptor,bytes:bytes.slice()};}},revalidateAccess:async()=>active&&!deny,
    messageRemoval:async()=>{scans++;await duringScan?.();if(deny)throw Error('Synthetic denied');return {companyId:scope.companyId,conversationId:scope.conversationId,through:removed?'2':historical?'1':'0',latest:removed?'2':historical?'1':'0',hasMore:false,items:[...(historical?[{messageId:id(10),scope:'all'}]:[]),...(removed?[{messageId:id(4),scope:'all'}]:[])]};},
    // Return the original even after removal to exercise the stale read mask.
-   readRecent:async()=>{reads++;return {items:history,hasOlder:false};}};}};
+   readRecent:async()=>{reads++;await duringRead?.();return {items:history,hasOlder:false};}};}};
  const bridge=createMembershipRecentBridge({cache,imageHistory:'placeholder-only',messageRemoval:true,conversationAccess:{now:()=>1000,intervalMs:1000,timeoutMs:500},
   auth:{snapshot:()=>auth,currentLease:()=>lease,subscribe:(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn);};},selectCompany:async(companyId:string)=>{auth={...auth,companyId};emit();return true;},signOut:async()=>{}} as never,
   members:{snapshot:()=>membership,subscribe:(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn);};},retireConversation:()=>{membership={...membership,context:null};emit();return true;},leaveConversation:()=>{membership={...membership,context:null};emit();return true;},reload:async()=>true,updateConversationUnread:()=>false} as never,
   gate:{matches:()=>true,subscribe:()=>()=>{}},createId:()=>id(++operations),schedule:()=>()=>{},timeoutMs:500});
  const images=createNormalConversationImages({cache,recent:bridge,foreground:()=>foreground,createThumbnail:async()=>{derivatives++;return 'data:image/png;base64,cWE=';},createPort:()=>({pick:async()=>null,prepare:async()=>{throw Error('Unused');},owns:()=>false,read:async()=>new Uint8Array(),release(){},dispose(){}}),createResource:async()=>({preview:{uri:'blob:synthetic',name:'Imagem',mime:'image/png',bytes:bytes.length,width:1,height:1,mode:'original',profile:null},release(){}}),digest:async b=>createHash('sha256').update(b).digest('hex'),createId:()=>id(++operations),schedule:()=>()=>{},now:Date.now,timeoutMs:500});
- return {cache,store,bridge,images,derivatives:()=>derivatives,block:()=>blocked(),foreground:(value:boolean)=>{foreground=value;images.foregroundChanged();},reads:()=>reads,duringScan:(f:()=>Promise<void>)=>{duringScan=f;},downloads:()=>downloads,scans:()=>scans,remove:()=>{removed=true;},deny:()=>{deny=true;},open:async()=>{membership={...membership,context:{companyId:scope.companyId,companyName:'Synthetic company',conversationId:scope.conversationId,kind:'patient'}};emit();await until(()=>['chat','unavailable'].includes(bridge.snapshot().route));await tick();await cache.flush();await tick();}};
+ return {cache,store,bridge,images,derivatives:()=>derivatives,block:()=>blocked(),foreground:(value:boolean)=>{foreground=value;images.foregroundChanged();},reads:()=>reads,holdRead:(wait:Promise<void>)=>{duringRead=()=>wait;},duringScan:(f:()=>Promise<void>)=>{duringScan=f;},downloads:()=>downloads,scans:()=>scans,remove:()=>{removed=true;},deny:()=>{deny=true;},open:async()=>{membership={...membership,context:{companyId:scope.companyId,companyName:'Synthetic company',conversationId:scope.conversationId,kind:'patient'}};emit();await until(()=>['chat','unavailable'].includes(bridge.snapshot().route));await tick();await cache.flush();await tick();}};
+}
+
+for(const outcome of ['unchanged','removed','revoked','left conversation'] as const){
+ test('explicit latest read retains only the displayed thumbnail: '+outcome,async()=>{
+  const f=await fixture();
+  const pending=Promise.withResolvers<void>();
+  try{
+   await f.open();
+   const host=f.bridge.snapshot().host!;
+   const factory=f.images.readerFor(host)!;
+   const reader=factory(id(4));
+   await reader.load();
+   const preview=reader.snapshot().preview;
+   assert.ok(preview);
+   const downloads=f.downloads();
+   f.holdRead(pending.promise);
+   const refresh=host.refreshLatest();
+   await until(()=>host.history.snapshot().status==='loading');
+   assert.equal(reader.snapshot().preview,preview);
+   assert.equal(factory.available!(id(4),reader),true);
+   assert.equal(factory.available!(id(4)),false);
+   assert.equal(factory.available!(id(9),reader),false);
+   assert.throws(()=>factory(id(4)));
+   assert.equal(await reader.viewerUri(),null);
+   if(outcome==='removed')assert.ok(host.history.applyRemovals([{messageId:id(4),scope:'all'}]));
+   if(outcome==='revoked')f.block();
+   if(outcome==='left conversation')await f.bridge.back();
+   if(outcome!=='unchanged'){
+    assert.equal(reader.snapshot().preview,null);
+    assert.equal(factory.available!(id(4),reader),false);
+   }
+   pending.resolve();
+   await refresh;
+   assert.equal(reader.snapshot().preview,outcome==='unchanged'?preview:null);
+   assert.equal(f.downloads(),downloads);
+  }finally{pending.resolve();f.images.dispose();f.bridge.dispose();}
+ });
 }
 
 test('empty removal scan preserves received image and audio across actual bridge leave/reentry and fresh cache owner',async()=>{
@@ -143,4 +181,22 @@ test('background retires the reader but preserves the session thumbnail until re
    assert.equal(returned.snapshot().phase,'closed');
   }finally{f.images.dispose();f.bridge.dispose();}
  }
+});
+
+test('a recycled cell retains only its verified thumbnail within the same authorized host',async()=>{
+ const f=await fixture();
+ try{
+  await f.open();
+  const factory=f.images.readerFor(f.bridge.snapshot().host!)!,message=id(4);
+  const first=factory(message);await first.load();
+  factory.park!(message,first);
+  assert.equal(factory.warm!(message),first);
+  assert.equal(factory.warm!(id(11)),undefined);
+  assert.equal(factory(message),first);
+  assert.equal(first.snapshot().phase,'ready');
+  factory.park!(message,first);
+  f.block();
+  assert.equal(factory.warm!(message),undefined);
+  assert.equal(first.snapshot().phase,'closed');
+ }finally{f.images.dispose();f.bridge.dispose();}
 });
