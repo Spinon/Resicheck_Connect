@@ -17,6 +17,7 @@ try {
     create table private.message_removals_self(message_id uuid,user_id uuid);`);
   await db.sql('registry',await read('registration.sql'));
   await db.sql('destinations',await read('destinations.sql'));
+  await db.sql('receive',await read('receive.sql'));
   const seed=(await read('../../tests/rls_cases.sql')).split('-- Check privileges/structure');
   assert.equal(seed.length,2);
   await db.sql('scenarios',seed[0]+await read('cases.sql'));

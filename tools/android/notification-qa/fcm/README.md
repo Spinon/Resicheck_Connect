@@ -1,0 +1,11 @@
+# Recepção de mensagens de dados no APK de QA
+
+Esta composição é exclusiva do emulador descartável. Use a instalação Firebase do pacote de QA, o Android SDK Firebase Messaging e o `ConnectNotificationPresenter` existente. A configuração pública do Firebase e a credencial de envio ficam fora deste diretório. O APK só recebe a configuração do cliente.
+
+1. Acrescente `QaPushModule(context)` à lista de módulos do ReactPackage de QA e registre `QaConnectMessagingService` no manifesto da aplicação com `android:exported="false"` e um intent-filter para `com.google.firebase.MESSAGING_EVENT`.
+2. Envolva o transporte do app de QA com `bindQaPushToTransport(transport, exactOrigin)`. O transporte da fixture traduz exclusivamente essa origem para o gateway em loopback. A origem fixada na composição de QA precisa coincidir em todos os adaptadores.
+3. No banco descartável, após o catálogo de chat, aplique `registration.sql`, `destinations.sql` e `receive.sql` de `supabase/candidates/android-push`, nessa ordem. Disponibilize no gateway somente as RPCs de registro, confirmação e decisão de exibição. As consultas que retornam tokens permanecem privadas do despachante.
+4. Entre pelo formulário do app com a conta sintética destinatária. A RPC de registro deve criar uma inscrição pendente. O despachante privado usa o FCM para entregar o desafio. Só o desafio recebido no aparelho pode confirmar a inscrição.
+5. Com a tela bloqueada, envie um texto pela outra conta do chat. Correlacione o ID da mensagem aceita com o despacho real, a resposta do FCM e o aviso do sistema antes de desbloquear. Registre apenas contagens, horários e resultados. Uma resposta ambígua do provedor encerra a tentativa sem reenvio.
+
+A sessão permanece na memória do processo. Trocar de conta ou encerrar o processo descarta a sessão do receptor. O servidor revalida a inscrição, a sessão e o acesso à mensagem antes de autorizar a exibição. O aviso usa o texto genérico do apresentador. Sem a revalidação, ele permanece oculto. A fixture usa uma conta sintética configurada para receber mensagens comuns. Integração de preferências, entrega após morte do processo e agendamento durável do despachante continuam fora desta prova.
