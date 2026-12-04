@@ -9,8 +9,10 @@ import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.ReadableType
 
 /** Internal bridge only. Never prints records, credentials or exception data. */
-class ConnectSecureSessionModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
-  private val store by lazy { ConnectSecureSessionStore(context) }
+class ConnectSecureSessionModule @JvmOverloads constructor(
+  context: ReactApplicationContext,
+  private val store: ConnectSessionAccess = ConnectSecureSessionStore(context)
+) : ReactContextBaseJavaModule(context) {
   override fun getName() = "ConnectSecureSession"
   private fun run(promise: Promise, action: () -> Unit) {
     try { action() }
