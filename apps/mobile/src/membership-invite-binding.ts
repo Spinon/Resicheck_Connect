@@ -1,10 +1,11 @@
+import {staffRequestPolicy} from './staff-request-policy.ts';
 import{createMembershipLinkManagement,type IssuedMembershipLink,type MembershipLinkCursor}from '../../../packages/chat-client/src/membership-link-management.ts';
 import{createMembershipSecretLinkClient,createMembershipSecretLinkCodec,type MembershipLinkKind,type MembershipLinkContext,type MembershipLinkRpc}from '../../../packages/chat-client/src/membership-secret-link.ts';
 import type{createConnectedMembershipManagement}from './connected-membership-management.ts';
 type App=ReturnType<typeof createConnectedMembershipManagement>;
 export type MembershipInviteOptions=Readonly<{protocol:'secret-v1';origin:string;randomFill?:(bytes:Uint8Array)=>void|Promise<void>;share:(url:string)=>Promise<void>}>;
 type Stage='idle'|'entry'|'waiting-login'|'waiting-profile'|'loading'|'issuer'|'review'|'busy'|'ready'|'accepted'|'revoked'|'uncertain'|'unavailable'|'paused'|'management';
-export type MembershipInviteView=Readonly<{revision:number;stage:Stage;mode:'issuer'|'receiver'|'management'|null;companyId:string|null;companyName:string|null;accountName:string;kind:MembershipLinkKind|null;expiresAt:string|null;items:readonly IssuedMembershipLink[];nextCursor:MembershipLinkCursor|null;notice:'share-failed'|'shared'|'operation-failed'|'unconfirmed'|null}>;
+export type MembershipInviteView=Readonly<{revision:number;stage:Stage;mode:'issuer'|'receiver'|'management'|null;companyId:string|null;companyName:string|null;accountName:string;kind:MembershipLinkKind|null;expiresAt:string|null;items:readonly IssuedMembershipLink[];nextCursor:MembershipLinkCursor|null;notice:'share-failed'|'shared'|'operation-failed'|'unconfirmed'|'other-employer'|'check-employer'|null}>;
 const empty={items:Object.freeze([]) as readonly IssuedMembershipLink[],nextCursor:null,mode:null,companyId:null,companyName:null,accountName:'',kind:null,expiresAt:null,notice:null} as const;
 /** Presentation binding over one verified lease. No raw credentials or secret in snapshots.
  * Public company metadata is informational; only accept RPC validates/consumes the link. */
@@ -44,6 +45,15 @@ export function createMembershipInviteBinding(d:Readonly<{app:App;options:Member
   emit('management',result?{items:result.items,nextCursor:result.nextCursor,notice:null}:{notice:'operation-failed'});return result!==null;
  }
  const accountName=()=>{const p=app.registration.snapshot().profile;return p?.kind==='profile'?p.name:'Sua conta';};
+ function blockedStaffInvite(){
+  if(view.kind!=='staff'||!view.companyId)return false;
+  const directory=app.members.snapshot();
+  if(directory.staffCompanies==='directory-v1')return false;
+  const {reason}=staffRequestPolicy(directory.members,directory.memberCursor!=null,view.companyId,directory.staffEmployer);
+  // An invite can activate a pending membership or confirm a previous acceptance in this same company.
+  if(reason!=='other-company'&&reason!=='incomplete'&&reason!=='unknown')return false;
+  drop();emit('unavailable',{...empty,notice:reason==='other-company'?'other-employer':'check-employer'});return true;
+ }
  async function loadCompany(){
   if(!url||!view.companyId||client||!bind(view.companyId))return;
   const epoch=generation,l=lease!,id=view.companyId,ac=new AbortController();read=ac;emit('loading');
@@ -53,6 +63,7 @@ export function createMembershipInviteBinding(d:Readonly<{app:App;options:Member
    if(epoch!==generation||ac.signal.aborted||!owns())return;
    if(!Array.isArray(result)||result.length!==1)throw Error();const row=result[0];
    if(!row||typeof row!=='object'||Reflect.ownKeys(row).length!==4||!['id','name','address','phone'].every(k=>Object.hasOwn(row,k))||row.id!==id||typeof row.name!=='string'||!row.name.trim()||[...row.name].length>160||/[\u0000-\u001f\u007f]/.test(row.name))throw Error();
+   if(blockedStaffInvite())return;
    emit('review',{companyName:row.name,accountName:accountName()});
   }catch{if(epoch===generation){drop();emit('unavailable',{...empty,notice:'operation-failed'});}}
   finally{if(read===ac)read=null;ac.abort();}
@@ -111,7 +122,7 @@ export function createMembershipInviteBinding(d:Readonly<{app:App;options:Member
    if(!client||!owns()||view.stage!=='ready')return false;const c=client,epoch=generation;
    const ok=await c.share(share);if(epoch!==generation||!owns())return false;emit('ready',{notice:ok?'shared':'share-failed'});return ok;
   },
-  accept:()=>view.mode==='receiver'&&url&&['review','uncertain'].includes(view.stage)?operation(async c=>{const reply=await c.accept(url);if(reply){url=null;return true;}return false;},'accepted'):Promise.resolve(false),
+  accept:()=>view.mode==='receiver'&&url&&['review','uncertain'].includes(view.stage)&&!blockedStaffInvite()?operation(async c=>{const reply=await c.accept(url);if(reply){url=null;return true;}return false;},'accepted'):Promise.resolve(false),
   async complete(){if(!owns())return false;clear();return app.members.reload();},
   clear:()=>clear(),suspend(){if(closed)return;paused=true;clear('paused');},resume(){if(closed)return;paused=false;if(url)sync();else if(view.stage==='paused')clear();},
   close(){if(closed)return;closed=true;drop();view=Object.freeze({revision:view.revision+1,stage:'paused',...empty});for(const stop of stops)try{stop();}catch{}listeners.clear();},

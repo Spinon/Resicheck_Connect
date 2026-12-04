@@ -12,7 +12,7 @@ Referência do app Web/APK 0.0.40 em `099065a`. Fontes abaixo relativas à raiz.
 | Pedido | `20261109010823_connect_membership_read_homolog.sql`, em `private.request_staff`, bloqueia pedido em B enquanto A estiver ativa. A RPC pública recebe a empresa. O APK também aplica `staffRequestPolicy` em `apps/mobile/src/membership-host.ts`. |
 | Aprovação e revogação | `private.approve_staff` exige gestor de B, conta alvo ativa e pedido pendente em B, e verifica a inexistência de outro empregador. `private.revoke_staff` já atua só na linha da empresa pedida, com gestor autorizado e auditoria. |
 | Convite dirigido | Na fundação, `accept_staff_invite` verifica conta destinatária, segredo, prazo, emissor ainda gestor, empresa ativa e consumo anterior. A regra de exclusividade também está nessa função. |
-| Link de convite da versão entregue | `packages/chat-client/src/membership-secret-link.ts` chama `accept_membership_secret_link_v1` com empresa e tipo esperados. A especificação do link secreto em `docs/product/CONVITES-SECRETOS-CANDIDATO-2026-11-18.md` descreve a ponte que aplica o efeito no vínculo. O ensaio cobre o convite dirigido da fundação. A definição efetiva da ponte e o fluxo de link secreto da 0.0.40 permanecem pendentes de conferência. |
+| Link de convite da versão entregue | `packages/chat-client/src/membership-secret-link.ts` chama `accept_membership_secret_link_v1` com empresa e tipo esperados. A especificação do link secreto em `docs/product/CONVITES-SECRETOS-CANDIDATO-2026-11-18.md` descreve a ponte que aplica o efeito no vínculo. O ensaio inicial cobriu o convite dirigido. A seção «Convite de funcionário pelo link normal» registra a prova complementar da ponte e do cliente Web. |
 | Leitura | `my_connect_memberships` já pagina os vínculos próprios por empresa e papel das empresas disponíveis. A caixa exige `connect_staff_inbox(p_company,...)`. Já `my_connect_staff_employer()` lê um único registro, inclusive quando a empresa está indisponível. Sem a unicidade, seu `SELECT INTO` poderia escolher qualquer linha. `packages/chat-client/src/staff-employer.ts` aceita um único empregador ou nenhum. O resolvedor do protótipo posterior, `apps/mobile/src/active-experience.ts`, também bloqueia dois vínculos ativos de funcionário. |
 
 ## Reproduzir
@@ -84,3 +84,20 @@ O driver em `open-chat/android.mjs` só aceita o AVD descartável Connect_Demo_A
 1. Execute `node supabase/candidates/staff-multi-company/open-chat/android.mjs`, espere `READY` e abra o app de QA. Rode `python supabase/candidates/staff-multi-company/open-chat/ui-android.py north`.
 2. No processo Node, digite `revoke`. Rode o driver Python com `closed`, digite `check` no Node e aguarde `CLOSED`. Rode o driver com `south` e encerre o Node com `finish`.
 3. Para a dupla função, inicie o mesmo Node com `--dual`, espere `READY`, reabra o app na sessão sintética e rode o Python com `dual`. Encerre com `dual-done`. Cada execução usa cluster isolado e retira a ligação de loopback.
+
+
+### Convite de funcionário pelo link normal — 04/12/2026
+
+No Chromium, o gestor de Sul abriu Empresas, escolheu Sul e criou o convite de funcionário. O compartilhamento de QA guardou o link somente em memória para abrir a rota normal em outro contexto de navegador. A conta funcionária começou com apenas Norte. Abrir o convite mostrou Sul para conferência; o banco ainda tinha zero vínculos da conta em Sul. Após **Aceitar como funcionário**, Norte e Sul apareceram na interface. Reabrir o mesmo link e confirmar novamente retornou sucesso. O PostgreSQL manteve uma linha em cada empresa, um evento de consumo do link e um evento de auditoria do vínculo. Nenhuma caixa de atendimento ou conversa foi consultada ou aberta.
+
+A fonte privada original `supabase/candidates/membership-secret-links/links.LOCAL.sql` conferiu com o SHA-256 registrado em `validation.json`, `4a725adcf8fd4df215512fc9014ec0dad2f10ab740569ff62d807f9cb2b89bd8`. A ponte `membership_link_effect_v1` delega o vínculo de funcionário a `private.accept_staff_invite`. O modo de QA altera esse helper no ensaio descartável. O ensaio preservou os controles de emissão e confirmação.
+
+O cliente do candidato com a capacidade desligada antes aceitava o segundo empregador se o banco já estivesse no modo plural. A revisão passou a usar a política existente de empregador na tela de convite. Nos dois catálogos locais (singular e plural), a interface informou a restrição e fez zero chamadas de aceite ao detectar outro empregador. No controle anterior à correção, o próprio banco singular já recusou o segundo empregador. Uma instalação antiga da 0.0.40 não contém a guarda nova de interface; a retirada da unicidade no servidor continua condicionada à atualização coordenada dos clientes e dos demais escritores.
+
+Reprodução na raiz do candidato com PostgreSQL 17, Playwright e Chromium/Edge disponíveis:
+```powershell
+node supabase/candidates/staff-multi-company/open-chat/bundle.cjs --invite
+node supabase/candidates/staff-multi-company/invite/verify.mjs <caminho-do-arquivo-links.LOCAL.sql>
+```
+
+O driver verifica o hash antes de instalar SQL, inicia um cluster de loopback por cenário e os encerra ao final. As funções de emissão e aceite, o índice legado e a auditoria são reais. O navegador usa sessão, transporte e compartilhamento de QA, com a navegação restrita ao bundle local. Esta rodada exercitou a Web e os testes do contrato comum de convites; a abertura do link pelo Android instalado fica para a rodada nativa.

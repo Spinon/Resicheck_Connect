@@ -11,7 +11,7 @@ export function fixtureDatabase(db){
   const claims={role:'authenticated',sub:actor(n),session_id:actor(n).replace(/^1/,'2'),exp:Math.floor(Date.now()/1000)+3600};
   return (await db.sql('actor-'+n,`begin;set local role authenticated;set local request.jwt.claims='${JSON.stringify(claims)}';${sql};commit;`)).output.trim();
  }
- async function setup(){
+ async function setup({plural=true,approveSouth=true}={}){
   await db.sql('auth',await read('../../../tests/postgres-auth-fixture.sql'));
   await db.sql('foundation',await read('../../../migrations/20261106200713_connect_foundation.sql'));
   const migration=await read('../../../migrations/20261109010823_connect_membership_read_homolog.sql');
@@ -20,10 +20,11 @@ export function fixtureDatabase(db){
     section('create or replace function private.request_staff(','-- Pinned source: supabase/candidates/single-staff-employer/own-employer')+
     section('create function private.connect_own_staff_employer()','-- Pinned source: supabase/candidates/company-search-normalization'));
   const seed=(await read('../../../tests/rls_cases.sql')).split('-- Check privileges/structure')[0];
-  await db.sql('setup',seed+await read('../rehearsal.sql')+`
+  await db.sql('setup',seed+(plural?await read('../rehearsal.sql'):'')+`
   update public.companies set name='Oficina Norte' where id='${A}';
   update public.companies set name='Oficina Sul' where id='${B}';
   commit;`);
+  if(!approveSouth)return;
   await as(2,`select public.request_staff('${B}')`);
   await as(6,`select public.approve_staff('${B}','${actor(2)}')`);
  }
