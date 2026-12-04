@@ -1,5 +1,13 @@
 # Connect: current context
 
+## 04/12/2026 — Pré-requisito da prova de mídia depois da revogação
+
+Às 13h55 BRT, uma abertura normal do Docker Desktop tornou disponível o engine Linux 29.7.2. O inventário local incluía Edge Runtime v1.74.2 e Storage API v1.65.1. A faixa 56320–56330 estava livre na verificação. O Docker também iniciou contêineres preexistentes de outro projeto (`resicheck-local`, portas 603xx). Nenhum deles foi usado ou interrompido.
+
+A montagem do candidato exige mais que habilitar Edge e escolher portas livres. No [cliente de transferência](../../packages/chat-client/src/image-transfer.ts), a origem deve coincidir com a constante do projeto hospedado. A [entrada da função](../../packages/chat/src/image-edge-handler.ts) recusa um `SUPABASE_URL` local. A [leitura S3](../../packages/chat/src/image-s3-read.ts) também confere a referência do projeto e assina o host fixo do Storage. O [gerador existente](../../supabase/candidates/image-message/prepare-normal-service-edge.mjs) prepara essa composição hospedada. Nenhuma composição pronta para uma identidade de QA local foi identificada no candidato.
+
+A prova de uma foto permanece pendente. Nenhum contêiner da prova foi criado, nenhuma foto foi enviada e nenhuma solicitação foi feita ao projeto hospedado. O próximo passo é preparar uma composição exclusiva de QA com origem, identidade de projeto e host S3 locais consistentes no cliente e na função, mantendo autenticação, autorização da conversa e assinatura do GET. Com essa montagem, executar uma vez o roteiro Norte/Sul abaixo e medir os bytes recebidos antes e depois da revogação.
+
 ## 04/12/2026 — Revogação de funcionário com uma foto no chat aberto
 
 Inspeção do candidato integrado `2e50282e61a2`. A abertura de foto usa o POST autenticado `connect-image-transfer-v1/read`. A função Edge verifica a sessão, resolve o descritor da mensagem, lê o objeto privado usando GET S3 assinado nos cabeçalhos com a sessão do usuário e valida novamente o descritor antes de responder com os bytes. O cliente recebe PNG/JPEG. Na reabertura a partir do cache, o cliente reautoriza o descritor no servidor. A leitura de áudio no protocolo ativo usa seu próprio POST autenticado e revalida o descritor antes e depois da leitura. O cliente não recebe uma URL assinada reutilizável nesses caminhos. Ver [transporte da imagem](../../packages/chat-client/src/image-transfer.ts), [composição Edge](../../packages/chat/src/image-rpc-backend-factory.ts), [leitura privada](../../packages/chat/src/image-private-read.ts), [cache](../../apps/mobile/src/normal-conversation-images.ts) e [áudio](../../packages/chat-client/src/scoped-audio-transfer.ts).
