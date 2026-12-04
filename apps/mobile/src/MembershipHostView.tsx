@@ -12,39 +12,46 @@ import {staffRequestPolicy} from './staff-request-policy.ts';
 const notices={'read-unavailable':'Não foi possível atualizar as não lidas. Atualize a lista.','read-uncertain':'Não foi possível confirmar a marcação. Atualize a lista.',unavailable:'Não foi possível atualizar. Tente novamente.',uncertain:'A confirmação não chegou. Atualize seus vínculos antes de tentar novamente.',updated:'Vínculos atualizados.', 'invalid-query':'Digite pelo menos dois caracteres para buscar.',capacity:'Esta lista está cheia. Refine sua busca.','staff-request-blocked':'A solicitação de funcionário não foi enviada. Confira seus vínculos atuais e a orientação da empresa.'};
 function Button({label,text,onPress,disabled=false}:{label:string;text?:string;onPress:()=>void;disabled?:boolean}){return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[s.button,disabled&&{opacity:.5}]}><Text style={s.buttonText}>{text??label}</Text></Pressable>;}
 export type MembershipScreen='companies'|'search'|'team'|'inbox'|'conversations'|'teams';
-type Props={host:Host;readOnly?:boolean;connected?:boolean;screen?:MembershipScreen;onOpenSearch?:()=>void;onOpenCompany?:(companyId:string)=>void;onOpenTeam?:(companyId:string)=>void;onOpenInbox?:(companyId:string)=>void;onMembershipChanged?:()=>void;onBack?:()=>void;showSessionAction?:boolean;requestNavigation?:(action:()=>void)=>void};
-export function MembershipHostView({host,readOnly=false,connected=false,screen,onOpenSearch,onOpenCompany,onOpenTeam,onOpenInbox,onMembershipChanged,onBack,showSessionAction=true,requestNavigation}:Props){
+type Props={host:Host;readOnly?:boolean;connected?:boolean;screen?:MembershipScreen;teamCompanyId?:string|null;onOpenSearch?:()=>void;onOpenCompany?:(companyId:string)=>void;onOpenTeam?:(companyId:string)=>void;onOpenInbox?:(companyId:string)=>void;onMembershipChanged?:()=>void;onBack?:()=>void;showSessionAction?:boolean;requestNavigation?:(action:()=>void)=>void};
+export function MembershipHostView({host,readOnly=false,connected=false,screen,teamCompanyId,onOpenSearch,onOpenCompany,onOpenTeam,onOpenInbox,onMembershipChanged,onBack,showSessionAction=true,requestNavigation}:Props){
  if(typeof readOnly!=='boolean'||typeof connected!=='boolean'||typeof showSessionAction!=='boolean'||screen!==undefined&&!['companies','search','team','inbox','conversations','teams'].includes(screen))throw Error('Membership view unavailable');
- return <MediaWindowHost><MembershipContent key={(readOnly?'read-only':'standard')+':'+(screen??'legacy')} {...{host,readOnly,connected,screen,onOpenSearch,onOpenCompany,onOpenTeam,onOpenInbox,onMembershipChanged,onBack,showSessionAction,requestNavigation}}/></MediaWindowHost>;
+ return <MediaWindowHost><MembershipContent key={(readOnly?'read-only':'standard')+':'+(screen??'legacy')} {...{host,readOnly,connected,screen,teamCompanyId,onOpenSearch,onOpenCompany,onOpenTeam,onOpenInbox,onMembershipChanged,onBack,showSessionAction,requestNavigation}}/></MediaWindowHost>;
 }
 type Staff=ReturnType<Host['snapshot']>['staff'][number];
 type Confirmation=Readonly<{host:Host;scopeKey:number;company:string;companyName:string;target:Staff;intent:NonNullable<ReturnType<Host['bindRevokeConfirmation']>>}>;
-function MembershipContent({host,readOnly,connected,screen,onOpenSearch,onOpenCompany,onOpenTeam,onOpenInbox,onMembershipChanged,onBack,showSessionAction,requestNavigation}:Props&{readOnly:boolean;connected:boolean;showSessionAction:boolean}){
+function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenSearch,onOpenCompany,onOpenTeam,onOpenInbox,onMembershipChanged,onBack,showSessionAction,requestNavigation}:Props&{readOnly:boolean;connected:boolean;showSessionAction:boolean}){
  const mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  async function changed(action:Promise<boolean>){if(await action&&mounted.current)onMembershipChanged?.();}
  const listScreen=screen==='companies'||screen==='conversations'||screen==='teams';
  const companies=screen===undefined||listScreen,search=screen===undefined||screen==='search',team=screen===undefined||screen==='team',inbox=screen===undefined||screen==='inbox';
  const v=useSyncExternalStore(host.subscribe,host.snapshot,host.snapshot);
+ const manager = !readOnly && team && v.stage === 'ready'
+   && (teamCompanyId === undefined || teamCompanyId === v.managedCompany)
+   ? v.members.find(m => m.companyId === v.managedCompany && m.role === 'manager' && m.state === 'active')
+   : undefined;
  const visibleMembers=v.members.filter(m=>screen==='conversations'?m.state==='active'&&(m.role==='staff'||m.role==='patient'&&!!m.conversationId):screen==='teams'?m.role==='manager'&&m.state==='active':true);
  const cancelSearch=readOnly?null:host.bindSearchCancellation(v);
  const [confirmation,setConfirmation]=useState<Confirmation|null>(null),owned=useRef<Confirmation|null>(null),heading=useRef<React.ComponentRef<typeof Text>>(null);
  const live=!readOnly&&confirmation!==null&&confirmation.host===host&&v.stage==='ready'&&!v.busy&&v.scopeKey===confirmation.scopeKey
-   &&v.managedCompany===confirmation.company&&v.staff.some(row=>row===confirmation.target&&row.state==='active');
+   &&manager?.companyId===confirmation.company&&v.staff.some(row=>row===confirmation.target&&row.state==='active');
  function close(captured:Confirmation|null){if(!captured||owned.current!==captured)return;captured.intent.cancel();owned.current=null;setConfirmation(null);}
  function openRevoke(target:Staff){
-   if(readOnly)return;Keyboard.dismiss();if(host.snapshot()!==v||!v.managedCompany)return;
+   if(readOnly)return;Keyboard.dismiss();if(host.snapshot()!==v||!manager)return;
    const intent=host.bindRevokeConfirmation(target.userId);if(!intent)return;
    if(host.snapshot()!==v){intent.cancel();return;}
    owned.current?.intent.cancel();
-   const captured=Object.freeze({host,scopeKey:v.scopeKey,company:v.managedCompany,companyName:v.members.find(m=>m.companyId===v.managedCompany)?.name??'Empresa',target,intent});
+   const captured=Object.freeze({host,scopeKey:v.scopeKey,company:manager.companyId,companyName:manager.name,target,intent});
    owned.current=captured;setConfirmation(captured);
  }
  function confirm(captured:Confirmation|null){if(readOnly||!captured||owned.current!==captured)return;owned.current=null;setConfirmation(null);void changed(captured.intent.confirm());}
  useLayoutEffect(()=>{if(confirmation&&!live)close(confirmation);},[confirmation,live]);
  useEffect(()=>()=>{owned.current?.intent.cancel();owned.current=null;},[]);
  return <><KeyboardAvoidingView style={s.page} behavior={Platform.OS==='web'?'height':'padding'}>
- {screen&&!listScreen&&<View style={s.header}>{onBack&&<Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={onBack} style={s.iconButton}><ConnectIcon name="back" color="#185C45"/></Pressable>}<Text accessibilityRole="header" style={s.headerTitle}>{screen==='search'?'Vincular empresa':screen==='team'?'Equipe':'Conversas'}</Text></View>}
+ {screen&&!listScreen&&<View style={s.header}>{onBack&&<Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={onBack} style={s.iconButton}><ConnectIcon name="back" color="#185C45"/></Pressable>}<View style={s.headerLabels}>
+   <Text accessibilityRole="header" style={s.headerTitle}>{screen==='search'?'Vincular empresa':screen==='team'?'Equipe':'Conversas'}</Text>
+   {screen==='team' && manager && <Text style={s.headerContext} numberOfLines={2} accessibilityLabel={'Gestor · '+manager.name}>Gestor · {manager.name}</Text>}
+ </View></View>}
  {screen==='inbox'?<InboxPanel host={host} readOnly={readOnly} connected={connected} showSessionAction={showSessionAction} requestNavigation={requestNavigation}/>:<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
  {companies&&<View style={s.intro}><View style={s.titleRow}><Text accessibilityRole="header" style={[screen==='conversations'?s.choiceTitle:s.title,{flex:1}]}>{screen==='conversations'?'Conversas':screen==='teams'?'Sua equipe':'Empresas'}</Text><Pressable accessibilityRole="button" accessibilityLabel={screen==='conversations'?'Atualizar conversas':'Atualizar meus vínculos'} accessibilityState={{disabled:v.busy}} disabled={v.busy} onPress={()=>{void host.reload();}} style={[s.iconButton,v.busy&&s.disabled]}><ConnectIcon name="refresh" color="#185C45"/></Pressable></View><Text style={s.body}>{screen==='conversations'?'Selecione a empresa.':screen==='teams'?'Selecione a empresa que deseja gerenciar':readOnly?'Seus vínculos com as empresas.':'Escolha uma empresa para continuar'}</Text></View>}
  {v.notice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{notices[v.notice]}</Text>}
@@ -84,7 +91,7 @@ function MembershipContent({host,readOnly,connected,screen,onOpenSearch,onOpenCo
  {v.results.map(c=>{const staff=staffRequestPolicy(v.members,v.memberCursor!==null,c.companyId,v.staffEmployer);return <View key={c.companyId} style={s.card}><Text style={s.subtitle}>{c.name}</Text><Text style={s.body}>{c.address}{'\n'}{c.phone}</Text><Button text="Vincular como cliente" label={'Vincular como cliente a '+c.name} disabled={v.busy} onPress={()=>{void changed(host.linkPatient(c.companyId));}}/>{staff.message&&<Text style={s.body}>{staff.message}</Text>}<Button text="Solicitar como funcionário" label={'Solicitar como funcionário a '+c.name} disabled={v.busy||!staff.allowed} onPress={()=>{void changed(host.requestStaff(c.companyId));}}/></View>;})}
  {v.searchCursor&&<Button label="Mais empresas encontradas" disabled={v.busy} onPress={()=>{void host.moreSearch();}}/>}
  </>}
- {!readOnly&&team&&v.managedCompany&&<><Text accessibilityRole="header" style={s.subtitle}>{v.members.find(m=>m.companyId===v.managedCompany)?.name??'Equipe desta empresa'}</Text>{v.staff.length===0&&!v.busy&&<Text style={s.body}>Nenhum vínculo de funcionário nesta página.</Text>}{v.staff.map(p=><View key={p.userId} style={staffStyles.row}>
+ {manager&&<>{screen===undefined&&<Text accessibilityRole="header" style={s.subtitle}>{manager.name}</Text>}{v.staff.length===0&&!v.busy&&<Text style={s.body}>Nenhum vínculo de funcionário nesta página.</Text>}{v.staff.map(p=><View key={p.userId} style={staffStyles.row}>
    <View style={staffStyles.identity}><ConversationIdentity kind="person" name={p.displayName} size={40}/>
      <View style={staffStyles.caption}><Text style={s.rowTitle}>{p.displayName}</Text>
        <Text style={s.caption}>{p.state==='pending'?'Pedido pendente':p.state==='active'?'Ativo':'Revogado'}</Text></View></View>
@@ -127,7 +134,7 @@ const s=StyleSheet.create({inboxFilters:{flexDirection:'row',flexWrap:'wrap',gap
  page:{flex:1,backgroundColor:'#FFFFFF'},content:{padding:20,gap:16,paddingBottom:24},titleRow:{flexDirection:'row',alignItems:'center',gap:8},intro:{gap:4,paddingTop:0,paddingBottom:6},title:{fontSize:24,lineHeight:32,fontWeight:'700',color:'#18372C'},subtitle:{fontSize:20,lineHeight:28,fontWeight:'600',color:'#18372C'},body:{fontSize:16,lineHeight:24,color:'#435E51'},caption:{fontSize:14,lineHeight:22,color:'#59665F'},notice:{fontSize:16,lineHeight:24,color:'#6B461E'},
  membershipState:{maxWidth:"32%",textAlign:"right",fontSize:12,lineHeight:18,color:"#52675A"},rows:{gap:0},row:{minHeight:96,paddingVertical:14,paddingHorizontal:16,borderRadius:12,backgroundColor:'#FFFFFF',borderWidth:1,borderColor:'#DCE6DF',flexDirection:'row',alignItems:'center',gap:12},rowText:{flex:1,minWidth:0,gap:4},rowTitle:{fontSize:18,lineHeight:26,fontWeight:'600',color:'#18372C'},avatar:{width:48,height:48,borderRadius:24,backgroundColor:'#D9EDDF',alignItems:'center',justifyContent:'center'},avatarText:{fontSize:22,fontWeight:'600',color:'#185C45'},chevron:{width:9,height:9,borderRightWidth:2,borderTopWidth:2,borderColor:'#185C45',transform:[{rotate:'45deg'}],margin:10},
  card:{padding:16,gap:10,borderRadius:12,borderWidth:1,borderColor:'#DCE8DE',backgroundColor:'white'},button:{minHeight:48,padding:12,borderRadius:12,justifyContent:'center',backgroundColor:'#E5F1E9'},buttonText:{fontSize:16,lineHeight:24,fontWeight:'600',color:'#185C45'},disabled:{opacity:.5},input:{minHeight:52,borderWidth:1,borderColor:'#87998E',borderRadius:12,padding:12,fontSize:18,color:'#18372C',backgroundColor:'white'},chip:{alignSelf:'flex-start',backgroundColor:'#E5F1E9',borderRadius:6,paddingHorizontal:8,paddingVertical:2},chipText:{fontSize:12,lineHeight:18,color:'#284F37',fontWeight:'600'},refreshRow:{alignSelf:'flex-start'},
- header:{minHeight:64,flexDirection:'row',alignItems:'center',gap:8,paddingHorizontal:12,backgroundColor:'white',borderBottomWidth:1,borderBottomColor:'#DBE3DE'},headerTitle:{fontSize:22,lineHeight:30,fontWeight:'600',color:'#18372C',flex:1},iconButton:{width:48,height:48,alignItems:'center',justifyContent:'center'},backIcon:{width:16,height:16,borderLeftWidth:2,borderBottomWidth:2,borderColor:'#185C45',transform:[{rotate:'45deg'}]},footer:{minHeight:52,flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:18,paddingVertical:12,marginHorizontal:20,marginTop:4,marginBottom:16,borderRadius:12,backgroundColor:'#185C45'},footerText:{fontSize:16,lineHeight:24,fontWeight:'600',color:'#FFFFFF'},footerChevron:{borderColor:'#FFFFFF'}
+ header:{minHeight:64,flexDirection:'row',alignItems:'center',gap:8,paddingHorizontal:12,backgroundColor:'white',borderBottomWidth:1,borderBottomColor:'#DBE3DE'},headerLabels:{flex:1,minWidth:0,paddingVertical:6},headerTitle:{fontSize:22,lineHeight:30,fontWeight:'600',color:'#18372C'},headerContext:{fontSize:13,lineHeight:20,color:'#59665F'},iconButton:{width:48,height:48,alignItems:'center',justifyContent:'center'},backIcon:{width:16,height:16,borderLeftWidth:2,borderBottomWidth:2,borderColor:'#185C45',transform:[{rotate:'45deg'}]},footer:{minHeight:52,flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:18,paddingVertical:12,marginHorizontal:20,marginTop:4,marginBottom:16,borderRadius:12,backgroundColor:'#185C45'},footerText:{fontSize:16,lineHeight:24,fontWeight:'600',color:'#FFFFFF'},footerChevron:{borderColor:'#FFFFFF'}
 });
 
 export function inboxRowSummary(row:StaffConversation,now=Date.now()){

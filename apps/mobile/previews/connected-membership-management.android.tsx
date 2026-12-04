@@ -181,7 +181,7 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
   return shell(<View style={{flex:1,backgroundColor:'#F7FAF7'}}>
    {['companies','conversations','teams'].includes(navigationView.screen)&&<ConnectedAppBar title="ResiCheck Connect" brand/>}
    {recent.route==='unavailable'&&<View style={{padding:16,gap:12}}><Text accessibilityLiveRegion="polite" style={{fontSize:16,lineHeight:24,color:'#704B17'}}>Não foi possível abrir esta conversa. Atualize suas empresas e tente novamente.</Text><Pressable accessibilityRole="button" accessibilityLabel="Voltar aos vínculos" style={{minHeight:48,padding:12}} onPress={backFromChat}><Text style={{color:'#185C45',fontSize:16}}>Voltar</Text></Pressable></View>}
-   <MembershipHostView host={app.members} connected screen={navigationView.screen} showSessionAction={false} onOpenCompany={id=>{navigation.company('company',id);}} onOpenSearch={()=>{navigation.go('search');}} onBack={()=>{Keyboard.dismiss();navigation.back();}} onMembershipChanged={backToCompanies} onOpenTeam={openTeam} onOpenInbox={openInbox}/>
+   <MembershipHostView host={app.members} connected teamCompanyId={navigationView.companyId} screen={navigationView.screen} showSessionAction={false} onOpenCompany={id=>{navigation.company('company',id);}} onOpenSearch={()=>{navigation.go('search');}} onBack={()=>{Keyboard.dismiss();navigation.back();}} onMembershipChanged={backToCompanies} onOpenTeam={openTeam} onOpenInbox={openInbox}/>
   </View>);
  }
  function Ready({runtime}:{runtime:ReturnType<typeof createRuntime>}){
