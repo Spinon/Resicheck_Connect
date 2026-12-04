@@ -7,7 +7,7 @@ export function createFcmTransport({ projectId, androidPackage, getAccessToken, 
     throw Error('Invalid push configuration');
   }
   const endpoint = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
-  return async function send({ kind, id, installation }, signal) {
+  return async function send({ kind, id, installation }, signal, reserve) {
     if (!['enrollment', 'message'].includes(kind) || typeof id !== 'string' ||
       typeof installation !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(installation) ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
@@ -19,6 +19,7 @@ export function createFcmTransport({ projectId, androidPackage, getAccessToken, 
     if (typeof oauth !== 'string' || !oauth || /\s/.test(oauth)) throw Error('Provider authorization unavailable');
     const token = await resolveToken({ kind, id, installation }, signal);
     if (!token || signal?.aborted) return 'skipped';
+    if (reserve && !await reserve({ kind, id, installation })) return 'skipped';
     const data = kind === 'enrollment' ? { enrollment_challenge: id } : { event_id: id };
     try {
       const response = await fetcher(endpoint, {

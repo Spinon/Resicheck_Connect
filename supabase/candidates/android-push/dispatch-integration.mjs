@@ -1,3 +1,4 @@
+import {checkRecurring} from './recurring-integration.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createFcmDispatcher } from './dispatch.mjs';
@@ -73,6 +74,7 @@ export async function checkDispatch(db, seed) {
       assert.equal(call.body.message.android.restricted_package_name, androidPackage);
       assert.equal(call.body.message.token, syntheticToken);
     }
+    await checkRecurring(db, peer.address().port, calls);
   } finally {
     await new Promise(resolve=>peer.close(resolve));
   }
