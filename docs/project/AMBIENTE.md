@@ -1,5 +1,14 @@
 # Connect: current context
 
+## 04/12/2026 — Toque em notificação após trocar de empresa no Android
+
+No candidato integrado, o aviso genérico usa o launcher normal do pacote e um PendingIntent imutável. Antes do ajuste, abrir a bandeja com a caixa da Sul selecionada suspendia o diretório. Ao tocar no aviso anterior da Norte, o usuário voltava à tela Conversas vazia e precisava selecionar a Sul outra vez. A navegação conservava a empresa escolhida.
+
+A prévia Android de multivínculo guarda a referência da caixa e os filtros durante a perda de foco. Ao voltar, só consulta novamente a empresa da mesma rota e sessão se o diretório atualizado trouxer vínculo ativo de funcionário. A consulta usa a autorização normal da caixa. Conversas, mensagens e rascunhos ficam fora dessa referência.
+
+**Prova em emulador API 36.** A conta sintética abriu Pessoa 1 na Norte e digitou Norte41. A instrumentação chamou o apresentador nativo do próprio app enquanto o rascunho estava visível. Com o aviso ainda na bandeja, a pessoa guardou o rascunho e escolheu a Sul. Um toque na notificação real do SystemUI retomou a caixa “Oficina Sul” com apenas Pessoa 2. O compositor de Pessoa 2 estava vazio. Voltar retornou à caixa da Sul e depois à ficha da Sul. O registro de abertura foi Norte, Sul, com zero reaberturas da Norte e zero envios. A sessão, o diretório e o estímulo de chegada foram simulados. O emulador permaneceu em modo avião. Montagem interna de QA com SHA-256 `529888d64799a833584eff76b8c93646e4c66a9aa2b83e56e1f51f19f2a4b189`. Entrega FCM, processo frio e aparelho físico permanecem como aceites separados.
+
+
 ## 04/12/2026 — Integração local para o próximo aceite
 
 A fila de referência está em `98834c8f4acc` no checkout de planejamento. A branch `integration/041-local-dec04` reúne três pontas com ancestral comum `099065ada722` (0.0.40). Partiu de papéis/multivínculo `f0ebebdb2c56`, que já contém App Links `d9ff0b50c922` e o estudo de assinatura `eb9125b797a4`. Incorporou rolagem `fb8717866576` e depois push `6be40923d43d`. O merge do push preservou a verificação central de vínculo e página incompleta na ficha da empresa e a fixture SQL de moderação compartilhada. A declaração TypeScript trazida de `30f3af2` descreve o mesmo blob de implementação do assinador GET. O checkpoint de código é `432bd1cae827`.

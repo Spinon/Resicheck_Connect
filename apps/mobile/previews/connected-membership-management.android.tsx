@@ -81,7 +81,11 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
   let images:NormalConversationImages|null=null;const imageDigest=imageMode?createNativeImageDigest(NativeModules.ConnectAudioDigest):null;
   let recording:ReturnType<typeof createScopedRecordingHost>|null=null;const recordingStops:(()=>void)[]=[];
   const listeners=new Set<(active:boolean)=>void>();
+  let foregroundWasActive=active&&focused;
+  let captureInbox=()=>{};
   const emit=()=>{
+   if(foregroundWasActive && !(active&&focused))captureInbox();
+   foregroundWasActive=active&&focused;
    for(const listener of [...listeners])try{listener(active&&focused);}catch{}
    images?.foregroundChanged();recording?.foregroundChanged();
    if(active&&focused)void owned.app?.auth.recoverExpiredSession().catch(()=>{});
@@ -99,6 +103,27 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
    const runtime=createPrivacyAccessRecentRuntimeCore({retainedDomainAccess:{pauseIfNeeded:()=>{if(images?.reviews.pickerGuard.retainDomain()!==true)return false;if(!owned.app?.recent.pauseForegroundAccess())throw Error('Image access unavailable');return true;},resume:signal=>owned.app?.recent.resumeForegroundAccess(signal)??Promise.resolve(false)},retainDomainWhileBackground:()=>recording?.permissionGuard.retainDomain()===true||images?.reviews.pickerGuard.retainDomain()===true,createApp:()=>{const app=createConnectedCompanyRegistry({staffCompanies,patientStore:returnSettings,membershipAdmin,feedback,moderation,...(imageMode?{images:{protocol:'private-v1' as const,digest:imageDigest!}}:{}),...(registryPreviewMode?{companyRegistryPreview:registryPreviewMode}:{}),...(membershipLinkMode?{membershipLinks:{protocol:'secret-v1' as const,origin:'https://connect.resicheck.com.br',randomFill:nativeMembershipInviteRandom(NativeModules.ConnectSecureSession),share:async(url:string)=>{const result=await Share.share({message:url});if(result.action!==Share.sharedAction)throw Error('Sharing cancelled');}}}:{}),...(messageRemovalMode?{messageRemoval:'selection-v1' as const}:{}),cacheStore:nativeConversationCache(NativeModules.ConnectConversationCache),audioHistory:'placeholder-only',...(registryCorrections?{companyRegistryCorrections:registryCorrections}:{}),...(registryMode?{companyRegistry:registryMode==='candidate-on-demand-check'?'on-demand-v1' as const:'worker-check' as const}:{}),...(receiptMode?{messageSeen:'observed-v1' as const,messageReceipts:'observed-v1' as const}:{}),...(audioCandidate?.playback?{audioPlayback:audioCandidate.playback}:{}),publicConfig:config,fetch:nativeFetch,...(textSend?{textSend,inboxFeatures:{recent:true,search:true,unread:true}}:{}),createId:uuid.v4,now:Date.now,schedule,timeoutMs:15000,sessionStore:nativeSecureSessionStore(NativeModules.ConnectSecureSession),localExpiryRecovery:expiryForeground.capture});owned.app=app;if(imageMode){images=createNormalConversationImages({cache:app.cache,recent:app.recent,foreground:()=>active&&focused,createPort:current=>createExpoLocalImage(current,undefined,true),createResource:createExpoReceivedImage,createThumbnail:createExpoThumbnail,hasDecodedThumbnail:async uri=>(await NativeImage.queryCache?.([uri]))?.[uri]==='memory',digest:imageDigest!,createId:uuid.v4,schedule,now:Date.now,timeoutMs:15000});recordingStops.push(images.reviews.pickerGuard.subscribe(emit));}if(audioCandidate){recording=audioCandidate.createRecordingHost({recent:app.recent,foreground:()=>active&&focused,createId:uuid.v4,now:Date.now,schedule,timeoutMs:15000});recordingStops.push(recording.permissionGuard.subscribe(emit));const timer=setInterval(()=>recording?.tick(),150);recordingStops.push(()=>clearInterval(timer));}void app.restoreSession().catch(()=>{});return app;},native:NativeModules.ConnectPrivacyCurtain as NativePrivacyPort,foreground:{current:()=>active&&focused,subscribe:listener=>{listeners.add(listener);return()=>{listeners.delete(listener);};}}});
    subscriptions.push(DeviceEventEmitter.addListener('connectPrivacyRetry',()=>{if(active&&focused)void runtime.binding.refresh();}));
    const navigation=createConnectedNavigation(runtime.app.auth);
+   const app=runtime.app;
+   let savedInbox:{owner:NonNullable<ReturnType<typeof app.auth.currentLease>>;route:ReturnType<typeof navigation.snapshot>;query:string;onlyUnread:boolean|undefined}|null=null;
+   captureInbox=()=>{
+    const route=navigation.snapshot(),directory=app.members.snapshot(),owner=app.auth.currentLease();
+    savedInbox=owner && directory.staffCompanies==='directory-v1' && route.screen==='inbox' && route.companyId &&
+      route.companyId===directory.inboxCompany && app.recent.snapshot().route==='memberships'
+      ? {owner,route,query:directory.inboxQuery,onlyUnread:directory.inboxOnlyUnread} : null;
+   };
+   function resumeInbox(){
+    const saved=savedInbox;
+    if(!saved || !active || !focused || runtime.snapshot().readyEpoch===null)return;
+    const directory=app.members.snapshot(),company=saved.route.companyId;
+    if(app.auth.currentLease()!==saved.owner || navigation.snapshot()!==saved.route || app.recent.snapshot().route!=='memberships'){
+     savedInbox=null;return;
+    }
+    if(directory.stage!=='ready' || directory.busy || !directory.directoryLoaded)return;
+    savedInbox=null;
+    if(company && directory.inboxCompany===null && directory.members.some(m=>m.companyId===company && m.role==='staff' && m.state==='active')){
+     void app.members.loadInbox(company,saved.query,saved.onlyUnread);
+    }
+   }
    const draftExit=createDraftExitGuard({save:host=>runtime.app.recent.retainDraft(host as NonNullable<ReturnType<typeof runtime.app.recent.snapshot>['host']>),current:()=>{const app=runtime.app,r=app.recent.snapshot(),owner=app.auth.currentLease();return active&&focused&&runtime.snapshot().readyEpoch!==null&&app.textSendEnabled&&app.auth.snapshot().status==='authenticated'&&owner&&r.route==='chat'&&r.host?{owner,host:r.host}:null;},subscribe:listener=>{const stops=[runtime.subscribe(listener),runtime.app.auth.subscribe(listener),runtime.app.recent.subscribe(listener)];return()=>{for(const stop of stops)stop();};}});
    const canLeaveConversation=()=>{
     const host=runtime.app.recent.snapshot().host,view=host&&recording?recording.bind(host).snapshot():null;
@@ -107,7 +132,7 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
     ToastAndroid.show('Conclua ou descarte o áudio antes de sair desta conversa.',ToastAndroid.LONG);return false;
    };
    let disposed=false;
-   return {...runtime,returnPrompt,navigation,draftExit,recording,images:images as NormalConversationImages|null,canLeaveConversation,audioComposer:audioCandidate?.composer,dispose(){if(disposed)return;disposed=true;for(const stop of recordingStops)stop();images?.dispose();recording?.dispose();draftExit.dispose();navigation.dispose();expiryForeground.dispose();try{runtime.dispose();}finally{for(const subscription of subscriptions)subscription.remove();listeners.clear();}}};
+   return {...runtime,resumeInbox,returnPrompt,navigation,draftExit,recording,images:images as NormalConversationImages|null,canLeaveConversation,audioComposer:audioCandidate?.composer,dispose(){if(disposed)return;disposed=true;for(const stop of recordingStops)stop();images?.dispose();recording?.dispose();draftExit.dispose();navigation.dispose();expiryForeground.dispose();try{runtime.dispose();}finally{for(const subscription of subscriptions)subscription.remove();listeners.clear();}}};
   }catch{
    for(const stop of recordingStops)try{stop();}catch{}
    try{(recording as ReturnType<typeof createScopedRecordingHost>|null)?.dispose();}catch{}
@@ -139,6 +164,9 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
   const seenScope=app.messageSeenEnabled?app.recent.captureSeenScope():null;
   const visibilityFactory=useMemo(()=>seenScope?(viewport:()=>View|null)=>{const binding=createMessageSeenBinding({...seenScope,enabled:true,allowed:()=>!screenReader&&seenScope.current()!==null&&!(app.recent.snapshot().host&&runtime.images?.blocksNavigation(app.recent.snapshot().host!)),viewport:keyboardMessageViewport(viewport,()=>({visible:Keyboard.isVisible(),top:Keyboard.metrics()?.screenY??null})),now:()=>Math.floor(performance.now()),schedule:(fn,ms)=>{const timer=setTimeout(fn,ms);return()=>clearTimeout(timer);}});observed.current=binding.observer;return binding.observer;}:undefined,[seenScope,screenReader]);
   const navigationView=useSyncExternalStore(runtime.navigation.subscribe,runtime.navigation.snapshot,runtime.navigation.snapshot);
+  useEffect(()=>{
+   runtime.resumeInbox();
+  },[runtime,navigationView,members,recent.route]);
   const navigation=runtime.navigation.bind();
   if(factor)return <MembershipFactorView busy={auth.status!=='signed-out'} cancel={()=>{void app.auth.signOut();}}
     confirm={async code=>{if(await app.auth.verifyCode(code)) runtime.navigation.go('settings');}}/>;
