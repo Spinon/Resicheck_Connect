@@ -52,3 +52,20 @@ Regressão do diretório: `node --experimental-strip-types --test apps/mobile/te
 Emulador Android API 36 com a interface de atendimento e os controladores do candidato. Uma conta sintética tinha vínculo ativo nas oficinas Norte e Sul e pendente na Leste. O seletor ofereceu Norte e Sul. A tentativa de abrir a caixa Leste pelo controlador foi recusada antes de chamar a RPC de caixa. O percurso Norte → Sul → Norte → Sul abriu respectivamente Pessoa 1, Pessoa 2, Pessoa 1 e Pessoa 2. O primeiro compositor de Sul estava vazio e os dois rascunhos voltaram apenas na conversa original. O transporte registrou quatro aberturas para os pares corretos de empresa/conversa e zero envios. Sessão, vínculos e RPCs foram simulados localmente.
 
 Continuam pendentes o aceite do convite pelo link normal e a revogação do vínculo com a conversa aberta enquanto a outra empresa permanece válida. A prova combinada do bloqueio do próprio atendimento também aguarda a composição dos candidatos. Manter a ativação coordenada com o servidor e com a atualização dos clientes antigos.
+
+## Revogação com a conversa aberta — prova Web local
+
+O gestor de Norte revogou o vínculo pela RPC `public.revoke_staff` enquanto o funcionário tinha a conversa aberta, a prévia de uma mensagem visível na caixa e texto no compositor. Antes da correção, a recusa retirava o chat, mas a tentativa automática de restaurá-lo descartava o diretório recém-lido, inclusive Sul. A correção conserva a recarga normal dos vínculos e reserva a reconexão para falhas sem recusa definitiva.
+
+No Chromium, a tela retirou cabeçalho, prévia, histórico e compositor, o cache de mensagens da conversa foi descartado e o rascunho ficou vazio. A rodada com prévia observou esse estado 10,145 s após iniciar a revogação. Houve uma leitura da conversa recusada pela RLS e zero consultas automáticas a Sul. Depois de escolher Empresas → Oficina Sul → Conversas, o funcionário leu a mensagem de Sul com o compositor vazio.
+
+A janela vem da checagem de acesso já existente em primeiro plano (intervalo de 10 s, timeout de 5 s). A medição é de uma rodada local. A atualização depende de a aplicação executar a checagem. Esta prova não cobre execução suspensa pelo sistema ou entrega instantânea por notificação.
+
+Reprodução na raiz do checkout, com PostgreSQL 17, dependências mobile, Edge e Playwright disponíveis ao Node:
+
+```powershell
+node supabase/candidates/staff-multi-company/open-chat/bundle.cjs
+node supabase/candidates/staff-multi-company/open-chat/verify.mjs
+```
+
+O teste cria e encerra um PostgreSQL descartável em loopback. A decisão de leitura usa RLS e papéis reais do PostgreSQL; as identidades de sessão e o transporte HTTP são de teste. O adaptador local monta a prévia com mensagens visíveis ao funcionário e a caixa autorizada. O armazenamento físico do navegador, Android e o bloqueio do próprio atendimento em multivínculo continuam fora desta prova.

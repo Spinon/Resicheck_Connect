@@ -137,7 +137,12 @@ export function createMembershipRecentBridge(deps:{cache?:ConversationCache;audi
   // This synchronously removes inbox/team/search/draft context; its own normal
   // directory read may settle later. Null context is not dismissal of a denial.
   deps.members.retireConversation(c.context);
-  if(blockedSelection===blocked&&deps.auth.currentLease()===c.lease){if(reconnect)startRecovery(blocked);publish('unavailable');}
+  if(blockedSelection===blocked&&deps.auth.currentLease()===c.lease){
+   // Retirement already reloads memberships. A confirmed denial must not
+   // replace that directory with another attempt to restore the revoked chat.
+   if(reconnect && reason!=='access-denied')startRecovery(blocked);
+   publish('unavailable');
+  }
  }
  function update(c:Capture,h:Host,receiptChanged=false){if(!owns(c,true)||host!==h){if(capture===c)unavailable(c);return;}const s=h.snapshot(),history=h.history.snapshot();if(s.status==='unavailable'||s.status==='closed'){unavailable(c);return;}if(receiptChanged||history.busy||history.messages.length>0||!history.busy&&['ready','failed','unavailable'].includes(history.status))publish('chat',h,c.context.companyName,receiptChanged);}
  async function open(c:Capture){
