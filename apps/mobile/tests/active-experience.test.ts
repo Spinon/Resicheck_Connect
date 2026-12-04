@@ -74,3 +74,13 @@ test('incomplete or stale input cannot restore or infer a context; conflicting s
   assert.equal(resolve(user,d,null,previous).state,'unavailable');
   assert.equal(resolve(user,directory(staff,member(5,'staff')),false).state,'unavailable');
 });
+
+test('return to the chooser revalidates even a sole remaining role before entering it', () => {
+  const d = {...directory(client), patientDefault:client.companyId};
+  const result = resolve(user, d, false, undefined, true);
+  assert.equal(result.state, 'choose');
+  assert.deepEqual(result.choices.map(c => c.role), ['patient']);
+  assert.equal(resolve(user, d, false, result.choices[0], true).state, 'active');
+  assert.equal(resolve(user, directory(), false, undefined, true).state, 'unlinked');
+  assert.equal(resolve(user, {...d, busy:true}, false, undefined, true).state, 'unavailable');
+});

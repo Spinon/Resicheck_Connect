@@ -23,6 +23,7 @@ export function resolveActiveExperience(
   directory: Directory,
   platformAdmin: boolean | null,
   previous?: Experience,
+  requireChoice = false,
 ): Resolution {
   if (!accountId || platformAdmin === null || directory.busy) return {state: 'unavailable'};
   const choices: Experience[] = [];
@@ -45,6 +46,7 @@ export function resolveActiveExperience(
     return current ? {state: 'active', experience: current} : {state: 'choose', choices};
   }
 
+  if (requireChoice) return {state: 'choose', choices};
   if (choices.every(choice => choice.role === 'patient')) {
     // A null preference can mean the former default was revoked even with one company left.
     const preferred = choices.find(choice => choice.companyId === directory.patientDefault);

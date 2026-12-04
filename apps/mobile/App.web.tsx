@@ -66,7 +66,8 @@ export function ConnectedWebJourney({app,navigation,recording=null,images=null,e
  const registration=useSyncExternalStore(app.registration.subscribe,app.registration.snapshot,app.registration.snapshot);
  const route=useSyncExternalStore(navigation.subscribe,navigation.snapshot,navigation.snapshot);
  const bound=navigation.bind(),screen=route.screen;
- const [enteredSession, setEnteredSession] = useState<string|null>(null);
+ const [entry, setEntry] = useState<{sessionKey:string; stage:'area'|'choose'}|null>(null);
+ const [multiRoleSession, setMultiRoleSession] = useState<string|null>(null);
  const [navigationIssue,setNavigationIssue]=useState<'text'|'audio'|'image'|null>(null);
  const [guard]=useState(()=>createDraftExitGuard({current:()=>{const host=app.recent.snapshot().host,owner=app.auth.currentLease();return host&&owner?{host,owner}:null;},save:host=>app.recent.retainDraft(host as NonNullable<typeof recent.host>),subscribe:fn=>{const stops=[app.auth.subscribe(fn),app.recent.subscribe(fn)];return()=>stops.forEach(stop=>stop());}}));
  const prompt=useSyncExternalStore(guard.subscribe,guard.snapshot,guard.snapshot);
@@ -76,7 +77,7 @@ export function ConnectedWebJourney({app,navigation,recording=null,images=null,e
  const visibilityFactory=useMemo(()=>seenScope?(viewport:()=>View|null)=>{const binding=createMessageSeenBinding({...seenScope,enabled:true,allowed:()=>{const host=app.recent.snapshot().host;return seenScope.current()!==null&&webReadingAllowed(document)&&!(host&&images?.blocksNavigation(host))&&!(host&&recording&&recordingBlocksNavigation(recording.bind(host).snapshot()));},viewport,now:()=>Math.floor(performance.now()),schedule});observed.current=binding.observer;return binding.observer;}:undefined,[app,seenScope,recording,images]);
  useEffect(()=>{const invalidate=()=>observed.current?.invalidate();document.addEventListener('focusin',invalidate);document.addEventListener('focusout',invalidate);window.addEventListener('resize',invalidate);return()=>{document.removeEventListener('focusin',invalidate);document.removeEventListener('focusout',invalidate);window.removeEventListener('resize',invalidate);};},[]);
 
- const navigate=(action:()=>void)=>{
+ const navigate=(action:()=>void|boolean, destination:'area'|'choose'='area')=>{
   if(!bound.current())return;
   const v=app.recent.snapshot().host?.snapshot();
   if(v&&(v.sending||v.pending.length)){setNavigationIssue('text');return;}
@@ -87,8 +88,8 @@ export function ConnectedWebJourney({app,navigation,recording=null,images=null,e
   guard.request(()=>{
     if(!bound.current())return;
     const owner=app.auth.currentLease();
-    action();
-    if(experiencePreview && owner && app.auth.currentLease()===owner)setEnteredSession(owner.sessionKey);
+    if(action()===false)return;
+    if(experiencePreview && owner && app.auth.currentLease()===owner)setEntry({sessionKey:owner.sessionKey,stage:destination});
   });
  };
  const hasPrivateRoute=()=>['chat','opening','unavailable'].includes(app.recent.snapshot().route);
@@ -145,8 +146,10 @@ export function ConnectedWebJourney({app,navigation,recording=null,images=null,e
   }
  const userId=app.auth.currentLease()?.userId;
  const session = app.auth.currentLease();
- if (experiencePreview && session && enteredSession !== session.sessionKey) {
-   const entry = (actions: FeedbackMenuActions, ready: boolean) => <ExperienceEntry key={session.sessionKey}
+ if (experiencePreview && session && (entry?.sessionKey !== session.sessionKey || entry.stage === 'choose')) {
+   const landing = (actions: FeedbackMenuActions, ready: boolean) => <ExperienceEntry key={session.sessionKey}
+     requireChoice={entry?.sessionKey===session.sessionKey && entry.stage==='choose'}
+     onRoleChoice={multiple=>setMultiRoleSession(multiple?session.sessionKey:null)}
      accountId={session.userId} directory={members} adminReady={ready} onAdmin={actions.onPlatformAdmin}
      onCompanies={()=>go('companies')} onLink={()=>go('search')} onSettings={()=>go('settings')}
      onChat={openPatient} onInbox={openInbox} onTeam={openTeam}
@@ -155,10 +158,24 @@ export function ConnectedWebJourney({app,navigation,recording=null,images=null,e
    return <MembershipInviteSurface host={app.invites}>{hasMenu
      ? <FeedbackAccountMenu key={session.sessionKey} rpc={session.feedback}
          adminRpc={app.moderationEnabled?session.membershipAdmin:undefined} membership={app.membershipAdmin}
-         createId={()=>crypto.randomUUID()}>{entry}</FeedbackAccountMenu>
-     : entry({onPlatformAdmin:admin.available?()=>app.membershipAdmin?.begin():undefined},!admin.checking)}
+         createId={()=>crypto.randomUUID()}>{landing}</FeedbackAccountMenu>
+     : landing({onPlatformAdmin:admin.available?()=>app.membershipAdmin?.begin():undefined},!admin.checking)}
    </MembershipInviteSurface>;
  }
+ const switchRole = ()=>navigate(()=>{
+   if (!session || session.sessionKey!==multiRoleSession || app.members.snapshot().busy || navigation.snapshot()!==route) return false;
+   if (screen==='team' && !hasPrivateRoute()) {
+     // A fresh directory read clears the previous team, rows and scope before its reply.
+     void app.members.reload();
+   } else if (app.recent.snapshot().route==='chat') {
+     // Normal Back retires the conversation and keeps any saved draft scoped to its owner.
+     void app.recent.back();
+   } else return false;
+   const cleared = app.members.snapshot();
+   return !cleared.context && !cleared.managedCompany && !app.recent.snapshot().host && bound.go('companies');
+ },'choose');
+ const canSwitchRole = experiencePreview && !!session && multiRoleSession===session.sessionKey
+   && (screen==='team' || recent.route==='chat' && (screen==='conversations' || screen==='inbox'));
  const profile=registration.profile,name=profile?.kind==='profile'?profile.name:'Sua conta';
  const roles=[...new Set(members.members.filter(m=>m.state==='active').map(m=>m.role==='manager'?'Gestor':m.role==='staff'?'Funcionário':'Cliente'))].join(' · ');
  const canManage=members.members.some(m=>m.role==='manager'&&m.state==='active');
@@ -172,6 +189,8 @@ export function ConnectedWebJourney({app,navigation,recording=null,images=null,e
  else if(screen==='company-registration')content=<WebContentPanel title="Cadastro da empresa" description="Acompanhe seus pedidos e consulte os dados públicos do CNPJ.">{app.companyRegistryEnabled?<CompanyRegistryRegistrationView key="company-registry-panel" app={app} onOpenCompanies={()=>go('companies')}/>:<Notice>Consulta indisponível nesta versão.</Notice>}</WebContentPanel>;
  else if(screen==='company')content=<section className="connect-content-panel"><ConnectedCompanyView key={route.companyId} patientDefault={members.patientDefault} onSetDefault={()=>!!route.companyId&&bound.current()&&app.members.setPatientDefault(route.companyId)} members={members.members.filter(m=>m.companyId===route.companyId)} onBack={()=>go('companies')} onChat={()=>{if(route.companyId)openPatient(route.companyId);}} onInbox={()=>{if(route.companyId)openInbox(route.companyId);}} onTeam={()=>{if(route.companyId)openTeam(route.companyId);}} onInviteStaff={app.invites?()=>{if(route.companyId)app.invites?.openIssuer(route.companyId,'staff');}:undefined} onInviteClient={app.invites?()=>{if(route.companyId)app.invites?.openIssuer(route.companyId,'patient');}:undefined} onManageStaffInvites={app.invites?()=>{if(route.companyId)app.invites?.openManagement(route.companyId,'staff');}:undefined} onManageClientInvites={app.invites?()=>{if(route.companyId)app.invites?.openManagement(route.companyId,'patient');}:undefined}/></section>;
  else content=<section className="connect-content-panel"><MembershipHostView host={app.members} connected teamCompanyId={route.companyId} screen={screen==='team'&&!canManage?'companies':screen==='teams'&&!canManage?'companies':screen as 'companies'|'search'|'team'|'teams'} showSessionAction={false} requestNavigation={navigate} onOpenCompany={openCompany} onOpenSearch={()=>go('search')} onOpenTeam={openTeam} onOpenInbox={openInbox} onBack={()=>go(screen==='team'?'teams':'companies')} onMembershipChanged={()=>go('companies')}/></section>;
+ if (canSwitchRole) content=<><View style={{alignItems:'flex-start'}}><Button label="Trocar papel"
+   quiet disabled={members.busy} onPress={switchRole}/></View>{content}</>;
  content=<MembershipInviteSurface host={app.invites} allowEntry={screen==='companies'||screen==='search'} onDone={()=>go('companies')}>{content}</MembershipInviteSurface>;
  return <ConnectWebShell screen={screen} canManage={canManage} canChat={members.members.some(m=>m.state==='active'&&(m.role==='staff'||m.role==='patient'&&!!m.conversationId))} registryEnabled={app.companyRegistryEnabled} name={name} companyName={members.members.find(m=>m.state==='active'&&m.companyId===(screen==='company'?route.companyId:undefined))?.name} onNavigate={(next:WebDestination)=>go(next)}><View style={{flex:1,minHeight:0,minWidth:0}}>{navigationIssue==='text'&&recent.host&&<PendingNavigationNotice host={recent.host}/>}{navigationIssue==='image'&&<Text accessibilityRole="alert" style={[s.error,{padding:14}]}>Conclua ou descarte a imagem antes de sair desta conversa.</Text>}{navigationIssue==='audio'&&recent.host&&<Text accessibilityRole="alert" style={[s.error,{padding:14}]}>Conclua ou descarte o áudio antes de sair desta conversa.</Text>}{content}</View></ConnectWebShell>;
 }

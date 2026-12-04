@@ -11,8 +11,9 @@ type Layout = {
   Status: React.ComponentType<{children: React.ReactNode}>;
 };
 
-export function ExperienceEntryView({layout: {Panel, Action, Status}, accountId, directory, adminReady, selection, onAdmin, onCompanies, onLink,
+export function ExperienceEntryView({layout: {Panel, Action, Status}, accountId, directory, adminReady, selection, requireChoice, onRoleChoice, onAdmin, onCompanies, onLink,
   onSettings, onChat, onInbox, onTeam, onMore, onRetry}: {
+  requireChoice?: boolean; onRoleChoice?: (hasOtherRole: boolean) => void;
   selection?: {previous?: Experience; remember: (value: Experience) => void};
   layout: Layout; accountId: string; directory: Directory; adminReady: boolean; onAdmin?: () => void;
   onCompanies: () => void; onLink: () => void; onSettings: () => void;
@@ -22,7 +23,7 @@ export function ExperienceEntryView({layout: {Panel, Action, Status}, accountId,
   const [localChoice, setLocalChoice] = useState<Experience>();
   const previous = selection ? selection.previous : localChoice;
   const remember = selection?.remember ?? setLocalChoice;
-  const result = resolveActiveExperience(accountId, directory, adminReady ? !!onAdmin : null, previous);
+  const result = resolveActiveExperience(accountId, directory, adminReady ? !!onAdmin : null, previous, requireChoice);
   const active = result.state === 'active' ? result.experience : undefined;
   // Remember an automatic entry as well as a manual choice. A later directory
   // refresh must ask before moving the user away from a revoked destination.
@@ -48,7 +49,10 @@ export function ExperienceEntryView({layout: {Panel, Action, Status}, accountId,
     {result.choices.map(choice => <Action key={choice.role + '/' + choice.companyId}
       icon={choice.role === 'platform-admin' ? 'user' : 'company'}
       label={choice.companyName ? labels[choice.role] + ' · ' + choice.companyName : labels[choice.role]}
-      onClick={() => remember(choice)}/>)}
+      onClick={() => {
+        onRoleChoice?.(result.choices.some(other => other.role !== choice.role));
+        remember(choice);
+      }}/>)}
     {settings}
   </Panel>;
 
