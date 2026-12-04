@@ -45,4 +45,10 @@ No Chromium local, uma conta sintética em Oficina Norte pediu vínculo com Ofic
 
 Regressão do diretório: `node --experimental-strip-types --test apps/mobile/tests/staff-companies-directory.test.ts apps/mobile/tests/active-experience.test.ts`. A fixture inclui 11 linhas em duas páginas, pendências, falha na segunda página e a composição singular.
 
-Pendências distintas: integrar a seleção no Android, comprovar o aceite do link de convite usado no app, e revogar o vínculo da conversa aberta com a outra empresa ainda válida. A prova combinada do bloqueio do próprio atendimento também aguarda a composição dos candidatos. Manter a ativação coordenada com o servidor e com a atualização dos clientes antigos.
+## Cliente Android de teste — 4 de dezembro
+
+`createActiveExperienceAndroidRoot(config, fetcher, 'directory-v1')` habilita o diretório plural na composição interna. A opção omitida mantém o contrato singular. O seletor compartilha a tela de escolha da Web. A ação **Trocar empresa de atendimento** usa a proteção de saída do chat para guardar o rascunho antes de sair.
+
+Emulador Android API 36 com a interface de atendimento e os controladores do candidato. Uma conta sintética tinha vínculo ativo nas oficinas Norte e Sul e pendente na Leste. O seletor ofereceu Norte e Sul. A tentativa de abrir a caixa Leste pelo controlador foi recusada antes de chamar a RPC de caixa. O percurso Norte → Sul → Norte → Sul abriu respectivamente Pessoa 1, Pessoa 2, Pessoa 1 e Pessoa 2. O primeiro compositor de Sul estava vazio e os dois rascunhos voltaram apenas na conversa original. O transporte registrou quatro aberturas para os pares corretos de empresa/conversa e zero envios. Sessão, vínculos e RPCs foram simulados localmente.
+
+Continuam pendentes o aceite do convite pelo link normal e a revogação do vínculo com a conversa aberta enquanto a outra empresa permanece válida. A prova combinada do bloqueio do próprio atendimento também aguarda a composição dos candidatos. Manter a ativação coordenada com o servidor e com a atualização dos clientes antigos.

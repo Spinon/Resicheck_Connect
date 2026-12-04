@@ -10,7 +10,7 @@ import type {createConnectedCompanyRegistry} from '../src/connected-company-regi
 import type {createConnectedNavigation} from '../src/connected-navigation.ts';
 import {ExperienceEntryView} from './ExperienceEntryView.tsx';
 
-export const AndroidExperiencePreview = React.createContext(false);
+export const AndroidExperiencePreview = React.createContext<boolean|'directory-v1'>(false);
 
 const layout = {
   Panel: ({title, description, children}: {title: string; description?: string; children: React.ReactNode}) =>
@@ -28,8 +28,8 @@ const layout = {
 type App = Pick<ReturnType<typeof createConnectedCompanyRegistry>,
   'auth' | 'members' | 'invites' | 'membershipAdmin' | 'moderationEnabled'>;
 
-export function AndroidExperienceEntry({app, navigation, selection, onEntered, roleNavigation, requireChoice}: {
-  roleNavigation?: RoleMenuNavigation; requireChoice: boolean;
+export function AndroidExperienceEntry({app, navigation, selection, onEntered, roleNavigation, requireChoice, staffSelection}: {
+  roleNavigation?: RoleMenuNavigation; requireChoice: boolean; staffSelection?: boolean;
   selection: NonNullable<React.ComponentProps<typeof ExperienceEntryView>['selection']>;
   app: App; navigation: ReturnType<typeof createConnectedNavigation>; onEntered: (key: string) => void;
 }) {
@@ -51,7 +51,7 @@ export function AndroidExperienceEntry({app, navigation, selection, onEntered, r
     return true;
   }
   const entry = (actions: FeedbackMenuActions, ready: boolean) =>
-    <ExperienceEntryView key={session.sessionKey} layout={layout} requireChoice={requireChoice} selection={selection} accountId={session.userId} directory={members}
+    <ExperienceEntryView key={session.sessionKey} layout={layout} requireChoice={requireChoice} staffSelection={staffSelection} selection={selection} accountId={session.userId} directory={members}
       adminReady={ready} onAdmin={actions.onPlatformAdmin} onCompanies={()=>enter(()=>bound.go('companies'))}
       onLink={()=>enter(()=>bound.go('search'))} onSettings={()=>enter(()=>bound.go('settings'))}
       onChat={id=>enter(()=>{
