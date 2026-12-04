@@ -26,7 +26,7 @@ type Gate={matches:(lease:TextSession)=>boolean;subscribe:(fn:()=>void)=>()=>voi
 import type{RecentConversationCheckpoint}from '../../../packages/chat-client/src/recent-conversation.ts';
 type Host=ReturnType<typeof createRecentConversationHost>;
 type Capture={lease:TextSession;context:MemberContext;scope:number;generation:number;conversation:TextConversation|null;checkpoint:RecentConversationCheckpoint|null};
-export type MembershipRecentView=Readonly<{revision:number;route:'signed-out'|'memberships'|'opening'|'chat'|'unavailable';company:Readonly<{name:string}>|null;heading:Readonly<{title:string;subtitle:string}>|null;host:Host|null;hasNewMessages:boolean;recovering:boolean}>;
+export type MembershipRecentView=Readonly<{revision:number;route:'signed-out'|'memberships'|'opening'|'chat'|'unavailable';company:Readonly<{name:string}>|null;heading:Readonly<{title:string;subtitle:string;identityKind:"company"|"person"}>|null;host:Host|null;hasNewMessages:boolean;recovering:boolean}>;
 
 // One presentation owner, never a second Auth or authorization implementation.
 // The supplied conversation ports must authorize every request independently.
@@ -67,8 +67,10 @@ export function createMembershipRecentBridge(deps:{cache?:ConversationCache;audi
   const context=(route==='opening'||route==='chat')?capture?.context:null;
   // Presentation comes from the exact selected directory context, never from
   // the newest unrelated membership render or a name inferred from messages.
-  const heading=context?Object.freeze(context.kind==='staff'?{title:context.clientName?.trim()||'Cliente',subtitle:context.companyName}:{title:context.companyName,subtitle:'Conversa com a equipe'}):null;
-  if(disposed||!receiptChanged&&view.route===route&&view.host===next&&view.company?.name===(name??undefined)&&view.heading?.title===heading?.title&&view.heading?.subtitle===heading?.subtitle&&view.hasNewMessages===hasNewMessages&&view.recovering===recovering)return;
+  const heading = !context ? null : context.kind === 'staff'
+   ? Object.freeze({identityKind: 'person' as const, title: context.clientName?.trim() || 'Cliente', subtitle: `Funcionário · ${context.companyName}`})
+   : Object.freeze({identityKind: 'company' as const, title: context.companyName, subtitle: 'Cliente · Conversa com a equipe'});
+  if(disposed||!receiptChanged&&view.route===route&&view.host===next&&view.company?.name===(name??undefined)&&view.heading?.identityKind===heading?.identityKind&&view.heading?.title===heading?.title&&view.heading?.subtitle===heading?.subtitle&&view.hasNewMessages===hasNewMessages&&view.recovering===recovering)return;
   view=Object.freeze({revision:view.revision+1,route,host:next,company:name===null?null:Object.freeze({name}),heading,hasNewMessages,recovering});for(const f of [...listeners])try{f();}catch{}
  }
 
