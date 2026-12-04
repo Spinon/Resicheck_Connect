@@ -102,4 +102,5 @@ def dual():
     assert "Synthetic message 1" in labels(nodes())
     print("DUPLO_PAPEL_SEM_MEU_CHAT_OUTRO_CLIENTE_ABERTO",flush=True)
 
-{"dual":dual,"north":open_north,"closed":closed,"south":open_south}[sys.argv[1]]()
+if __name__ == "__main__":
+    {"dual":dual,"north":open_north,"closed":closed,"south":open_south}[sys.argv[1]]()

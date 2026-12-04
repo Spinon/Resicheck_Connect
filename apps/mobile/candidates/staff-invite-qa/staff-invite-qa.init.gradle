@@ -1,0 +1,35 @@
+// Opt in only on the isolated Connect Android QA shell. Other variants keep
+// their existing manifest, signing configuration and entry point.
+def script = gradle.startParameter.initScripts.find { it.name == 'staff-invite-qa.init.gradle' }
+def assets = new File(script.parentFile, '../../../../output/staff-invite-native/assets').canonicalFile
+def overlay = new File(script.parentFile, 'AndroidManifest.xml')
+
+gradle.beforeProject { project ->
+    if (project.path == ':app') {
+        project.pluginManager.withPlugin('com.android.application') {
+            project.androidComponents.finalizeDsl { android ->
+                def qaPackage = 'com.resicheck.connect.qa.app271local'
+                if (android.namespace != qaPackage || android.defaultConfig.applicationId != qaPackage) {
+                    throw new GradleException('Staff invitation test requires the isolated QA application')
+                }
+                android.buildTypes.create('staffInviteQa') {
+                    initWith(android.buildTypes.release)
+                    signingConfig = android.signingConfigs.debug
+                    matchingFallbacks = ['release']
+                }
+                def source = android.sourceSets.getByName('staffInviteQa')
+                source.manifest.srcFile(overlay)
+                if (project.findProperty('connectOfflineInviteFixture') != 'true') return
+                project.extensions.getByName('react').getDebuggableVariants().add('staffInviteQa')
+                source.assets.srcDir(assets)
+                project.tasks.matching { it.name == 'mergeStaffInviteQaAssets' }.configureEach {
+                    doFirst {
+                        if (!new File(assets, 'index.android.bundle').isFile()) {
+                            throw new GradleException('Build the offline staff invitation fixture bundle first')
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
