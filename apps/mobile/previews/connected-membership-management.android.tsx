@@ -1,3 +1,5 @@
+import type {Experience} from '../src/active-experience.ts';
+import {AndroidExperienceEntry, AndroidExperiencePreview} from './AndroidExperienceEntry.tsx';
 import {openPatientDefault} from '../src/patient-company-preference.ts';
 import {PendingAccountView} from '../src/PendingAccountView.tsx';
 import {ReturnConfirmationSetting} from '../src/ReturnConfirmationSetting.tsx';
@@ -113,9 +115,10 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
    throw Error('Application unavailable');
   }
  }
- function Journey({runtime}:{runtime:ReturnType<typeof createRuntime>}){
+ function Journey({runtime,enteredSession,onEntered,selection}:{runtime:ReturnType<typeof createRuntime>;enteredSession:string|null;onEntered:(key:string)=>void;selection:React.ComponentProps<typeof AndroidExperienceEntry>['selection']}){
   const build=useConnectBuildInfo();const qaObserve=useMemo<RecentScrollObserver|undefined>(()=>{if(!build?.internalQa)return undefined;const trace=createRecentScrollTraceBuffer({limit:256});return event=>{const before=trace.stats().recorded;trace.record(event);if(trace.stats().recorded!==before)console.info('CONNECT_SCROLL32 '+JSON.stringify(trace.snapshot().at(-1)));};},[build?.internalQa]);
   const app=runtime.app;
+  const experiencePreview = React.useContext(AndroidExperiencePreview);
   const registry=useSyncExternalStore(app.registry.subscribe,app.registry.snapshot,app.registry.snapshot);
   const exitPrompt=useSyncExternalStore(runtime.draftExit.subscribe,runtime.draftExit.snapshot,runtime.draftExit.snapshot);
   const admin = useMembershipAdminEntry(app.membershipAdmin);
@@ -165,6 +168,9 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
   if(recent.route==='unavailable'&&recent.recovering)return <View style={{flex:1,backgroundColor:'#F7FAF7'}}><ConnectedAppBar title="Conversa" onBack={backFromChat}/><View style={{padding:24}}><AudioBusy label="Reconectando…"/></View></View>;
   if(recent.route==='opening')return <View style={{flex:1,backgroundColor:'#F7FAF7'}}><ConnectedAppBar title={recent.heading?.title??'Conversa'} onBack={backFromChat}/><View accessibilityState={{busy:true}} style={{padding:24,gap:12}}><Text numberOfLines={2} style={{fontSize:17,lineHeight:26,color:'#52675A'}}>{recent.heading?.subtitle}</Text><AudioBusy label="Carregando conversa…"/></View></View>;
   if(recent.route==='chat'&&recent.host)return <RecentConversationView observeScroll={qaObserve} imageMessageFactory={runtime.images?.readerFor(recent.host)} renderComposer={runtime.images||runtime.recording&&runtime.audioComposer?controls=>runtime.images?<NormalImageComposer images={runtime.images} host={recent.host!} controls={controls} renderText={runtime.recording&&runtime.audioComposer?action=>runtime.audioComposer!(runtime.recording!,recent.host!,controls,action):undefined}/>:runtime.audioComposer!(runtime.recording!,recent.host!,controls):undefined} ownMessageStatuses={app.recent.ownMessageStatusesFor(recent.host)} audioPlaybackEnabled={app.audioPlaybackEnabled} audioPlaybackFactory={app.recent.audioPlaybackFor(recent.host)} messageRemoval={app.recent.messageRemovalFor(recent.host)} visibilityFactory={visibilityFactory} host={recent.host} exitPrompt={exitPrompt} hasNewMessages={recent.hasNewMessages} identityKind={recent.heading?.identityKind} title={recent.heading?.title} currentUserId={auth.userId??undefined} subtitle={recent.heading?.subtitle} readOnly={!app.textSendEnabled} connected onBack={backFromChat}/>;
+  const lease = app.auth.currentLease();
+  if (experiencePreview && lease && enteredSession !== lease.sessionKey && recent.route !== 'unavailable')
+    return <AndroidExperienceEntry key={lease.sessionKey} app={app} navigation={runtime.navigation} selection={selection} onEntered={onEntered}/>;
   if(navigationView.screen==='company-registration')return shell(app.companyRegistryEnabled?<CompanyRegistryRegistrationView app={app} onOpenCompanies={()=>{if(navigation.current())backToCompanies();}} onBack={()=>{Keyboard.dismiss();navigation.back();}}/>:<View><ConnectedAppBar title="Cadastro da empresa" onBack={()=>navigation.back()}/><Text>Consulta indisponível nesta versão.</Text></View>);
   if(navigationView.screen==='settings'||navigationView.screen==='about'){
    const userId=app.auth.currentLease()?.userId;
@@ -185,12 +191,22 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
   </View>);
  }
  function Ready({runtime}:{runtime:ReturnType<typeof createRuntime>}){
+  const [enteredSession, setEnteredSession] = useState<string|null>(null);
   const state=useSyncExternalStore(runtime.subscribe,runtime.snapshot,runtime.snapshot);
   const identity=useSyncExternalStore(runtime.app.auth.subscribe,runtime.app.auth.snapshot,runtime.app.auth.snapshot);
+  const sessionKey = runtime.app.auth.currentLease()?.sessionKey;
+  const [choice, setChoice] = useState<{sessionKey: string; experience: Experience}>();
+  useEffect(()=>{if (identity.status==='signed-out') setChoice(undefined);},[identity.status]);
+  const selection = {
+    previous: choice && choice.sessionKey===sessionKey ? choice.experience : undefined,
+    remember: (experience: Experience)=>{
+      if (sessionKey && runtime.app.auth.currentLease()?.sessionKey===sessionKey) setChoice({sessionKey, experience});
+    },
+  };
   const user=identity.status==='authenticated'?runtime.app.auth.currentLease()?.userId:undefined;
   const boundary=useSyncExternalStore(runtime.binding.subscribe,runtime.binding.snapshot,runtime.binding.snapshot);
   return <View key={state.readyEpoch===null?'covered':state.readyEpoch} collapsable={false} nativeID={state.readyEpoch===null?'connect-private-'+boundary.stage:'connect-private-ready-'+state.readyEpoch} style={{flex:1}}>
-   {state.readyEpoch===null?<View style={{flex:1,alignItems:'center',justifyContent:'center'}}><Text>ResiCheck Connect</Text></View>:<ReturnConfirmation prompt={runtime.returnPrompt} user={user}><MediaWindowHost><Journey runtime={runtime}/></MediaWindowHost></ReturnConfirmation>}
+   {state.readyEpoch===null?<View style={{flex:1,alignItems:'center',justifyContent:'center'}}><Text>ResiCheck Connect</Text></View>:<ReturnConfirmation prompt={runtime.returnPrompt} user={user}><MediaWindowHost><Journey runtime={runtime} enteredSession={enteredSession} onEntered={setEnteredSession} selection={selection}/></MediaWindowHost></ReturnConfirmation>}
   </View>;
  }
  return function ConnectedMembershipManagementApp(){
