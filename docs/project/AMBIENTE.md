@@ -1,5 +1,11 @@
 # Connect: current context
 
+## 04/12/2026 — Segunda perda de foco durante a retomada da caixa Android
+
+O candidato guarda a empresa e os filtros da caixa durante duas perdas de foco enquanto o diretório recarrega. Ao voltar, confere a mesma sessão e rota e o vínculo ativo no diretório atualizado antes de consultar a caixa. As linhas visíveis são descartadas ao suspender.
+
+O [teste focal](../../apps/mobile/tests/staff-inbox-return.test.ts) usa o host de vínculos e a navegação do app com RPC sintética e resposta do diretório retida. Passaram quatro casos: uma consulta à Sul após revalidação, zero consultas após logout, troca de empresa ou revogação. A tipagem mobile passou. A sequência dupla foi exercitada em Node. A fixture do emulador usada na prova anterior não oferece controle para reter e liberar essa resposta.
+
 ## 04/12/2026 — Resposta da leitura após perda de acesso
 
 A RPC de autorização de imagem devolve o mesmo P0001 para a recusa de escopo e para falhas internas capturadas. A função Edge preserva o 503. O teste focal do transporte passou e confirmou uma só tentativa automática de leitura para 403, 404 e 503. A distinção para a interface depende de um sinal específico no contrato SQL. [Contrato, teste e critério para alterar o comportamento](../../tests/media-revocation-qa/README.md#como-o-cliente-trata-a-recusa).

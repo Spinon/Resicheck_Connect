@@ -48,6 +48,7 @@ import {ConnectedBottomBar} from '../src/ConnectedBottomBar.tsx';
 import {ConnectedCompanyView} from '../src/ConnectedCompanyView.tsx';
 import {connectedTabs,activeConnectedTab,type ConnectedTabId} from '../src/connected-tabs.ts';
 import {soleManagedCompany,createConnectedNavigation,leaveConnectedConversation,openConnectedConversations} from '../src/connected-navigation.ts';
+import {createStaffInboxReturn} from '../src/staff-inbox-return.ts';
 import {RecentConversationView} from '../src/RecentConversationView.tsx';
 import {createPrivacyAccessRecentRuntimeCore} from '../src/privacy-access-recent-core.ts';
 import type {NativePrivacyPort} from '../src/native-privacy-binding.ts';
@@ -104,25 +105,12 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
    subscriptions.push(DeviceEventEmitter.addListener('connectPrivacyRetry',()=>{if(active&&focused)void runtime.binding.refresh();}));
    const navigation=createConnectedNavigation(runtime.app.auth);
    const app=runtime.app;
-   let savedInbox:{owner:NonNullable<ReturnType<typeof app.auth.currentLease>>;route:ReturnType<typeof navigation.snapshot>;query:string;onlyUnread:boolean|undefined}|null=null;
-   captureInbox=()=>{
-    const route=navigation.snapshot(),directory=app.members.snapshot(),owner=app.auth.currentLease();
-    savedInbox=owner && directory.staffCompanies==='directory-v1' && route.screen==='inbox' && route.companyId &&
-      route.companyId===directory.inboxCompany && app.recent.snapshot().route==='memberships'
-      ? {owner,route,query:directory.inboxQuery,onlyUnread:directory.inboxOnlyUnread} : null;
-   };
+   const inboxReturn=createStaffInboxReturn(app.members,()=>({
+    owner:app.auth.currentLease(),route:navigation.snapshot(),atMemberships:app.recent.snapshot().route==='memberships',
+   }));
+   captureInbox=inboxReturn.capture;
    function resumeInbox(){
-    const saved=savedInbox;
-    if(!saved || !active || !focused || runtime.snapshot().readyEpoch===null)return;
-    const directory=app.members.snapshot(),company=saved.route.companyId;
-    if(app.auth.currentLease()!==saved.owner || navigation.snapshot()!==saved.route || app.recent.snapshot().route!=='memberships'){
-     savedInbox=null;return;
-    }
-    if(directory.stage!=='ready' || directory.busy || !directory.directoryLoaded)return;
-    savedInbox=null;
-    if(company && directory.inboxCompany===null && directory.members.some(m=>m.companyId===company && m.role==='staff' && m.state==='active')){
-     void app.members.loadInbox(company,saved.query,saved.onlyUnread);
-    }
+    if(active && focused && runtime.snapshot().readyEpoch!==null)void inboxReturn.resume();
    }
    const draftExit=createDraftExitGuard({save:host=>runtime.app.recent.retainDraft(host as NonNullable<ReturnType<typeof runtime.app.recent.snapshot>['host']>),current:()=>{const app=runtime.app,r=app.recent.snapshot(),owner=app.auth.currentLease();return active&&focused&&runtime.snapshot().readyEpoch!==null&&app.textSendEnabled&&app.auth.snapshot().status==='authenticated'&&owner&&r.route==='chat'&&r.host?{owner,host:r.host}:null;},subscribe:listener=>{const stops=[runtime.subscribe(listener),runtime.app.auth.subscribe(listener),runtime.app.recent.subscribe(listener)];return()=>{for(const stop of stops)stop();};}});
    const canLeaveConversation=()=>{

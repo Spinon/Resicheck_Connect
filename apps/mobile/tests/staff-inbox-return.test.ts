@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {setImmediate as settle} from 'node:timers/promises';
+import {createConnectedNavigation} from '../src/connected-navigation.ts';
+import {createMembershipHost, type MembershipLease} from '../src/membership-host.ts';
+import {createStaffInboxReturn} from '../src/staff-inbox-return.ts';
+
+const id = (n: number) => '40000000-0000-4000-8000-' + String(n).padStart(12, '0');
+const north = id(1), south = id(2), user = id(9);
+const noop = () => {};
+
+for (const outcome of ['active', 'logout', 'switch', 'revoked'] as const) {
+  test('Android inbox return after two focus losses: ' + outcome, async () => {
+    let revoked = false;
+    let hold: Promise<void> | undefined;
+    let release = noop;
+    const requests: unknown[] = [];
+    const lease: MembershipLease = {userId:user, sessionKey:'qa', close:noop,
+      membership:async ({name, params}) => {
+        let items;
+        if (name === 'my_connect_memberships') {
+          await hold;
+          items = [north, south].map(company_id => ({company_id, name:company_id === north ? 'Norte' : 'Sul',
+            address:'', phone:'', role:'staff', state:company_id === south && revoked ? 'revoked' : 'active', conversation_id:null}));
+        } else {
+          assert.equal(name, 'connect_staff_inbox');
+          requests.push(params.p_company);
+          items = [{company_id:params.p_company, conversation_id:id(3), patient_id:id(4), display_name:'Cliente QA'}];
+        }
+        return {error:null, data:{items, has_more:false, next_cursor:null}};
+      }};
+    let owner: MembershipLease | null = lease;
+    const signedIn = {status:'authenticated' as const, userId:user, companyId:null, companyLoading:false, error:null};
+    const signedOut = {...signedIn, status:'signed-out' as const, userId:null};
+    const auth = {snapshot:()=>owner ? signedIn : signedOut, currentLease:()=>owner, subscribe:()=>noop, signOut:async()=>{owner=null;}};
+    const members = createMembershipHost({staffCompanies:'directory-v1', auth, gate:{matches:l=>l===owner, subscribe:()=>noop},
+      schedule:()=>noop, timeoutMs:3000});
+    const navigation = createConnectedNavigation(auth);
+    const inbox = createStaffInboxReturn(members, ()=>({owner, route:navigation.snapshot(), atMemberships:true}));
+    try {
+      await settle();
+      assert.ok(navigation.company('inbox', south));
+      assert.ok(await members.loadInbox(south));
+      assert.equal(members.snapshot().inbox.length, 1);
+      requests.length = 0;
+      inbox.capture();
+      members.suspend();
+      hold = new Promise<void>(resolve=>{release=resolve;});
+      members.resume();
+      await settle();
+      assert.equal(members.snapshot().directoryLoaded, false);
+      await inbox.resume();
+      inbox.capture(); // Second blur while the first directory read is in flight.
+      members.suspend();
+      if (outcome === 'switch') assert.ok(navigation.company('inbox', north));
+      if (outcome === 'logout') await auth.signOut();
+      revoked = outcome === 'revoked';
+      members.resume();
+      await inbox.resume();
+      assert.deepEqual(requests, []);
+      assert.deepEqual(members.snapshot().inbox, []);
+      release();
+      await settle();
+      await inbox.resume();
+      await inbox.resume();
+      assert.deepEqual(requests, outcome === 'active' ? [south] : []);
+      assert.equal(members.snapshot().inboxCompany, outcome === 'active' ? south : null);
+      assert.equal(members.snapshot().inbox.length, outcome === 'active' ? 1 : 0);
+    } finally {release(); members.dispose(); navigation.dispose();}
+  });
+}
