@@ -1,0 +1,17 @@
+import {createImageEdgeHandler} from './packages/chat/src/image-edge-handler.ts';
+
+const handle = createImageEdgeHandler({
+  enabled: true,
+  projectUrl: Deno.env.get('SUPABASE_URL'),
+  publishableKeys: Deno.env.get('SUPABASE_PUBLISHABLE_KEYS'),
+  publicS3AnonKey: Deno.env.get('QA_PUBLIC_ANON'),
+  fetch: async (input, init) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    if (url.origin !== 'http://127.0.0.1' || url.username || url.password || init?.redirect !== 'error') {
+      throw Error('Destino fora da composição local');
+    }
+    return fetch(input, init);
+  },
+  now: Date.now,
+});
+Deno.serve(handle);

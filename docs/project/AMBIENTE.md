@@ -1,5 +1,11 @@
 # Connect: current context
 
+## 04/12/2026 — Configuração isolada do cliente e do Edge para a prova de mídia
+
+A [montagem reproduzível de QA](../../tests/media-revocation-qa/README.md) materializa o cliente e a função do candidato fora do checkout e fixa a origem e o host S3 em loopback. O Edge Runtime v1.74.2 respondeu por HTTP em namespace Docker sem saída externa ou portas publicadas. O preflight da origem exata retornou 204, o de outra origem retornou 401 e a leitura sem sessão retornou 401. O teste conferiu que o cliente e a entrada Edge distribuíveis continuam recusando a configuração local. A execução removeu os contêineres próprios.
+
+A transferência da foto e a negativa de bytes após revogar Norte seguem pendentes. A montagem anterior de imagens usa o leitor de objeto autenticado e uma cópia de vínculos para o modelo da fila. O caminho do candidato usa GET S3 assinado e a revogação normal atua em `public.memberships`. A combinação requer montar o catálogo integrado e o roteamento S3 sobre Auth e Storage reais no mesmo ambiente descartável. O roteiro abaixo mantém o funcionário na mesma sessão e inclui a escolha explícita de Sul.
+
 ## 04/12/2026 — Pré-requisito da prova de mídia depois da revogação
 
 Às 13h55 BRT, uma abertura normal do Docker Desktop tornou disponível o engine Linux 29.7.2. O inventário local incluía Edge Runtime v1.74.2 e Storage API v1.65.1. A faixa 56320–56330 estava livre na verificação. O Docker também iniciou contêineres preexistentes de outro projeto (`resicheck-local`, portas 603xx). Nenhum deles foi usado ou interrompido.
