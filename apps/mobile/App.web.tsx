@@ -1,3 +1,4 @@
+import {ExperienceEntry} from './previews/ExperienceEntry.web.tsx';
 import {openPatientDefault} from './src/patient-company-preference.ts';
 import {ConnectVersionFooter} from './src/ConnectBuildInfo.tsx';
 import {PendingAccountView} from './src/PendingAccountView.tsx';
@@ -54,7 +55,7 @@ function Login({app,onCreateAccount}:{app:App;onCreateAccount:()=>void}){
 seu alcance.</Text>{wide&&<><Text style={s.heroBody}>Um espaço simples para conversar com suas empresas e acompanhar seus vínculos.</Text><Text style={s.eyebrow}>VERSÃO WEB DE TESTES</Text></>}</View><View style={[s.loginPanel,!wide&&{flexBasis:'auto',padding:24}]}><View style={s.loginForm}><Text accessibilityRole="header" style={s.formTitle}>Bom ter você aqui</Text><Text style={s.body}>Entre com sua conta do Connect.</Text><Text style={s.label}>E-mail</Text><TextInput accessibilityLabel="E-mail" textContentType="emailAddress" autoComplete="email" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} value={email} onChangeText={setEmail} style={s.input}/><Text style={s.label}>Senha</Text><TextInput accessibilityLabel="Senha" textContentType="password" autoComplete="off" secureTextEntry value={password} onChangeText={setPassword} onSubmitEditing={submit} style={s.input}/>{invalid&&<Text accessibilityRole="alert" style={s.error}>Preencha seu e-mail e sua senha.</Text>}{auth.error&&<Text accessibilityRole="alert" style={s.error}>Não foi possível entrar. Confira os dados e tente novamente.</Text>}<Button label={busy?'Entrando…':'Entrar'} disabled={busy} onPress={submit}/><Button label="Criar uma conta" quiet disabled={busy} onPress={onCreateAccount}/><Button label="Primeiro acesso administrativo" quiet disabled={busy} onPress={()=>window.location.assign('./primeiro-acesso-adm/')}/><Text style={s.caption}>Use somente dados fictícios. A sessão fica nesta aba e não é salva no navegador.</Text><ConnectVersionFooter/></View></View></ScrollView>;
 }
 function PendingNavigationNotice({host}:{host:NonNullable<ReturnType<App['recent']['snapshot']>['host']>}){const v=useSyncExternalStore(host.subscribe,host.snapshot,host.snapshot);return v.sending||v.pending.length?<Text accessibilityRole="alert" style={[s.error,{padding:14}]}>{v.sending?'Aguarde o envio para trocar de conversa ou sair.':'Confira o envio pendente antes de trocar de conversa ou sair.'}</Text>:null;}
-function Journey({app,navigation,recording=null,images=null}:{app:App;navigation:ReturnType<typeof createConnectedNavigation>;recording?:ReturnType<typeof createWebRecordingHost>|null;images?:NormalConversationImages|null}){
+export function ConnectedWebJourney({app,navigation,recording=null,images=null,experiencePreview=false}:{experiencePreview?:boolean;app:App;navigation:ReturnType<typeof createConnectedNavigation>;recording?:ReturnType<typeof createWebRecordingHost>|null;images?:NormalConversationImages|null}){
  const {width}=useWindowDimensions(),wide=width>=1100;
  const admin = useMembershipAdminEntry(app.membershipAdmin);
   const factor = useFactorChallenge(app.secondFactor);
@@ -65,6 +66,7 @@ function Journey({app,navigation,recording=null,images=null}:{app:App;navigation
  const registration=useSyncExternalStore(app.registration.subscribe,app.registration.snapshot,app.registration.snapshot);
  const route=useSyncExternalStore(navigation.subscribe,navigation.snapshot,navigation.snapshot);
  const bound=navigation.bind(),screen=route.screen;
+ const [enteredSession, setEnteredSession] = useState<string|null>(null);
  const [navigationIssue,setNavigationIssue]=useState<'text'|'audio'|'image'|null>(null);
  const [guard]=useState(()=>createDraftExitGuard({current:()=>{const host=app.recent.snapshot().host,owner=app.auth.currentLease();return host&&owner?{host,owner}:null;},save:host=>app.recent.retainDraft(host as NonNullable<typeof recent.host>),subscribe:fn=>{const stops=[app.auth.subscribe(fn),app.recent.subscribe(fn)];return()=>stops.forEach(stop=>stop());}}));
  const prompt=useSyncExternalStore(guard.subscribe,guard.snapshot,guard.snapshot);
@@ -81,7 +83,13 @@ function Journey({app,navigation,recording=null,images=null}:{app:App;navigation
   const host=app.recent.snapshot().host,media=host&&recording?recording.bind(host).snapshot():null;
   if(host&&images?.blocksNavigation(host)){setNavigationIssue('image');return;}
   if(recordingBlocksNavigation(media)){setNavigationIssue('audio');return;}
-  setNavigationIssue(null);guard.request(()=>{if(bound.current())action();});
+  setNavigationIssue(null);
+  guard.request(()=>{
+    if(!bound.current())return;
+    const owner=app.auth.currentLease();
+    action();
+    if(experiencePreview && owner && app.auth.currentLease()===owner)setEnteredSession(owner.sessionKey);
+  });
  };
  const hasPrivateRoute=()=>['chat','opening','unavailable'].includes(app.recent.snapshot().route);
  const go=(next:ConnectedScreen)=>navigate(()=>{
@@ -136,6 +144,21 @@ function Journey({app,navigation,recording=null,images=null}:{app:App;navigation
       <PendingOperatorMenu key={session.sessionKey} membership={app.membershipAdmin} adminRpc={session.membershipAdmin} rpc={session.feedback} createId={()=>crypto.randomUUID()}>{pending}</PendingOperatorMenu>:pending()}</MembershipInviteSurface>;
   }
  const userId=app.auth.currentLease()?.userId;
+ const session = app.auth.currentLease();
+ if (experiencePreview && session && enteredSession !== session.sessionKey) {
+   const entry = (actions: FeedbackMenuActions, ready: boolean) => <ExperienceEntry key={session.sessionKey}
+     accountId={session.userId} directory={members} adminReady={ready} onAdmin={actions.onPlatformAdmin}
+     onCompanies={()=>go('companies')} onLink={()=>go('search')} onSettings={()=>go('settings')}
+     onChat={openPatient} onInbox={openInbox} onTeam={openTeam}
+     onMore={()=>{void app.members.moreMemberships();}} onRetry={()=>{void app.members.reload();}}/>;
+   const hasMenu = session.feedback || (app.moderationEnabled && session.membershipAdmin);
+   return <MembershipInviteSurface host={app.invites}>{hasMenu
+     ? <FeedbackAccountMenu key={session.sessionKey} rpc={session.feedback}
+         adminRpc={app.moderationEnabled?session.membershipAdmin:undefined} membership={app.membershipAdmin}
+         createId={()=>crypto.randomUUID()}>{entry}</FeedbackAccountMenu>
+     : entry({onPlatformAdmin:admin.available?()=>app.membershipAdmin?.begin():undefined},!admin.checking)}
+   </MembershipInviteSurface>;
+ }
  const profile=registration.profile,name=profile?.kind==='profile'?profile.name:'Sua conta';
  const roles=[...new Set(members.members.filter(m=>m.state==='active').map(m=>m.role==='manager'?'Gestor':m.role==='staff'?'Funcionário':'Cliente'))].join(' · ');
  const canManage=members.members.some(m=>m.role==='manager'&&m.state==='active');
@@ -153,7 +176,7 @@ function Journey({app,navigation,recording=null,images=null}:{app:App;navigation
  return <ConnectWebShell screen={screen} canManage={canManage} canChat={members.members.some(m=>m.state==='active'&&(m.role==='staff'||m.role==='patient'&&!!m.conversationId))} registryEnabled={app.companyRegistryEnabled} name={name} companyName={members.members.find(m=>m.state==='active'&&m.companyId===(screen==='company'?route.companyId:undefined))?.name} onNavigate={(next:WebDestination)=>go(next)}><View style={{flex:1,minHeight:0,minWidth:0}}>{navigationIssue==='text'&&recent.host&&<PendingNavigationNotice host={recent.host}/>}{navigationIssue==='image'&&<Text accessibilityRole="alert" style={[s.error,{padding:14}]}>Conclua ou descarte a imagem antes de sair desta conversa.</Text>}{navigationIssue==='audio'&&recent.host&&<Text accessibilityRole="alert" style={[s.error,{padding:14}]}>Conclua ou descarte o áudio antes de sair desta conversa.</Text>}{content}</View></ConnectWebShell>;
 }
 /** Code-only candidate entry: default remains OFF; no URL/storage switch. */
-export function createConnectWebRoot(companyRegistryMode?:'candidate-worker-check'|'candidate-on-demand-check',audioMode?:'candidate-scoped-playback'|'candidate-scoped-chat',companyCorrections?:'candidate-own-company',messageRemovalMode:'candidate-selection-v1'|undefined='candidate-selection-v1',membershipLinkMode?:'candidate-secret-v1',companyPreviewMode?:'candidate-preview-v1',imageMode?:'candidate-private-v1',membershipAdmin?:'totp-v1',feedback?:'internal-v1',moderation?:'internal-v1'){
+export function createConnectWebRoot(companyRegistryMode?:'candidate-worker-check'|'candidate-on-demand-check',audioMode?:'candidate-scoped-playback'|'candidate-scoped-chat',companyCorrections?:'candidate-own-company',messageRemovalMode:'candidate-selection-v1'|undefined='candidate-selection-v1',membershipLinkMode?:'candidate-secret-v1',companyPreviewMode?:'candidate-preview-v1',imageMode?:'candidate-private-v1',membershipAdmin?:'totp-v1',feedback?:'internal-v1',moderation?:'internal-v1',experiencePreview=false){
  if(imageMode!==undefined&&(imageMode!=='candidate-private-v1'||!messageRemovalMode))throw Error('Images unavailable');
  if(membershipLinkMode!==undefined&&membershipLinkMode!=='candidate-secret-v1')throw Error('Invitations unavailable');
  if(messageRemovalMode!==undefined&&messageRemovalMode!=='candidate-selection-v1')throw Error('Web configuration unavailable');
@@ -169,7 +192,7 @@ export function createConnectWebRoot(companyRegistryMode?:'candidate-worker-chec
  useEffect(()=>{document.title='ResiCheck Connect · Testes';let owned:App|null=null,alive=true,life:ReturnType<typeof bindBrowserLifecycle>|null=null;const abort=new AbortController();let teardown=()=>{};const incomingInvite=membershipLinkMode?takeWebMembershipInvite(window,'https://connect.resicheck.com.br'):null;
  void fetch('/connect-public-config.json',{cache:'no-store',credentials:'omit',signal:abort.signal}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(raw=>{if(!alive)return;const config=connectedMembershipManagementConfig(raw),foreground=()=>document.visibilityState==='visible'&&document.hasFocus()&&life?.isCovered()!==true,options={patientStore:returnSettings,membershipAdmin,feedback,moderation,...(imageMode?{images:{protocol:'private-v1' as const,digest:webImageDigest}}:{}),...(companyPreviewMode?{companyRegistryPreview:companyPreviewMode}:{}),...(membershipLinkMode?{membershipLinks:{protocol:'secret-v1' as const,origin:'https://connect.resicheck.com.br',share:async(url:string)=>{if(typeof navigator.share==='function')await navigator.share({url});else if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(url);else throw Error('Sharing unavailable');}}}:{}),...(messageRemovalMode?{messageRemoval:'selection-v1' as const}:{}),messageSeen:'observed-v1' as const,messageReceipts:'observed-v1' as const,cacheStore:webConversationCache(),...(companyCorrections?{companyRegistryCorrections:companyCorrections}:{}),...(companyRegistryMode?{companyRegistry:companyRegistryMode==='candidate-on-demand-check'?'on-demand-v1' as const:'worker-check' as const}:{}),publicConfig:config,fetch,createId:()=>crypto.randomUUID(),now:Date.now,schedule,timeoutMs:15000,textSend:'basic-manual' as const,inboxFeatures:{recent:true,search:true,unread:true}};owned=audioMode?createConnectedWebAudioCandidate({...options,foreground,mode:'scoped-candidate'}):createApp({...options,audioHistory:'placeholder-only'});const captured=owned;if(incomingInvite)captured.invites?.openUrl(incomingInvite);const nav=createConnectedNavigation(captured.auth);const media=createWebRecordingHost({recent:captured.recent,foreground,createId:()=>crypto.randomUUID(),now:Date.now,schedule,timeoutMs:15000,sendEnabled:audioMode==='candidate-scoped-chat'});const imageOwner=imageMode?createNormalConversationImages({cache:captured.cache,recent:captured.recent,foreground,createPort:current=>createWebLocalImage(current,true),createResource:createWebReceivedImage,createThumbnail:createWebThumbnail,digest:webImageDigest,createId:()=>crypto.randomUUID(),schedule,now:Date.now,timeoutMs:15000}):null;const retain=()=>media.permissionGuard.retainDomain()||imageOwner?.reviews.pickerGuard.retainDomain()===true;let stopGuard=()=>{};const tick=setInterval(()=>media.tick(),150);teardown=()=>{stopGuard();clearInterval(tick);imageOwner?.dispose();media.dispose();nav.dispose();};const adapter={suspend(){imageOwner?.foregroundChanged();media.foregroundChanged();if(!retain())captured.suspend();},resume(){captured.resume();media.foregroundChanged();imageOwner?.foregroundChanged();},dispose(){teardown();return captured.dispose();}};life=bindBrowserLifecycle({document,window,app:adapter,cover:setCovered,requireConfirmation:()=>requireConfirmation(returnSettings,captured.auth.currentLease()?.userId)});const guardChanged=()=>{if(life?.isCovered()&&!retain())captured.suspend();};const guardStops=[media.permissionGuard.subscribe(guardChanged),...(imageOwner?[imageOwner.reviews.pickerGuard.subscribe(guardChanged)]:[])];stopGuard=()=>{for(const stop of guardStops)stop();};setNavigation(nav);setApp(owned);setRecording(media);setImages(imageOwner);setLifecycle(life);}).catch(()=>{teardown();if(owned)void owned.dispose();if(alive)setFailed(true);});
  return()=>{alive=false;abort.abort();if(life)life.dispose();else{teardown();if(owned)void owned.dispose();}};},[]);
- return <SafeAreaProvider><View style={s.page}>{covered?<View style={s.cover}><Brand/><Text style={s.emptyTitle}>Sua conversa está protegida</Text><Text style={s.body}>Continue quando estiver pronto.</Text><Button label={lifecycle?.isClosed()?'Entrar novamente':'Continuar'} onPress={()=>{if(lifecycle?.isClosed())window.location.reload();else lifecycle?.resume();}}/></View>:failed?<Notice>Não foi possível carregar o Connect. Atualize a página para tentar novamente.</Notice>:app&&navigation?<Journey app={app} navigation={navigation} recording={recording} images={images}/>:<Notice busy>Abrindo Connect…</Notice>}</View></SafeAreaProvider>;
+ return <SafeAreaProvider><View style={s.page}>{covered?<View style={s.cover}><Brand/><Text style={s.emptyTitle}>Sua conversa está protegida</Text><Text style={s.body}>Continue quando estiver pronto.</Text><Button label={lifecycle?.isClosed()?'Entrar novamente':'Continuar'} onPress={()=>{if(lifecycle?.isClosed())window.location.reload();else lifecycle?.resume();}}/></View>:failed?<Notice>Não foi possível carregar o Connect. Atualize a página para tentar novamente.</Notice>:app&&navigation?<ConnectedWebJourney experiencePreview={experiencePreview} app={app} navigation={navigation} recording={recording} images={images}/>:<Notice busy>Abrindo Connect…</Notice>}</View></SafeAreaProvider>;
  };
 }
 export default createConnectWebRoot();

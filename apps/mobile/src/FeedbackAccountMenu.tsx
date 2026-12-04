@@ -16,7 +16,7 @@ export type ModerationMenu = {port:ModerationPort; targets:readonly Target[]};
 import type {MembershipAdminRpc,ModerationKind} from '../../../packages/chat-client/src/membership-admin.ts';
 type Screen='account'|'form'|'admin'|'inbox';
 export function FeedbackAccountMenu({rpc,createId,children,membership,moderation,adminRpc,pendingAccount=false}:{pendingAccount?:boolean;adminRpc?:MembershipAdminRpc;membership?:MembershipAdminEntry|null;moderation?:ModerationMenu;rpc?:FeedbackRpc;createId:()=>string;
-  children:(actions:FeedbackMenuActions)=>React.ReactNode}){
+  children:(actions:FeedbackMenuActions, menuReady:boolean)=>React.ReactNode}){
   const [screen,setScreen]=useState<Screen>('account');
   const [adminSection,setAdminSection]=useState<AdminSection>('directory');
   const membershipState=useMembershipAdminEntry(membership);
@@ -82,7 +82,7 @@ export function FeedbackAccountMenu({rpc,createId,children,membership,moderation
     return ()=>sub.remove();
   },[screen,membershipState.open]);
   if(screen==='account')return <>{children({onFeedback:rpc?()=>setScreen('form'):undefined,
-    onPlatformAdmin:available?()=>setScreen('admin'):undefined})}</>;
+    onPlatformAdmin:available?()=>setScreen('admin'):undefined},!!current&&!membershipState.checking)}</>;
   if(screen==='admin'&&membershipState.open&&membership)return <InternalAdminHome membership={membership} createId={createId}/>;
   if(screen==='admin')return current&&available?<InternalAdminHome createId={createId} membership={membership??undefined}
     standalone={pendingAccount} section={adminSection} onSection={setAdminSection} onExit={back}

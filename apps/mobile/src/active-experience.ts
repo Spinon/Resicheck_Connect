@@ -4,7 +4,7 @@ import type {createMembershipHost} from './membership-host.ts';
 type Directory = Pick<ReturnType<ReturnType<typeof createMembershipHost>['snapshot']>,
   'stage' | 'busy' | 'directoryLoaded' | 'memberCursor' | 'members' | 'patientDefault'>;
 
-type Experience = Readonly<{accountId: string} & (
+export type Experience = Readonly<{accountId: string} & (
   | {role: MemberRole; companyId: string; companyName: string}
   | {role: 'platform-admin'; companyId: null; companyName: null}
 )>;
