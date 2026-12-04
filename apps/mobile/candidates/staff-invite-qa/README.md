@@ -59,3 +59,21 @@ A cópia Phone 0.0.40/build 40, pacote `com.resicheck.connect.pendingonlinephone
 5. Para reverter, comparar antes o estado vigente com o hash instalado. Restaurar o documento anterior byte a byte se continuar igual; se o operador comprovou que o arquivo foi criado nesta rodada, retirar somente esse arquivo. Se houve alteração concorrente, conciliar apenas a entrada acrescentada e preservar as demais. Repetir o GET para conferir o estado inicial e considerar a reverificação pelo Android nos dispositivos.
 
 [Formato oficial do Digital Asset Links](https://developer.android.com/training/app-links/configure-assetlinks)
+
+## Atualização das instalações 0.0.40 · decisão para APP-163
+
+Leitura do APK Phone com `aapt dump badging` e `apksigner verify --print-certs`: `minSdkVersion=24` (Android 7.0), pacote `com.resicheck.connect.pendingonlinephone`, certificado público Android Debug com a impressão registrada acima. Nenhuma operação de assinatura foi executada. A recomendação imediata é manter a instalação 40, o convite via navegador e a QA em pacote separado. A conferência e o aceite explícito Web passaram no Chromium com banco descartável; a disponibilidade de cada rota na Web hospedada não foi retestada neste estudo.
+
+Para atualizar no lugar, manter o mesmo application ID, usar um versionCode superior a 40 para o próximo lote e comprovar continuidade de assinatura perante o Android. A rotação requer uma linhagem válida autorizada pelo assinador anterior para o novo, com capacidade de herdar os dados instalados. A impressão pública sozinha não cria essa prova. A disponibilidade de uma linhagem existente ou dos assinadores sob custódia autorizada permanece sem verificação. [Regras de atualização](https://developer.android.com/google/play/app-updates) · [apksigner](https://developer.android.com/tools/apksigner)
+
+| Android da instalação 40 | Efeito para a atualização direta do APK |
+|---|---|
+| API 24–27 | Esses aparelhos ignoram a prova v3. Para atualizar no lugar, precisam reconhecer a assinatura original no bloco compatível (v2). Se a distribuição abandonar totalmente o assinador anterior, manter a 40 com alternativa Web ou planejar reinstalação. |
+| API 28–32 | A rotação v3 permite reconhecer a nova assinatura com linhagem válida ao escolher explicitamente o limiar 28. Com o limiar padrão 33, esses aparelhos continuam vendo o assinador anterior. Avaliar o limiar 28 em aparelhos representativos antes de adotá-lo. |
+| API 33+ | A rotação padrão v3.1 usa o novo assinador com a linhagem. É a primeira faixa recomendada para ensaiar a atualização no lugar. |
+
+[Rotação v3](https://source.android.com/docs/security/features/apksigning/v3) · [Rotação por versão com v3.1](https://source.android.com/docs/security/features/apksigning/v3-1)
+
+Uma atualização aceita conserva o espaço privado do app. Antes de prometer continuidade, ensaiar com a 40 instalada e dados sintéticos nas faixas relevantes: confirmar mesmo UID, restauração de sessão válida, rascunho e acesso ao cache após revalidar a conversa. Uma sessão expirada ainda exige autenticação. Uma assinatura independente, sem linhagem aceita pelo aparelho, impede a atualização sobre a 40. Desinstalar para instalar no mesmo pacote remove os dados locais do app; planejar novo login/MFA quando aplicável, cache a reconstruir e perda de rascunhos ou envios ainda apenas locais. O histórico já confirmado no servidor volta conforme o acesso da conta. [Armazenamento específico do app](https://developer.android.com/training/data-storage/app-specific)
+
+O pacote de QA `com.resicheck.connect.qa.app271local` pode coexistir com a 40, com sessão e cache próprios. O convite Web permite continuar pela conta autenticada do navegador. Ambas as alternativas preservam a instalação atual. Para o toque automático, adiar a associação do domínio até haver APK com filtro e certificado de distribuição aprovado; a assinatura de debug fica fora da declaração pública.
