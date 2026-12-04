@@ -39,3 +39,15 @@ test('next-lot composition retains accepted image while text reconciles through 
   console.log(JSON.stringify({state:'passed-next-lot-app268-text-with-accepted-image',writes,lookups,sameTextKey:true,acceptedImageRetained:true,nextDraftRetained:true,confirmationAndEquivalentRefreshAreNotArrivals:true,transport:'synthetic',authStorageUi:'not-executed',hostedCalls:0}));
  }finally{host.close();}
 });
+test('sending while reading earlier messages preserves position through refresh and confirmation', () => {
+ const intent = createRecentArrivalIntent();
+ const initial = {owner:{}, ready:true, older:false, messages:[{id:'m1', sequence:1}],
+  pendingId:null as string | null, nearEnd:false, moving:false};
+ assert.equal(intent.observe(initial), 'entry');
+ const sending = {...initial, ready:false, pendingId:'own2', presentedKeys:['m1','own:2']};
+ assert.equal(intent.observe(sending), null);
+ assert.equal(intent.observe({...sending, ready:true}), null);
+ assert.equal(intent.observe({...initial, messages:[...initial.messages,{id:'own:2',sequence:2}]}), null);
+ assert.equal(intent.observe({...initial, nearEnd:true, moving:true, pendingId:'own3'}), null);
+ assert.equal(intent.observe({...initial, nearEnd:true, pendingId:'own4'}), 'own-send');
+});
