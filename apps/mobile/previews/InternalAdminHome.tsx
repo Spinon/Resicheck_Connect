@@ -13,9 +13,9 @@ const sections=[
 type Props={
  membership?:MembershipAdminEntry;moderation?:ModerationPort;targets?:Target[];kinds?:Target['kind'][];createId:()=>string;
  feedback?:{unread:number;open:()=>void};directory?:React.ReactNode;pending?:React.ReactNode;standalone?:boolean;
- section?:AdminSection;onSection?:(section:AdminSection)=>void;onExit?:()=>void;
+ section?:AdminSection;onSection?:(section:AdminSection)=>void;onExit?:()=>void; exitLabel?:string;
 };
-export function InternalAdminHome({membership,moderation,targets=[],kinds,createId,feedback,pending,directory,standalone,section,onSection,onExit}:Props){
+export function InternalAdminHome({membership,moderation,targets=[],kinds,createId,feedback,pending,directory,standalone,section,onSection,onExit,exitLabel="Voltar à minha conta"}:Props){
  const membershipState=useMembershipAdminEntry(membership);
  const [open,setOpen]=useState(false);
  const wide=useWideMenu(), rail=Boolean(wide&&standalone);
@@ -28,9 +28,9 @@ export function InternalAdminHome({membership,moderation,targets=[],kinds,create
    <MenuDestination key={tab.id} label={tab.label} icon={tab.icon} selected={active.id===tab.id} rail={rail} onPress={()=>onSection?.(tab.id)}/>)}</View>;
  return <View style={[s.body,rail&&s.split]}>
    {rail&&<View style={s.rail}><MenuBrand/><Text style={s.railHeading}>Administração</Text>{tabs}
-     {onExit&&<View style={s.railExit}><MenuBack label="Voltar à minha conta" inverse onPress={onExit}/></View>}</View>}
+     {onExit&&<View style={s.railExit}><MenuBack label={exitLabel} inverse onPress={onExit}/></View>}</View>}
    <View style={s.main}><View style={[s.header,wide&&s.wideHeader]}>
-     {!rail&&onExit&&<MenuBack label="Voltar à minha conta" onPress={onExit}/>}
+     {!rail&&onExit&&<MenuBack label={exitLabel} onPress={onExit}/>}
      <Text style={s.context}>Administração</Text><Text accessibilityRole="header" style={s.title}>{active.label}</Text>
      {!rail&&tabs}
    </View>

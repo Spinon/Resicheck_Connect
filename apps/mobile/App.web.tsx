@@ -1,9 +1,10 @@
+import {hasAlternativeRole} from './src/active-experience.ts';
 import {leaveRoleArea} from './src/leave-role-area.ts';
 import {ExperienceEntry} from './previews/ExperienceEntry.web.tsx';
 import {openPatientDefault} from './src/patient-company-preference.ts';
 import {ConnectVersionFooter} from './src/ConnectBuildInfo.tsx';
 import {PendingAccountView} from './src/PendingAccountView.tsx';
-import {FeedbackAccountMenu,PendingOperatorMenu,type FeedbackMenuActions} from './src/FeedbackAccountMenu.tsx';
+import {FeedbackAccountMenu,PendingOperatorMenu,useSessionAdminMenu,type FeedbackMenuActions} from './src/FeedbackAccountMenu.tsx';
 import {MembershipAdminSurface,useMembershipAdminEntry} from './src/MembershipAdminSurface.tsx';
 import {MembershipFactorView,useFactorChallenge} from './src/MembershipFactorView.tsx';
 import{createNormalConversationImages,type NormalConversationImages}from'./src/normal-conversation-images.ts';
@@ -68,7 +69,7 @@ export function ConnectedWebJourney({app,navigation,recording=null,images=null,e
  const route=useSyncExternalStore(navigation.subscribe,navigation.snapshot,navigation.snapshot);
  const bound=navigation.bind(),screen=route.screen;
  const [entry, setEntry] = useState<{sessionKey:string; stage:'area'|'choose'}|null>(null);
- const [multiRoleSession, setMultiRoleSession] = useState<string|null>(null);
+ const adminMenu=useSessionAdminMenu(app.auth.currentLease()?.sessionKey);
  const [navigationIssue,setNavigationIssue]=useState<'text'|'audio'|'image'|null>(null);
  const [guard]=useState(()=>createDraftExitGuard({current:()=>{const host=app.recent.snapshot().host,owner=app.auth.currentLease();return host&&owner?{host,owner}:null;},save:host=>app.recent.retainDraft(host as NonNullable<typeof recent.host>),subscribe:fn=>{const stops=[app.auth.subscribe(fn),app.recent.subscribe(fn)];return()=>stops.forEach(stop=>stop());}}));
  const prompt=useSyncExternalStore(guard.subscribe,guard.snapshot,guard.snapshot);
@@ -147,27 +148,31 @@ export function ConnectedWebJourney({app,navigation,recording=null,images=null,e
   }
  const userId=app.auth.currentLease()?.userId;
  const session = app.auth.currentLease();
+ const platformAdmin=!!session && (admin.available || adminMenu.confirmed);
+ const canSwitchRole=experiencePreview && !!session && hasAlternativeRole(session.userId,members,platformAdmin);
+ const switchRole=()=>navigate(()=>!!session && app.auth.currentLease()===session &&
+   hasAlternativeRole(session.userId,app.members.snapshot(),platformAdmin) && leaveRoleArea(app,navigation,bound,route),'choose');
+ const roleNavigation=experiencePreview && session ? {
+   onAdminStatus:adminMenu.onAdminStatus,
+   exitAdmin:canSwitchRole?switchRole:undefined,
+ } : undefined;
+ const switchAction=canSwitchRole?<View style={{alignItems:'flex-start'}}><Button label="Trocar papel"
+   quiet onPress={switchRole}/></View>:null;
  if (experiencePreview && session && (entry?.sessionKey !== session.sessionKey || entry.stage === 'choose')) {
    const landing = (actions: FeedbackMenuActions, ready: boolean) => <ExperienceEntry key={session.sessionKey}
      requireChoice={entry?.sessionKey===session.sessionKey && entry.stage==='choose'}
-     onRoleChoice={multiple=>setMultiRoleSession(multiple?session.sessionKey:null)}
      accountId={session.userId} directory={members} adminReady={ready} onAdmin={actions.onPlatformAdmin}
      onCompanies={()=>go('companies')} onLink={()=>go('search')} onSettings={()=>go('settings')}
      onChat={openPatient} onInbox={openInbox} onTeam={openTeam}
      onMore={()=>{void app.members.moreMemberships();}} onRetry={()=>{void app.members.reload();}}/>;
    const hasMenu = session.feedback || (app.moderationEnabled && session.membershipAdmin);
    return <MembershipInviteSurface host={app.invites}>{hasMenu
-     ? <FeedbackAccountMenu key={session.sessionKey} rpc={session.feedback}
+     ? <FeedbackAccountMenu key={session.sessionKey} rpc={session.feedback} roleNavigation={roleNavigation}
          adminRpc={app.moderationEnabled?session.membershipAdmin:undefined} membership={app.membershipAdmin}
          createId={()=>crypto.randomUUID()}>{landing}</FeedbackAccountMenu>
      : landing({onPlatformAdmin:admin.available?()=>app.membershipAdmin?.begin():undefined},!admin.checking)}
    </MembershipInviteSurface>;
  }
- const switchRole = ()=>navigate(()=>{
-   return !!session && session.sessionKey===multiRoleSession && leaveRoleArea(app,navigation,bound,route);
- },'choose');
- const canSwitchRole = experiencePreview && !!session && multiRoleSession===session.sessionKey
-   && (screen==='team' || recent.route==='chat' && (screen==='conversations' || screen==='inbox'));
  const profile=registration.profile,name=profile?.kind==='profile'?profile.name:'Sua conta';
  const roles=[...new Set(members.members.filter(m=>m.state==='active').map(m=>m.role==='manager'?'Gestor':m.role==='staff'?'Funcionário':'Cliente'))].join(' · ');
  const canManage=members.members.some(m=>m.role==='manager'&&m.state==='active');
@@ -177,12 +182,11 @@ export function ConnectedWebJourney({app,navigation,recording=null,images=null,e
  const conversation=<View style={s.conversation}>{recent.route==='chat'&&currentHost?<RecentConversationView key={members.scopeKey+':'+members.context?.conversationId} host={currentHost} visibilityFactory={visibilityFactory} ownMessageStatuses={app.recent.ownMessageStatusesFor(currentHost)} audioPlaybackEnabled={app.audioPlaybackEnabled} audioPlaybackFactory={app.recent.audioPlaybackFor(currentHost)} imageMessageFactory={images?.readerFor(currentHost)} messageRemoval={app.recent.messageRemovalFor(currentHost)} identityKind={recent.heading?.identityKind} title={recent.heading?.title} subtitle={recent.heading?.subtitle} currentUserId={auth.userId??undefined} connected renderComposer={images||recording?.supported()?controls=>images?<NormalImageComposer images={images} host={currentHost} controls={controls} renderText={recording?.supported()?action=><ScopedAudioComposer recording={recording} conversation={currentHost} permissionContext="web" controls={controls} attachmentAction={action}/>:undefined}/>:<ScopedAudioComposer recording={recording!} conversation={currentHost} permissionContext="web" controls={controls}/>:undefined} audioComposer={recording?(recording.supported()?null:<Text style={s.caption}>Gravação de áudio indisponível neste navegador ou conexão.</Text>):undefined} hasNewMessages={recent.hasNewMessages} exitPrompt={prompt} onBack={back}/>:<View style={{flex:1}}><Notice busy={recent.route==='opening'||recent.recovering}>{recent.route==='opening'?'Abrindo conversa…':recent.recovering?'Reconectando…':recent.route==='unavailable'?'Não foi possível abrir esta conversa.':screen==='inbox'?'Selecione uma conversa':'Selecione uma empresa'}</Notice>{recent.route==='unavailable'?<View style={{alignItems:'center',padding:20}}><Button label="Voltar às conversas" quiet onPress={back}/></View>:null}</View>}</View>;
  let content:React.ReactNode;
  if(chatting)content=<View style={s.workspace}>{(wide||!chat)&&list}{(wide||chat)&&conversation}</View>;
- else if(screen==='settings'||screen==='about'){const lease=app.auth.currentLease();const account=(actions:FeedbackMenuActions)=><WebAccount {...actions} privacy={userId?<ReturnConfirmationSetting key={userId} user={userId} store={returnSettings}/>:null} onMembershipAdmin={!app.moderationEnabled&&!lease?.feedback&&admin.available?()=>{app.membershipAdmin?.begin();}:undefined} cache={app.cache} name={name} roles={roles} about={screen==='about'} audioEnabled={app.audioPlaybackEnabled} registryEnabled={app.companyRegistryEnabled} onCompanies={()=>go('companies')} onRegistration={()=>go('company-registration')} onAbout={()=>go('about')} onBack={()=>go('settings')} onLogout={logout}/>;content=(lease?.feedback||(app.moderationEnabled&&lease?.membershipAdmin))&&screen==='settings'?<FeedbackAccountMenu key={lease.sessionKey} rpc={lease.feedback} adminRpc={app.moderationEnabled?lease.membershipAdmin:undefined} membership={app.membershipAdmin} createId={()=>crypto.randomUUID()}>{account}</FeedbackAccountMenu>:account({});}
+ else if(screen==='settings'||screen==='about'){const lease=app.auth.currentLease();const account=(actions:FeedbackMenuActions)=><>{screen==='settings'&&switchAction}<WebAccount {...actions} privacy={userId?<ReturnConfirmationSetting key={userId} user={userId} store={returnSettings}/>:null} onMembershipAdmin={!app.moderationEnabled&&!lease?.feedback&&admin.available?()=>{app.membershipAdmin?.begin();}:undefined} cache={app.cache} name={name} roles={roles} about={screen==='about'} audioEnabled={app.audioPlaybackEnabled} registryEnabled={app.companyRegistryEnabled} onCompanies={()=>go('companies')} onRegistration={()=>go('company-registration')} onAbout={()=>go('about')} onBack={()=>go('settings')} onLogout={logout}/></>;content=(lease?.feedback||(app.moderationEnabled&&lease?.membershipAdmin))&&screen==='settings'?<FeedbackAccountMenu key={lease.sessionKey} rpc={lease.feedback} roleNavigation={roleNavigation} adminRpc={app.moderationEnabled?lease.membershipAdmin:undefined} membership={app.membershipAdmin} createId={()=>crypto.randomUUID()}>{account}</FeedbackAccountMenu>:account({});}
  else if(screen==='company-registration')content=<WebContentPanel title="Cadastro da empresa" description="Acompanhe seus pedidos e consulte os dados públicos do CNPJ.">{app.companyRegistryEnabled?<CompanyRegistryRegistrationView key="company-registry-panel" app={app} onOpenCompanies={()=>go('companies')}/>:<Notice>Consulta indisponível nesta versão.</Notice>}</WebContentPanel>;
  else if(screen==='company')content=<section className="connect-content-panel"><ConnectedCompanyView key={route.companyId} patientDefault={members.patientDefault} onSetDefault={()=>!!route.companyId&&bound.current()&&app.members.setPatientDefault(route.companyId)} members={members.members.filter(m=>m.companyId===route.companyId)} onBack={()=>go('companies')} onChat={()=>{if(route.companyId)openPatient(route.companyId);}} onInbox={()=>{if(route.companyId)openInbox(route.companyId);}} onTeam={()=>{if(route.companyId)openTeam(route.companyId);}} onInviteStaff={app.invites?()=>{if(route.companyId)app.invites?.openIssuer(route.companyId,'staff');}:undefined} onInviteClient={app.invites?()=>{if(route.companyId)app.invites?.openIssuer(route.companyId,'patient');}:undefined} onManageStaffInvites={app.invites?()=>{if(route.companyId)app.invites?.openManagement(route.companyId,'staff');}:undefined} onManageClientInvites={app.invites?()=>{if(route.companyId)app.invites?.openManagement(route.companyId,'patient');}:undefined}/></section>;
  else content=<section className="connect-content-panel"><MembershipHostView host={app.members} connected teamCompanyId={route.companyId} screen={screen==='team'&&!canManage?'companies':screen==='teams'&&!canManage?'companies':screen as 'companies'|'search'|'team'|'teams'} showSessionAction={false} requestNavigation={navigate} onOpenCompany={openCompany} onOpenSearch={()=>go('search')} onOpenTeam={openTeam} onOpenInbox={openInbox} onBack={()=>go(screen==='team'?'teams':'companies')} onMembershipChanged={()=>go('companies')}/></section>;
- if (canSwitchRole) content=<><View style={{alignItems:'flex-start'}}><Button label="Trocar papel"
-   quiet disabled={members.busy} onPress={switchRole}/></View>{content}</>;
+ if (chatting || screen==='team') content=<>{switchAction}{content}</>;
  content=<MembershipInviteSurface host={app.invites} allowEntry={screen==='companies'||screen==='search'} onDone={()=>go('companies')}>{content}</MembershipInviteSurface>;
  return <ConnectWebShell screen={screen} canManage={canManage} canChat={members.members.some(m=>m.state==='active'&&(m.role==='staff'||m.role==='patient'&&!!m.conversationId))} registryEnabled={app.companyRegistryEnabled} name={name} companyName={members.members.find(m=>m.state==='active'&&m.companyId===(screen==='company'?route.companyId:undefined))?.name} onNavigate={(next:WebDestination)=>go(next)}><View style={{flex:1,minHeight:0,minWidth:0}}>{navigationIssue==='text'&&recent.host&&<PendingNavigationNotice host={recent.host}/>}{navigationIssue==='image'&&<Text accessibilityRole="alert" style={[s.error,{padding:14}]}>Conclua ou descarte a imagem antes de sair desta conversa.</Text>}{navigationIssue==='audio'&&recent.host&&<Text accessibilityRole="alert" style={[s.error,{padding:14}]}>Conclua ou descarte o áudio antes de sair desta conversa.</Text>}{content}</View></ConnectWebShell>;
 }

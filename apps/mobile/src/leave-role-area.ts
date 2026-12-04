@@ -11,9 +11,9 @@ export function leaveRoleArea(app: App, navigation: Navigation, bound: ReturnTyp
   const recent = app.recent.snapshot();
   if (recent.route === 'chat') {
     void app.recent.back();
-  } else if (route.screen === 'team' && recent.route === 'memberships') {
+  } else if (recent.route === 'memberships') {
     void app.members.reload();
   } else return false;
   const members = app.members.snapshot();
-  return !members.context && !members.managedCompany && !app.recent.snapshot().host && bound.go('companies');
+  return !members.context && !members.managedCompany && !members.inboxCompany && !app.recent.snapshot().host && bound.go('companies');
 }

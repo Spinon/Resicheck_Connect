@@ -55,3 +55,8 @@ export function resolveActiveExperience(
   if (choices.length === 1) return {state: 'active', experience: choices[0]};
   return {state: 'choose', choices};
 }
+
+export function hasAlternativeRole(accountId: string | null, directory: Directory, platformAdmin: boolean) {
+  const result = resolveActiveExperience(accountId, directory, platformAdmin, undefined, true);
+  return result.state === 'choose' && result.choices.some(choice => choice.role !== result.choices[0].role);
+}

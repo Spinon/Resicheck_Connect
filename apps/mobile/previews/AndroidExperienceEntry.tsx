@@ -3,7 +3,7 @@ import {ScrollView, Text, View} from 'react-native';
 import {uuid} from 'expo-modules-core';
 import {ConnectedAppBar, SettingsRow} from '../src/ConnectedSettingsView.tsx';
 import type {ConnectIconName} from '../src/ConnectIcon.tsx';
-import {FeedbackAccountMenu, type FeedbackMenuActions} from '../src/FeedbackAccountMenu.tsx';
+import {FeedbackAccountMenu, type FeedbackMenuActions, type RoleMenuNavigation} from '../src/FeedbackAccountMenu.tsx';
 import {useMembershipAdminEntry} from '../src/MembershipAdminSurface.tsx';
 import {MembershipInviteSurface} from '../src/MembershipInviteSurface.tsx';
 import type {createConnectedCompanyRegistry} from '../src/connected-company-registry.ts';
@@ -28,8 +28,8 @@ const layout = {
 type App = Pick<ReturnType<typeof createConnectedCompanyRegistry>,
   'auth' | 'members' | 'invites' | 'membershipAdmin' | 'moderationEnabled'>;
 
-export function AndroidExperienceEntry({app, navigation, selection, onEntered, onRoleChoice, requireChoice}: {
-  onRoleChoice: (multiple: boolean) => void; requireChoice: boolean;
+export function AndroidExperienceEntry({app, navigation, selection, onEntered, roleNavigation, requireChoice}: {
+  roleNavigation?: RoleMenuNavigation; requireChoice: boolean;
   selection: NonNullable<React.ComponentProps<typeof ExperienceEntryView>['selection']>;
   app: App; navigation: ReturnType<typeof createConnectedNavigation>; onEntered: (key: string) => void;
 }) {
@@ -51,7 +51,7 @@ export function AndroidExperienceEntry({app, navigation, selection, onEntered, o
     return true;
   }
   const entry = (actions: FeedbackMenuActions, ready: boolean) =>
-    <ExperienceEntryView key={session.sessionKey} layout={layout} onRoleChoice={onRoleChoice} requireChoice={requireChoice} selection={selection} accountId={session.userId} directory={members}
+    <ExperienceEntryView key={session.sessionKey} layout={layout} requireChoice={requireChoice} selection={selection} accountId={session.userId} directory={members}
       adminReady={ready} onAdmin={actions.onPlatformAdmin} onCompanies={()=>enter(()=>bound.go('companies'))}
       onLink={()=>enter(()=>bound.go('search'))} onSettings={()=>enter(()=>bound.go('settings'))}
       onChat={id=>enter(()=>{
@@ -62,7 +62,7 @@ export function AndroidExperienceEntry({app, navigation, selection, onEntered, o
       onInbox={id=>enter(()=>openArea('inbox', id))} onTeam={id=>enter(()=>openArea('team', id))}
       onMore={()=>{void app.members.moreMemberships();}} onRetry={()=>{void app.members.reload();}}/>;
   return <MembershipInviteSurface host={app.invites}>{session.feedback || (app.moderationEnabled && session.membershipAdmin)
-    ? <FeedbackAccountMenu key={session.sessionKey} rpc={session.feedback}
+    ? <FeedbackAccountMenu key={session.sessionKey} rpc={session.feedback} roleNavigation={roleNavigation}
         adminRpc={app.moderationEnabled ? session.membershipAdmin : undefined} membership={app.membershipAdmin}
         createId={uuid.v4}>{entry}</FeedbackAccountMenu>
     : entry({onPlatformAdmin: admin.available ? ()=>app.membershipAdmin?.begin() : undefined}, !admin.checking)}

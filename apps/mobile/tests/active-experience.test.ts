@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {OwnMembership, MemberRole} from '../../../packages/chat-client/src/membership-directory.ts';
 import {patientCompanyPreference} from '../src/patient-company-preference.ts';
-import {resolveActiveExperience as resolve} from '../src/active-experience.ts';
+import {hasAlternativeRole, resolveActiveExperience as resolve} from '../src/active-experience.ts';
 
 const id = (n: number) => '40000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const user = id(99);
@@ -83,4 +83,13 @@ test('return to the chooser revalidates even a sole remaining role before enteri
   assert.equal(resolve(user, d, false, result.choices[0], true).state, 'active');
   assert.equal(resolve(user, directory(), false, undefined, true).state, 'unlinked');
   assert.equal(resolve(user, {...d, busy:true}, false, undefined, true).state, 'unavailable');
+});
+
+test('role switch requires distinct current roles, including confirmed global admin', () => {
+  assert.equal(hasAlternativeRole(user,directory(client,other),false),false);
+  assert.equal(hasAlternativeRole(user,directory(client,{...staff,state:'revoked'}),false),false);
+  assert.equal(hasAlternativeRole(user,directory(),true),false);
+  assert.equal(hasAlternativeRole(user,directory(client),true),true);
+  assert.equal(hasAlternativeRole(user,directory(staff,client),false),true);
+  assert.equal(hasAlternativeRole(user,{...directory(client),directoryLoaded:false},true),false);
 });

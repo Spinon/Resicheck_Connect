@@ -7,6 +7,19 @@ import {PersonalPendingPanel} from './PersonalPendingPanel.tsx';
 import {FeedbackForm,FeedbackInbox,type FeedbackPort} from './Feedback.tsx';
 import type {FeedbackName,FeedbackRpc} from '../../../packages/chat-client/src/feedback-command.ts';
 
+export type RoleMenuNavigation = {
+  onAdminStatus:(available:boolean)=>void;
+  exitAdmin?:()=>void;
+};
+// Keep only the menu verdict for this authenticated session. Membership roles
+// are resolved separately against the current directory on every render.
+export function useSessionAdminMenu(sessionKey?:string) {
+  const [confirmed,setConfirmed]=useState<string>();
+  const onAdminStatus=React.useCallback((available:boolean)=>{
+    setConfirmed(available?sessionKey:undefined);
+  },[sessionKey]);
+  return {confirmed:!!sessionKey && confirmed===sessionKey,onAdminStatus};
+}
 export type FeedbackMenuActions={onFeedback?:()=>void;onPlatformAdmin?:()=>void};
 import {useMembershipAdminEntry} from './MembershipAdminSurface.tsx';
 import type {MembershipAdminEntry} from './membership-admin-entry.ts';
@@ -15,7 +28,7 @@ import type {ModerationPort,Target} from '../previews/ModerationPanel.tsx';
 export type ModerationMenu = {port:ModerationPort; targets:readonly Target[]};
 import type {MembershipAdminRpc,ModerationKind} from '../../../packages/chat-client/src/membership-admin.ts';
 type Screen='account'|'form'|'admin'|'inbox';
-export function FeedbackAccountMenu({rpc,createId,children,membership,moderation,adminRpc,pendingAccount=false}:{pendingAccount?:boolean;adminRpc?:MembershipAdminRpc;membership?:MembershipAdminEntry|null;moderation?:ModerationMenu;rpc?:FeedbackRpc;createId:()=>string;
+export function FeedbackAccountMenu({rpc,createId,children,membership,moderation,adminRpc,roleNavigation,pendingAccount=false}:{roleNavigation?:RoleMenuNavigation;pendingAccount?:boolean;adminRpc?:MembershipAdminRpc;membership?:MembershipAdminEntry|null;moderation?:ModerationMenu;rpc?:FeedbackRpc;createId:()=>string;
   children:(actions:FeedbackMenuActions, menuReady:boolean)=>React.ReactNode}){
   const [screen,setScreen]=useState<Screen>('account');
   const [adminSection,setAdminSection]=useState<AdminSection>('directory');
@@ -75,17 +88,26 @@ export function FeedbackAccountMenu({rpc,createId,children,membership,moderation
   },[screen,port,moderation,adminRpc]);
   const current=grant?.screen===screen?grant:null;
   const available=current&&(!pendingAccount||membershipState.available||current.pending||current.directory)&&(current.directory||current.pending||current.unread!==null||current.kinds.length>0||current.targets.length>0||membershipState.available);
-  const back=()=>{setGrant(null);setScreen(screen==='inbox'?'admin':'account');};
+  const onAdminStatus=roleNavigation?.onAdminStatus;
+  React.useLayoutEffect(()=>{
+    if(screen==='account'||screen==='admin') onAdminStatus?.(!!available);
+  },[screen,available,onAdminStatus]);
+  const exitRole=screen==='admin' && available ? roleNavigation?.exitAdmin : undefined;
+  const back=()=>{
+    setGrant(null);
+    setScreen(screen==='inbox'?'admin':'account');
+    if(exitRole){setAdminSection('directory');exitRole();}
+  };
   useEffect(()=>{
     if(screen==='account'||membershipState.open)return;
     const sub=BackHandler.addEventListener('hardwareBackPress',()=>{back();return true;});
     return ()=>sub.remove();
-  },[screen,membershipState.open]);
+  },[screen,membershipState.open,exitRole]);
   if(screen==='account')return <>{children({onFeedback:rpc?()=>setScreen('form'):undefined,
     onPlatformAdmin:available?()=>setScreen('admin'):undefined},!!current&&!membershipState.checking)}</>;
   if(screen==='admin'&&membershipState.open&&membership)return <InternalAdminHome membership={membership} createId={createId}/>;
   if(screen==='admin')return current&&available?<InternalAdminHome createId={createId} membership={membership??undefined}
-    standalone={pendingAccount} section={adminSection} onSection={setAdminSection} onExit={back}
+    standalone={pendingAccount} section={adminSection} onSection={setAdminSection} onExit={back} exitLabel={exitRole?"Trocar papel":undefined}
     directory={current.directory&&adminRpc?<AdminDirectory rpc={adminRpc}/>:undefined}
     pending={current.pending&&adminRpc?<PersonalPendingPanel rpc={adminRpc}/>:undefined}
     targets={current.targets} kinds={current.kinds} moderation={current.kinds.length?liveModeration:current.targets.length?moderation?.port:undefined}

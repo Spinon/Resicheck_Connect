@@ -11,9 +11,9 @@ type Layout = {
   Status: React.ComponentType<{children: React.ReactNode}>;
 };
 
-export function ExperienceEntryView({layout: {Panel, Action, Status}, accountId, directory, adminReady, selection, requireChoice, onRoleChoice, onAdmin, onCompanies, onLink,
+export function ExperienceEntryView({layout: {Panel, Action, Status}, accountId, directory, adminReady, selection, requireChoice, onAdmin, onCompanies, onLink,
   onSettings, onChat, onInbox, onTeam, onMore, onRetry}: {
-  requireChoice?: boolean; onRoleChoice?: (hasOtherRole: boolean) => void;
+  requireChoice?: boolean;
   selection?: {previous?: Experience; remember: (value: Experience) => void};
   layout: Layout; accountId: string; directory: Directory; adminReady: boolean; onAdmin?: () => void;
   onCompanies: () => void; onLink: () => void; onSettings: () => void;
@@ -49,10 +49,7 @@ export function ExperienceEntryView({layout: {Panel, Action, Status}, accountId,
     {result.choices.map(choice => <Action key={choice.role + '/' + choice.companyId}
       icon={choice.role === 'platform-admin' ? 'user' : 'company'}
       label={choice.companyName ? labels[choice.role] + ' · ' + choice.companyName : labels[choice.role]}
-      onClick={() => {
-        onRoleChoice?.(result.choices.some(other => other.role !== choice.role));
-        remember(choice);
-      }}/>)}
+      onClick={() => remember(choice)}/>)}
     {settings}
   </Panel>;
 
