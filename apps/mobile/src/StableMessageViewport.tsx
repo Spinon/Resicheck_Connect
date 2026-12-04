@@ -17,7 +17,10 @@ export class StableMessageViewport extends React.Component<Props,Record<string,n
  geometry(){if(!this.pending||this.frame!==null)return;this.frame=requestAnimationFrame(()=>{this.frame=null;this.correct();});}
  private correct(){const snapshot=this.pending;if(!snapshot)return;if(!this.props.manual()||this.props.owner!==snapshot.owner||this.props.messages!==snapshot.messages||this.props.intent()!==snapshot.intent){this.stop();return;}
   try{const all=this.elements(),scroll=all.find(n=>typeof n.getBoundingClientRect==='function'&&n.scrollHeight>n.clientHeight+2);if(!scroll||scroll.isConnected===false)return;
-   for(const saved of snapshot.anchors){const row=all.find(n=>n.id===saved.id);if(!row)continue;const delta=row.getBoundingClientRect().top-saved.top;this.emit({event:'anchor',anchor:true,delta,attempt:this.corrections+1,offset:scroll.scrollTop,targetTop:saved.top});
+   for(const saved of snapshot.anchors){const row=all.find(n=>n.id===saved.id);if(!row)continue;
+    // A refresh can temporarily insert controls above the list. An anchor is a
+    // position within the viewport, independent of where that viewport is laid out.
+    const delta=row.getBoundingClientRect().top-scroll.getBoundingClientRect().top-saved.top;this.emit({event:'anchor',anchor:true,delta,attempt:this.corrections+1,offset:scroll.scrollTop,targetTop:saved.top});
     if(Number.isFinite(delta)&&Math.abs(delta)>.5&&this.corrections<8){const offset=Math.max(0,Math.min(scroll.scrollHeight-scroll.clientHeight,scroll.scrollTop+delta));if(Platform.OS==='web')scroll.scrollTop=offset;else this.props.scroll(offset);this.corrections++;this.geometry();}break;}
   }catch{this.stop();}
  }
@@ -25,7 +28,7 @@ export class StableMessageViewport extends React.Component<Props,Record<string,n
  getSnapshotBeforeUpdate(previous:Props):Snapshot{
   if(!this.props.preserve||previous.owner!==this.props.owner||previous.messages===this.props.messages)return null;
   try{const all=this.elements(),scroll=all.find(n=>typeof n.getBoundingClientRect==='function'&&n.scrollHeight>n.clientHeight+2);if(!scroll){this.emit({event:'anchor',anchor:false,reason:'missing-scroll'});return null;}
-   const bounds=scroll.getBoundingClientRect(),anchors=all.filter(n=>/^recent-anchor-[0-9]+$/.test(n.id??'')).map(n=>{const rect=n.getBoundingClientRect();return{id:n.id!,top:rect.top,bottom:rect.bottom};}).filter(n=>n.bottom>bounds.top&&n.top<bounds.bottom).map(n=>({id:n.id,top:n.top}));
+   const bounds=scroll.getBoundingClientRect(),anchors=all.filter(n=>/^recent-anchor-[0-9]+$/.test(n.id??'')).map(n=>{const rect=n.getBoundingClientRect();return{id:n.id!,top:rect.top,bottom:rect.bottom};}).filter(n=>n.bottom>bounds.top&&n.top<bounds.bottom).map(n=>({id:n.id,top:n.top-bounds.top}));
    this.emit({event:'anchor',anchor:anchors.length>0,...(anchors.length?{targetTop:anchors[0].top,offset:scroll.scrollTop,height:scroll.clientHeight}:{reason:'missing-anchor' as const})});
    return anchors.length?{scroll,anchors,intent:this.props.intent(),messages:this.props.messages,owner:this.props.owner}:null;
   }catch{return null;}
