@@ -1,3 +1,4 @@
+import {leaveRoleArea} from './src/leave-role-area.ts';
 import {ExperienceEntry} from './previews/ExperienceEntry.web.tsx';
 import {openPatientDefault} from './src/patient-company-preference.ts';
 import {ConnectVersionFooter} from './src/ConnectBuildInfo.tsx';
@@ -163,16 +164,7 @@ export function ConnectedWebJourney({app,navigation,recording=null,images=null,e
    </MembershipInviteSurface>;
  }
  const switchRole = ()=>navigate(()=>{
-   if (!session || session.sessionKey!==multiRoleSession || app.members.snapshot().busy || navigation.snapshot()!==route) return false;
-   if (screen==='team' && !hasPrivateRoute()) {
-     // A fresh directory read clears the previous team, rows and scope before its reply.
-     void app.members.reload();
-   } else if (app.recent.snapshot().route==='chat') {
-     // Normal Back retires the conversation and keeps any saved draft scoped to its owner.
-     void app.recent.back();
-   } else return false;
-   const cleared = app.members.snapshot();
-   return !cleared.context && !cleared.managedCompany && !app.recent.snapshot().host && bound.go('companies');
+   return !!session && session.sessionKey===multiRoleSession && leaveRoleArea(app,navigation,bound,route);
  },'choose');
  const canSwitchRole = experiencePreview && !!session && multiRoleSession===session.sessionKey
    && (screen==='team' || recent.route==='chat' && (screen==='conversations' || screen==='inbox'));

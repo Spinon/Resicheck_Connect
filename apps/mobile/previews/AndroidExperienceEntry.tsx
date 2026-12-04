@@ -28,7 +28,8 @@ const layout = {
 type App = Pick<ReturnType<typeof createConnectedCompanyRegistry>,
   'auth' | 'members' | 'invites' | 'membershipAdmin' | 'moderationEnabled'>;
 
-export function AndroidExperienceEntry({app, navigation, selection, onEntered}: {
+export function AndroidExperienceEntry({app, navigation, selection, onEntered, onRoleChoice, requireChoice}: {
+  onRoleChoice: (multiple: boolean) => void; requireChoice: boolean;
   selection: NonNullable<React.ComponentProps<typeof ExperienceEntryView>['selection']>;
   app: App; navigation: ReturnType<typeof createConnectedNavigation>; onEntered: (key: string) => void;
 }) {
@@ -50,7 +51,7 @@ export function AndroidExperienceEntry({app, navigation, selection, onEntered}: 
     return true;
   }
   const entry = (actions: FeedbackMenuActions, ready: boolean) =>
-    <ExperienceEntryView key={session.sessionKey} layout={layout} selection={selection} accountId={session.userId} directory={members}
+    <ExperienceEntryView key={session.sessionKey} layout={layout} onRoleChoice={onRoleChoice} requireChoice={requireChoice} selection={selection} accountId={session.userId} directory={members}
       adminReady={ready} onAdmin={actions.onPlatformAdmin} onCompanies={()=>enter(()=>bound.go('companies'))}
       onLink={()=>enter(()=>bound.go('search'))} onSettings={()=>enter(()=>bound.go('settings'))}
       onChat={id=>enter(()=>{
