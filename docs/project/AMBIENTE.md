@@ -1,5 +1,14 @@
 # Connect: current context
 
+## 04/12/2026 — Integração local para o próximo aceite
+
+A fila de referência está em `98834c8f4acc` no checkout de planejamento. A branch `integration/041-local-dec04` reúne três pontas com ancestral comum `099065ada722` (0.0.40). Partiu de papéis/multivínculo `f0ebebdb2c56`, que já contém App Links `d9ff0b50c922` e o estudo de assinatura `eb9125b797a4`. Incorporou rolagem `fb8717866576` e depois push `6be40923d43d`. O merge do push preservou a verificação central de vínculo e página incompleta na ficha da empresa e a fixture SQL de moderação compartilhada. A declaração TypeScript trazida de `30f3af2` descreve o mesmo blob de implementação do assinador GET. O checkpoint de código é `432bd1cae827`.
+
+A composição padrão conserva o empregador singular. A leitura plural exige `directory-v1` na prévia. O despachante requer o marcador `/etc/connect-android-push/ENABLED` e configuração própria. O delta de migrações automáticas a partir da 0.0.40 é vazio.
+
+Passaram as tipagens mobile, chat-client e chat, 27 testes focados de rolagem, diretório, atendimento próprio e seleção de destinatários, e a prova da política de acesso em PostgreSQL local descartável. O próximo aceite deve verificar a continuidade de atualização e os App Links com a assinatura de distribuição, a sessão em Android físico, o toque em aviso de A após selecionar B e o efeito da revogação em mídia e Realtime. A ativação plural depende de coordenar leitura, aprovação e convites com a retirada do contrato singular da 0.0.40.
+
+
 Updated21/11/2026. Pre-beta, not live. The hosted Connect Supabase development project is the default for normal tests; the ResiCheck principal is separate. Lucas will announce beta/live and perform the future wipe; no reset is authorized now.
 
 Start with AGENTS, project-board.json and generated STATUS; the board is the only queue. ENTREGAS is the canonical routine.0.0.32 was delivered without a proven source commit; do not invent reconstruction guarantees for it.
