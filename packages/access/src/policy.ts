@@ -5,8 +5,10 @@ const allowed: AccessDecision = Object.freeze({ allowed: true });
 const decision = (value: boolean): AccessDecision => value ? allowed : denied;
 
 function conversationAllowed(db: Snapshot, subject: string, conversation: Conversation): boolean {
-  return db.memberships.some(m => m.companyId === conversation.companyId && m.userId === subject && m.state === 'active'
-    && (m.role === 'staff' || m.role === 'patient' && conversation.patientId === subject));
+  const activeRoles = db.memberships.filter(m => m.companyId === conversation.companyId && m.userId === subject && m.state === 'active');
+  const staff = activeRoles.some(m => m.role === 'staff');
+  if (conversation.patientId === subject) return !staff && activeRoles.some(m => m.role === 'patient');
+  return staff;
 }
 
 // All arguments except resource/action selectors must be resolved by a trusted server.
