@@ -24,4 +24,18 @@ language sql stable security invoker set search_path='' as $$
     and v.user_id=e.user_id and v.role='staff' and v.state='active'));
 $$;
 revoke all on function connect_push.destinations(uuid,uuid) from public, anon, authenticated;
+-- Resolve one private, current enrollment challenge for the server sender.
+create function connect_push.pending_challenge(p_challenge uuid, p_installation uuid)
+returns table(registration_token text)
+language sql stable security invoker set search_path='' as $$
+  select e.registration_token
+  from connect_push.enrollments e
+  join auth.sessions s on s.id=e.session_id and s.user_id=e.user_id
+  join private.accounts a on a.user_id=e.user_id and a.state='active'
+  where e.session_id=p_installation and e.challenge=p_challenge
+    and e.confirmed_at is null and e.requested_at>now()-interval '5 minutes'
+    and (s.not_after is null or s.not_after>now())
+    and not moderation.restricted('account',e.user_id);
+$$;
+revoke all on function connect_push.pending_challenge(uuid,uuid) from public, anon, authenticated;
 commit;

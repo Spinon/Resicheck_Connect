@@ -1,3 +1,4 @@
+import {checkDispatch} from './dispatch-integration.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {startLocalPostgres} from '../../tests/local-postgres-harness.mjs';
@@ -19,5 +20,7 @@ try {
   const seed=(await read('../../tests/rls_cases.sql')).split('-- Check privileges/structure');
   assert.equal(seed.length,2);
   await db.sql('scenarios',seed[0]+await read('cases.sql'));
+  await checkDispatch(db,seed[0]);
+  console.log('PASS: real database selection to loopback HTTP provider, enrollment, message and revocation');
   console.log('PASS: pending, confirmed, ordinary caller isolation, other company, revoked membership, dual role, moderation, removed, logout');
 } finally { await db.stop(); }
