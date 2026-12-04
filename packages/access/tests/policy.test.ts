@@ -100,3 +100,13 @@ test('valid registry checks do not grant a role or access to a new account', () 
   assert.equal(user.evidence.identity,'unconfirmed');
   assert.deepEqual(listConversationMetadata(db,principal(user.id),'a',now).body.conversations,[]);
 });
+test('personal attendance stays private from its own employee across delivery channels', () => {
+  const initial = fixture();
+  const staff = {companyId:'a', userId:'patient-a', role:'staff' as const, state:'active' as const};
+  const both = {...initial, memberships:[...initial.memberships, staff]};
+  for (const [channel, action, kind, id] of channels) {
+    const request = {channel, action, resource:{kind, id, companyId:'a'}};
+    assert.equal(authorize(both, principal('patient-a'), request, now).allowed, false, channel);
+    assert.equal(authorize(both, principal('staff-a'), request, now).allowed, true, channel);
+  }
+});

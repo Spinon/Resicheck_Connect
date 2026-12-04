@@ -69,3 +69,18 @@ node supabase/candidates/staff-multi-company/open-chat/verify.mjs
 ```
 
 O teste cria e encerra um PostgreSQL descartável em loopback. A decisão de leitura usa RLS e papéis reais do PostgreSQL; as identidades de sessão e o transporte HTTP são de teste. O adaptador local monta a prévia com mensagens visíveis ao funcionário e a caixa autorizada. O armazenamento físico do navegador, Android e o bloqueio do próprio atendimento em multivínculo continuam fora desta prova.
+
+
+### Android e atendimento próprio — 04/12/2026
+
+No emulador Android API 36, o atendente abriu a conversa de outro cliente em Norte, leu a mensagem e escreveu um rascunho. A fixture confirmou uma página em cache antes da retirada. O gestor executou `public.revoke_staff` pela própria sessão sintética no PostgreSQL 17 descartável. Em primeiro plano, a checagem periódica recebeu uma negativa definitiva. A tela perdeu cabeçalho, histórico, prévia e compositor. O controlador descartou o rascunho e a página de Norte. O contador de leituras de Sul ficou em zero até a escolha em **Empresas**. Depois da escolha, o atendente abriu o histórico legítimo de Sul com o compositor vazio.
+
+O ensaio integrou a regra SQL candidata de `chat-dual-role/install.sql`. Uma conta cliente de Norte e de Sul solicitou o papel de funcionário em Norte e o gestor aprovou. O banco ocultou a conversa e as mensagens próprias em Norte, permitiu ler as mensagens de outro cliente em Norte e preservou o atendimento próprio em Sul como cliente. Na interface Android, a conta com papel duplo em Norte abriu a entrada Cliente e o detalhe da empresa: ambos omitiram **Meu chat**. A caixa de funcionário omitiu o próprio atendimento e permitiu abrir o de outro cliente.
+
+A navegação, o compositor e a checagem de acesso são do cliente Android. RPCs, transações e políticas de linha foram executadas em PostgreSQL real. A identidade da sessão, a projeção HTTP da caixa recente e a decisão de moderação são de fixture. O cache usa o controlador real com armazenamento em memória. Esta prova cobre o aplicativo em primeiro plano; execução suspensa, armazenamento físico e aparelho físico continuam fora do aceite.
+
+O driver em `open-chat/android.mjs` só aceita o AVD descartável Connect_Demo_API36 em emulator-5588. Ele abre um PostgreSQL local e conecta o Android a um servidor em loopback; o aparelho só pode pedir leituras da fixture. A ação do gestor entra separadamente por stdin no computador. Para reproduzir, gere o bundle com `node supabase/candidates/staff-multi-company/open-chat/bundle.android.cjs` e use o shell interno de QA com Hermes e assinatura de debug. Na raiz do checkout:
+
+1. Execute `node supabase/candidates/staff-multi-company/open-chat/android.mjs`, espere `READY` e abra o app de QA. Rode `python supabase/candidates/staff-multi-company/open-chat/ui-android.py north`.
+2. No processo Node, digite `revoke`. Rode o driver Python com `closed`, digite `check` no Node e aguarde `CLOSED`. Rode o driver com `south` e encerre o Node com `finish`.
+3. Para a dupla função, inicie o mesmo Node com `--dual`, espere `READY`, reabra o app na sessão sintética e rode o Python com `dual`. Encerre com `dual-done`. Cada execução usa cluster isolado e retira a ligação de loopback.
