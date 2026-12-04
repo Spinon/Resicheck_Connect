@@ -7,17 +7,19 @@ import {ConnectedAppBar} from './ConnectedSettingsView.tsx';
 export function ConnectedCompanyView({members,patientDefault,onSetDefault,onBack,onChat,onInbox,onTeam,onInviteStaff,onInviteClient,onManageStaffInvites,onManageClientInvites}:{members:readonly OwnMembership[];patientDefault?:string|null;onSetDefault?:()=>boolean;onBack:()=>void;onChat:()=>void;onInbox:()=>void;onTeam:()=>void;onInviteStaff?:()=>void;onInviteClient?:()=>void;onManageStaffInvites?:()=>void;onManageClientInvites?:()=>void}){
  const [saveFailed,setSaveFailed]=React.useState(false);
  const first=members[0],live=members.filter(m=>m.state==='active');
+ const staffHere=live.some(m=>m.companyId===first?.companyId&&m.role==='staff');
+ const canOpenOwnChat=!staffHere&&live.some(m=>m.companyId===first?.companyId&&m.role==='patient'&&m.conversationId);
  const roles=[...new Set(live.map(m=>m.role==='manager'?'Gestor':m.role==='staff'?'Funcionário':'Cliente'))].join(' · ');
  return <View style={s.page}><ConnectedAppBar title="Empresa" onBack={onBack}/><ScrollView contentContainerStyle={s.content}>
   <View style={s.heading}><ConversationIdentity kind="company" name={first?.name??'Empresa'} size={56}/><View style={s.headingText}><Text accessibilityRole="header" numberOfLines={2} accessibilityLabel={first?.name} style={s.title}>{first?.name??'Empresa indisponível'}</Text>{!!roles&&<Text style={s.role}>{roles}</Text>}</View></View>
   {first&&<View style={s.info}><Text accessibilityRole="header" style={s.infoTitle}>Dados da empresa</Text><Text style={s.label}>Endereço</Text><Text style={s.body}>{first.address||'Endereço não informado'}</Text><Text style={s.label}>Telefone</Text><Text style={s.body}>{first.phone||'Telefone não informado'}</Text></View>}
   {!!live.length&&<Text style={s.sectionTitle}>Seus espaços</Text>}
-  {live.some(m=>m.role==='patient'&&m.conversationId)&&<Action icon="chat" title="Meu chat" description="Converse com a equipe desta empresa" onPress={onChat}/>}
-  {onSetDefault&&live.some(m=>m.role==='patient'&&m.conversationId)&&(patientDefault===first?.companyId?
+  {canOpenOwnChat&&<Action icon="chat" title="Meu chat" description="Converse com a equipe desta empresa" onPress={onChat}/>}
+  {onSetDefault&&canOpenOwnChat&&(patientDefault===first?.companyId?
     <Text accessibilityLiveRegion="polite" style={s.role}>Empresa padrão para conversas</Text>:
     <Action icon="company" title="Definir como empresa padrão" description="Abrir esta empresa ao entrar em Conversas" onPress={()=>setSaveFailed(!onSetDefault())}/>)}
   {saveFailed&&<Text accessibilityRole="alert">Não foi possível salvar a empresa padrão.</Text>}
-  {live.some(m=>m.role==='staff')&&<Action icon="chat" title="Conversas" description="Atendimentos da sua empresa" onPress={onInbox}/>}
+  {staffHere&&<Action icon="chat" title="Conversas" description="Atendimentos da sua empresa" onPress={onInbox}/>}
   {live.some(m=>m.role==='manager')&&<Action icon="team" title="Equipe" description="Gerencie os vínculos dos funcionários" onPress={onTeam}/>}
   {onInviteStaff&&live.some(m=>m.role==='manager')&&<Action icon="team" title="Convidar funcionário" description="Crie um link secreto de entrada para a equipe" onPress={onInviteStaff}/>}
   {onInviteClient&&live.some(m=>m.role==='staff')&&<Action icon="user" title="Convidar cliente" description="Crie um link secreto para a própria conversa do cliente" onPress={onInviteClient}/>}
