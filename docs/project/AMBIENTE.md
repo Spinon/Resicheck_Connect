@@ -1,5 +1,11 @@
 # Connect: current context
 
+## 04/12/2026 — Leitura de uma foto antes e depois de revogar Norte
+
+A [prova integrada em Docker](../../tests/media-revocation-qa/README.md) usou uma sessão GoTrue de funcionário, um único catálogo PostgreSQL de vínculos, PostgREST, Edge e Storage S3 reais. O cliente do candidato abriu o PNG de 77 bytes em Norte e conferiu seu SHA-256. O gestor revogou Norte pela RPC normal, gerando um evento de auditoria. Na mesma sessão, a nova leitura recebeu 24 bytes de erro JSON e zero bytes de imagem. A RPC recusou a autorização com P0001 e houve apenas um GET assinado ao Storage em toda a jornada. Sul só recebeu consulta após seleção explícita e abriu com HTTP 200.
+
+O objeto e o estado de publicação foram preparados como fixture de leitura. A prova cobre o cliente de transferência e o resolvedor de contexto, sem reexecutar tela ou codec. A limpeza verificou zero contêineres da execução. O produto distribuível e a hospedagem ficaram fora desta alteração.
+
 ## 04/12/2026 — Configuração isolada do cliente e do Edge para a prova de mídia
 
 A [montagem reproduzível de QA](../../tests/media-revocation-qa/README.md) materializa o cliente e a função do candidato fora do checkout e fixa a origem e o host S3 em loopback. O Edge Runtime v1.74.2 respondeu por HTTP em namespace Docker sem saída externa ou portas publicadas. O preflight da origem exata retornou 204, o de outra origem retornou 401 e a leitura sem sessão retornou 401. O teste conferiu que o cliente e a entrada Edge distribuíveis continuam recusando a configuração local. A execução removeu os contêineres próprios.
