@@ -29,3 +29,18 @@ Na revisão 0.0.40 examinada, não há configuração FCM para o applicationId, 
 Referências: [recepção oficial no Android](https://firebase.google.com/docs/cloud-messaging/android/receive-messages) e [permissão do sistema](https://developer.android.com/develop/ui/views/notifications/notification-permission).
 
 A política compartilhada local agora recusa leitura, escrita, Realtime, download e aviso para o próprio atendimento quando há vínculo ativo de funcionário na mesma empresa. Os 33 testes de acesso e notificação passaram com controle positivo de outro funcionário e do cliente em outra empresa. A cobertura é da implementação local em TypeScript. A proteção equivalente nas rotas SQL e no cliente distribuído ainda precisa de validação.
+
+## Registro, destinatários e transporte no candidato local
+
+As RPCs de `supabase/candidates/android-push/registration.sql` vinculam a inscrição a uma sessão Auth ativa. A instalação só se torna elegível após confirmar, pela mesma sessão, o desafio privado de uso único. A solicitação não devolve o desafio. O encerramento da sessão remove sua inscrição. A troca de token ou de preferência exige nova confirmação.
+
+`destinations.sql` seleciona instalações para uma mensagem aceita e aceita um segundo argumento para revalidar a instalação exata imediatamente antes do envio. A consulta privada considera conta, empresa, vínculo, próprio atendimento, importância, remoções, sessão e moderação. O aplicativo comum não tem acesso à tabela ou à seleção. O adaptador HTTP v1 usa OAuth do remetente no servidor e envia somente um identificador opaco. Resultado de rede incerto não dispara reenvio automático.
+
+Executar na raiz deste checkout:
+
+```sh
+node supabase/candidates/android-push/test.mjs
+node --test supabase/candidates/android-push/fcm-transport.test.mjs
+```
+
+Em GoTrue e PostgREST locais com duas contas, uma inscrição pendente deu zero destinatários, a confirmada deu um, a revogação do vínculo deu zero, a restauração deu um e o logout deu zero. Outra conta e a reutilização do desafio receberam HTTP 403. Nesta prova o desafio foi obtido no banco descartável pela bancada. O teste de HTTP v1 usou transporte simulado. A entrega com o aparelho bloqueado depende de projeto e remetente FCM de teste autorizados, integração do SDK ao APK e ligação do despachante ao evento de mensagem. Nenhum token de dispositivo real ou chamada ao provedor foi usado.

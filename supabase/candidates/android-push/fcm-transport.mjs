@@ -1,0 +1,37 @@
+/** Server-side FCM HTTP v1 transport. The caller owns authorization, outbox and OAuth.
+ * Recheck eligibility after obtaining OAuth, immediately before the POST. */
+export function createFcmTransport({ projectId, getAccessToken, resolveToken, fetcher = fetch }) {
+  if (typeof projectId !== 'string' || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId)
+    || typeof getAccessToken !== 'function' || typeof resolveToken !== 'function') {
+    throw Error('Invalid push configuration');
+  }
+  const endpoint = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
+  return async function send({ kind, id, installation }, signal) {
+    if (!['enrollment', 'message'].includes(kind) ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      throw Error('Invalid push event');
+    }
+    // Both dependencies are trusted server ports. Never accept a raw provider token
+    // or a recipient address from the account that authored the chat message.
+    const oauth = await getAccessToken(signal);
+    if (typeof oauth !== 'string' || !oauth || /\s/.test(oauth)) throw Error('Provider authorization unavailable');
+    const token = await resolveToken({ kind, id, installation }, signal);
+    if (!token || signal?.aborted) return 'skipped';
+    const data = kind === 'enrollment' ? { enrollment_challenge: id } : { event_id: id };
+    try {
+      const response = await fetcher(endpoint, {
+        method: 'POST', redirect: 'error', signal,
+        headers: { Authorization: 'Bearer ' + oauth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: { token, data, android: {
+          priority: kind === 'message' ? 'high' : 'normal', ttl: kind === 'message' ? '60s' : '300s'
+        } } })
+      });
+      await response.body?.cancel().catch(() => {});
+      if (response.ok) return 'accepted';
+      return response.status >= 500 ? 'unknown' : 'rejected';
+    } catch {
+      // A connection failure after transmission cannot establish non-delivery.
+      return 'unknown';
+    }
+  };
+}
