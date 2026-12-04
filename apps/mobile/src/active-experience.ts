@@ -2,7 +2,7 @@ import type {MemberRole} from '../../../packages/chat-client/src/membership-dire
 import type {createMembershipHost} from './membership-host.ts';
 
 type Directory = Pick<ReturnType<ReturnType<typeof createMembershipHost>['snapshot']>,
-  'stage' | 'busy' | 'directoryLoaded' | 'memberCursor' | 'members' | 'patientDefault'>;
+  'stage' | 'busy' | 'directoryLoaded' | 'memberCursor' | 'members' | 'patientDefault' | 'staffCompanies'>;
 
 export type Experience = Readonly<{accountId: string} & (
   | {role: MemberRole; companyId: string; companyName: string}
@@ -29,8 +29,8 @@ export function resolveActiveExperience(
   const choices: Experience[] = [];
   if (directory.stage === 'ready' && directory.directoryLoaded && directory.memberCursor === null) {
     const active = directory.members.filter(member => member.state === 'active');
-    // The current directory contract permits only one active employer.
-    if (active.filter(member => member.role === 'staff').length > 1) return {state: 'unavailable'};
+    // Older compositions expect a single employer and fail closed on ambiguous rows.
+    if (directory.staffCompanies !== 'directory-v1' && active.filter(member => member.role === 'staff').length > 1) return {state: 'unavailable'};
     for (const member of active) {
       choices.push({accountId, role: member.role, companyId: member.companyId, companyName: member.name});
     }

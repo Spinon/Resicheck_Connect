@@ -9,7 +9,7 @@ type AuthPort={snapshot:()=>AuthView;currentLease:()=>MembershipLease|null;subsc
 type Gate={matches:(lease:MembershipLease)=>boolean;subscribe:(fn:()=>void)=>()=>void};
 export type MemberContext=Readonly<{companyId:string;companyName:string;conversationId:string;kind:'patient'|'staff';clientName?:string}>;
 type Notice='read-unavailable'|'read-uncertain'|'unavailable'|'uncertain'|'updated'|'invalid-query'|'capacity'|'staff-request-blocked'|null;
-type View=Readonly<{directoryLoaded:boolean;patientDefault:string|null;scopeKey:number;stage:'signed-out'|'registration'|'ready'|'unavailable'|'paused';busy:boolean;query:string;searchState:'idle'|'loading'|'completed'|'failed';results:readonly CompanyPublic[];searchCursor:string|null;members:readonly OwnMembership[];memberCursor:MemberCursor|null;staffEmployer:StaffEmployerHint|undefined;managedCompany:string|null;staff:readonly ManagedStaff[];staffCursor:string|null;inboxUnreadEnabled:boolean;inboxOnlyUnread?:boolean;inboxQuery:string;inboxSearchEnabled:boolean;inboxSearchState:'idle'|'loading'|'completed'|'failed'|'invalid';inboxCompany:string|null;inbox:readonly StaffConversation[];inboxCursor:string|InboxCursor|null;context:MemberContext|null;notice:Notice}>;
+type View=Readonly<{staffCompanies?:'directory-v1';directoryLoaded:boolean;patientDefault:string|null;scopeKey:number;stage:'signed-out'|'registration'|'ready'|'unavailable'|'paused';busy:boolean;query:string;searchState:'idle'|'loading'|'completed'|'failed';results:readonly CompanyPublic[];searchCursor:string|null;members:readonly OwnMembership[];memberCursor:MemberCursor|null;staffEmployer:StaffEmployerHint|undefined;managedCompany:string|null;staff:readonly ManagedStaff[];staffCursor:string|null;inboxUnreadEnabled:boolean;inboxOnlyUnread?:boolean;inboxQuery:string;inboxSearchEnabled:boolean;inboxSearchState:'idle'|'loading'|'completed'|'failed'|'invalid';inboxCompany:string|null;inbox:readonly StaffConversation[];inboxCursor:string|InboxCursor|null;context:MemberContext|null;notice:Notice}>;
 type Api=ReturnType<typeof createMembershipDirectory>;
 export type StaffRevokeConfirmation=Readonly<{cancel:()=>void;confirm:()=>Promise<boolean>}>;
 export type SearchCancellation=Readonly<{cancel:()=>boolean}>;
@@ -18,7 +18,7 @@ const unknownEmployer=Object.freeze({state:'unknown' as const});
 const empty=Object.freeze([]),base={directoryLoaded:false,patientDefault:null,busy:false,query:'',searchState:'idle',results:empty,searchCursor:null,members:empty,memberCursor:null,staffEmployer:undefined,managedCompany:null,staff:empty,staffCursor:null,inboxCompany:null,inboxUnreadEnabled:false,inboxOnlyUnread:false,inboxQuery:'',inboxSearchEnabled:false,inboxSearchState:'idle',inbox:empty,inboxCursor:null,context:null,notice:null} as const;
 // Memory-only foreground host. No auth creation/activation, raw credentials,
 // invitation journal, HTTP or automatic retries. Backend remains authoritative.
-export function createMembershipHost(deps:{patientStore?:CompanyPreferenceStore;auth:AuthPort;gate:Gate;schedule:(cb:()=>void,ms:number)=>()=>void;timeoutMs:number;maxRows?:number;recentInbox?:boolean;inboxSearch?:boolean;inboxUnread?:boolean}){
+export function createMembershipHost(deps:{staffCompanies?:'directory-v1';patientStore?:CompanyPreferenceStore;auth:AuthPort;gate:Gate;schedule:(cb:()=>void,ms:number)=>()=>void;timeoutMs:number;maxRows?:number;recentInbox?:boolean;inboxSearch?:boolean;inboxUnread?:boolean}){
  if(deps.recentInbox!==undefined&&typeof deps.recentInbox!=='boolean')throw Error('Membership host unavailable');
  if(deps.inboxSearch!==undefined&&typeof deps.inboxSearch!=='boolean'||deps.inboxSearch===true&&deps.recentInbox!==true)throw Error('Membership host unavailable');
  if(deps.inboxUnread!==undefined&&typeof deps.inboxUnread!=='boolean'||deps.inboxUnread===true&&deps.recentInbox!==true)throw Error('Membership host unavailable');
@@ -29,7 +29,7 @@ export function createMembershipHost(deps:{patientStore?:CompanyPreferenceStore;
  type HintOwner={controller:AbortController;value:StaffEmployerHint;accepted:boolean};
  let employerHint:HintOwner|null=null,employerRpcPending=false;
  function cancelEmployerHint(){const previous=employerHint;employerHint=null;previous?.controller.abort();}
- let view:View=Object.freeze({...base,scopeKey:0,stage:'signed-out'});const observers=new Set<()=>void>();
+ let view:View=Object.freeze({...base,staffCompanies:deps.staffCompanies,scopeKey:0,stage:'signed-out'});const observers=new Set<()=>void>();
  const removedPreviews=new Set<string>();
  const previewKey=(co:string,cv:string,id:string)=>co+'/'+cv+'/'+id;
  const removedInConversation=new Set<string>();
@@ -65,7 +65,7 @@ export function createMembershipHost(deps:{patientStore?:CompanyPreferenceStore;
  const hasRole=(co:string,role:'patient'|'staff'|'manager')=>view.members.some(m=>m.companyId===co&&m.role===role&&m.state==='active');
  function join<T>(before:readonly T[],rows:readonly T[],key:(row:T)=>string){const seen=new Set(before.map(key));if(before.length+rows.length>maxRows||rows.some(r=>seen.has(key(r))))return null;return Object.freeze([...before,...rows]);}
  async function memberPage(captured:Api,bound:MembershipLease,epoch:number,task:AbortController,more:boolean){
-  const cursor=more?view.memberCursor:null;if(more&&!cursor)return false;
+  let cursor=more?view.memberCursor:null;if(more&&!cursor)return false;
   const reader=employerReader;
   let owner:HintOwner|null=null,accepted=false;
   const ownsPage=()=>current(epoch,captured,bound)&&job===task&&!task.signal.aborted;
@@ -87,14 +87,25 @@ export function createMembershipHost(deps:{patientStore?:CompanyPreferenceStore;
     if(view.staffEmployer!==unknownEmployer)publish({staffEmployer:unknownEmployer});
    }
    if(!ownsPage())return false;
-   const result=await captured.myMemberships(cursor,task.signal);if(!ownsPage())return false;
-   if(!result.ok){publish({...base,staffEmployer:reader?unknownEmployer:undefined,scopeKey:view.scopeKey+1,stage:'unavailable',busy:true,notice:'unavailable'});return false;}
-   const rows=join(more?view.members:empty,result.value.items,m=>m.companyId+':'+m.role);if(!rows){publish({notice:'capacity'});return false;}
+   let rows:readonly OwnMembership[]=more?view.members:empty;
+   do {
+    const result=await captured.myMemberships(cursor,task.signal);
+    if(!ownsPage())return false;
+    if(!result.ok){publish({...base,staffEmployer:reader?unknownEmployer:undefined,scopeKey:view.scopeKey+1,stage:'unavailable',busy:true,notice:'unavailable'});return false;}
+    const merged=join(rows,result.value.items,m=>m.companyId+':'+m.role);
+    if(!merged){
+     if(deps.staffCompanies==='directory-v1')publish({...base,scopeKey:view.scopeKey+1,stage:'unavailable',busy:true,notice:'capacity'});
+     else publish({notice:'capacity'});
+     return false;
+    }
+    rows=merged;
+    cursor=result.value.nextCursor;
+   } while(deps.staffCompanies==='directory-v1' && cursor!==null);
    accepted=true;if(owner)owner.accepted=true;
    // Only the primary authorized directory controls readiness. Unknown stays
    // conservative for staff requests until this exact hint completes.
-   const patientDefault=deps.patientStore?patientCompanyPreference(deps.patientStore,bound.userId,rows,!result.value.nextCursor):null;
-   publish({stage:'ready',directoryLoaded:true,patientDefault,members:rows,memberCursor:result.value.nextCursor,staffEmployer:owner?.value});return true;
+   const patientDefault=deps.patientStore?patientCompanyPreference(deps.patientStore,bound.userId,rows,!cursor):null;
+   publish({stage:'ready',directoryLoaded:true,patientDefault,members:rows,memberCursor:cursor,staffEmployer:owner?.value});return true;
   }finally{task.signal.removeEventListener('abort',abortEmployer);if(!accepted&&owner&&employerHint===owner)cancelEmployerHint();}
  }
  async function reload(more=false){const captured=api,bound=lease,epoch=version;if(!captured||!bound||!current(epoch,captured,bound))return false;const task=begin('read');if(!task)return false;
@@ -118,8 +129,8 @@ export function createMembershipHost(deps:{patientStore?:CompanyPreferenceStore;
    do{
     if(!live())return 'cancelled';const result=await captured.myMemberships(cursor,task.signal);if(!live())return 'cancelled';if(!result.ok)return failed();
     if(rows.length+result.value.items.length>maxRows)return failed();rows.push(...result.value.items);cursor=result.value.nextCursor;
-    member=result.value.items.find(m=>m.companyId===expected.companyId&&m.role===expected.kind);
-   }while(!member&&cursor!==null);
+    member??=result.value.items.find(m=>m.companyId===expected.companyId&&m.role===expected.kind);
+   }while(cursor!==null&&(!member||deps.staffCompanies==='directory-v1'));
    if(!member||member.state!=='active'||expected.kind==='patient'&&member.conversationId!==expected.conversationId)return 'denied';
    let context:MemberContext=Object.freeze({companyId:member.companyId,companyName:member.name,conversationId:expected.conversationId,kind:expected.kind});
    if(expected.kind==='staff'){
@@ -133,7 +144,7 @@ export function createMembershipHost(deps:{patientStore?:CompanyPreferenceStore;
   }catch{return live()?failed():'cancelled';}finally{signal.removeEventListener('abort',abort);finish(task);}
  }
  function sync(){if(disposed)return;if(paused){if(view.stage!=='paused')reset('paused');return;}const bound=enabled();if(bound===lease&&api)return;if(!bound){const stage=deps.auth.snapshot().status==='authenticated'?'registration':'signed-out';if(lease||api||view.stage!==stage)reset(stage);return;}
-  const activation=version+1;reset('ready');if(disposed||paused||version!==activation||enabled()!==bound)return;lease=bound;const epoch=version;api=createMembershipDirectory({rpc:bound.membership,current:()=>!disposed&&!paused&&epoch===version&&lease===bound&&enabled()===bound,schedule:deps.schedule,timeoutMs:deps.timeoutMs});const employerRpc=bound.staffEmployer;if(employerRpc)employerReader=createStaffEmployerReader({rpc:async signal=>{
+  const activation=version+1;reset('ready');if(disposed||paused||version!==activation||enabled()!==bound)return;lease=bound;const epoch=version;api=createMembershipDirectory({rpc:bound.membership,current:()=>!disposed&&!paused&&epoch===version&&lease===bound&&enabled()===bound,schedule:deps.schedule,timeoutMs:deps.timeoutMs});const employerRpc=deps.staffCompanies==='directory-v1'?undefined:bound.staffEmployer;if(employerRpc)employerReader=createStaffEmployerReader({rpc:async signal=>{
    // One unresolved raw hint per host, even across timeout/foreground/lease
    // changes. This is admission only, never cached data from another lease.
    if(employerRpcPending||signal.aborted)return{data:null,error:{code:'UNAVAILABLE'}};
@@ -332,7 +343,7 @@ snapshot:()=>view,subscribe:(f:()=>void)=>{observers.add(f);return()=>{observers
   // UUID entry is presentation only; the existing bound mutation/backend
   // still authorizes the immediate patient link independently of search.
   linkPatientFromEntry:(co:string)=>uuid(co)?mutate((a,s)=>a.linkPatient(co,s)):Promise.resolve(false),
-  requestStaff:(co:string)=>{if(!view.results.some(c=>c.companyId===co))return Promise.resolve(false);if(!staffRequestPolicy(view.members,view.memberCursor!==null,co,view.staffEmployer).allowed){publish({notice:'staff-request-blocked'});return Promise.resolve(false);}return mutate((a,s)=>a.requestStaff(co,s));},
+  requestStaff:(co:string)=>{if(!view.results.some(c=>c.companyId===co))return Promise.resolve(false);if(!staffRequestPolicy(view.members,view.memberCursor!==null||(view.staffCompanies==='directory-v1'&&!view.directoryLoaded),co,view.staffEmployer,view.staffCompanies).allowed){publish({notice:'staff-request-blocked'});return Promise.resolve(false);}return mutate((a,s)=>a.requestStaff(co,s));},
   acceptStaffInvite:(id:string,token:string)=>mutate((a,s)=>a.acceptStaffInvite(id,token,s)),
   approveStaff:(user:string)=>view.managedCompany&&view.staff.some(s=>s.userId===user&&s.state==='pending')?mutate((a,s)=>a.approveStaff(view.managedCompany!,user,s)):Promise.resolve(false),
   revokeStaff:(user:string)=>view.managedCompany&&view.staff.some(s=>s.userId===user&&s.state==='active')?mutate((a,s)=>a.revokeStaff(view.managedCompany!,user,s)):Promise.resolve(false),

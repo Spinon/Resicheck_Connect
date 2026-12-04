@@ -11,9 +11,10 @@ type Layout = {
   Status: React.ComponentType<{children: React.ReactNode}>;
 };
 
-export function ExperienceEntryView({layout: {Panel, Action, Status}, accountId, directory, adminReady, selection, requireChoice, onAdmin, onCompanies, onLink,
+export function ExperienceEntryView({layout: {Panel, Action, Status}, accountId, directory, adminReady, selection, requireChoice, staffSelection, onAdmin, onCompanies, onLink,
   onSettings, onChat, onInbox, onTeam, onMore, onRetry}: {
   requireChoice?: boolean;
+  staffSelection?: boolean;
   selection?: {previous?: Experience; remember: (value: Experience) => void};
   layout: Layout; accountId: string; directory: Directory; adminReady: boolean; onAdmin?: () => void;
   onCompanies: () => void; onLink: () => void; onSettings: () => void;
@@ -45,13 +46,18 @@ export function ExperienceEntryView({layout: {Panel, Action, Status}, accountId,
   if (result.state === 'unlinked') return <Panel title="Sua conta">
     <Action label="Vincular empresa" icon="company" onClick={onLink}/>{settings}
   </Panel>;
-  if (result.state === 'choose') return <Panel title="Como deseja entrar?">
-    {result.choices.map(choice => <Action key={choice.role + '/' + choice.companyId}
-      icon={choice.role === 'platform-admin' ? 'user' : 'company'}
-      label={choice.companyName ? labels[choice.role] + ' · ' + choice.companyName : labels[choice.role]}
-      onClick={() => remember(choice)}/>)}
-    {settings}
-  </Panel>;
+  if (result.state === 'choose') {
+    const staffOnly=staffSelection && result.choices.some(choice=>choice.role==='staff');
+    const choices=staffOnly?result.choices.filter(choice=>choice.role==='staff'):result.choices;
+    const choosingCompany=directory.staffCompanies==='directory-v1' && choices.every(choice=>choice.role==='staff');
+    return <Panel title={choosingCompany?'Por qual empresa deseja atender?':'Como deseja entrar?'}>
+      {choices.map(choice => <Action key={choice.role + '/' + choice.companyId}
+        icon={choice.role === 'platform-admin' ? 'user' : 'company'}
+        label={choice.companyName ? labels[choice.role] + ' · ' + choice.companyName : labels[choice.role]}
+        onClick={() => remember(choice)}/>)}
+      {settings}
+    </Panel>;
+  }
 
   const experience = result.experience;
   const company = experience.companyId;

@@ -36,3 +36,13 @@ O ensaio começa com o índice original e confirma a recusa do segundo pedido. N
 - **Reversão.** Antes de qualquer vínculo duplo, reverter a transação restaura a regra original. Após duplos válidos, fechar novas admissões e manter leitura e revogação por empresa. Só recriar o índice quando a contagem de usuários com mais de um vínculo ativo de funcionário for zero. Preservar os vínculos e a auditoria durante a transição.
 
 Aceite ainda pendente em Web/APK com sessão real, troca com conversa aberta, link secreto e catálogo integrado de moderação. A medição local não cobre o Supabase hospedado, JWT real ou compatibilidade de instalação com os proprietários hospedados.
+
+## Cliente Web de teste — 4 de dezembro
+
+A composição interna `createActiveExperienceWebRoot('directory-v1')` habilita a leitura paginada de `my_connect_memberships` para a sessão atual. O seletor aguarda o fim da paginação e oferece as empresas disponíveis com papel funcionário ativo. O limite local continua em 1.000 linhas. Falha de leitura ou excesso de linhas impede a seleção. Uma empresa indisponível no diretório não é destino de atendimento. O modo padrão conserva a consulta singular e a paginação manual. O pedido e a aprovação seguem sujeitos às regras do servidor instalado.
+
+No Chromium local, uma conta sintética em Oficina Norte pediu vínculo com Oficina Sul. Durante a pendência, houve zero leituras da caixa de Sul. Após a aprovação na fixture, a ação **Trocar empresa de atendimento** percorreu Norte → Sul → Norte → Sul com duas conversas distintas. Cada rascunho reapareceu apenas na conversa original. Houve zero envios e zero consultas ao empregador singular no modo plural. O controle padrão fez uma consulta singular. A jornada usou o componente Web e o controlador de conversa reais com transporte de sessão e RPCs simulados. O ensaio PostgreSQL da seção anterior cobre a autorização de pedido e aprovação separadamente.
+
+Regressão do diretório: `node --experimental-strip-types --test apps/mobile/tests/staff-companies-directory.test.ts apps/mobile/tests/active-experience.test.ts`. A fixture inclui 11 linhas em duas páginas, pendências, falha na segunda página e a composição singular.
+
+Pendências distintas: integrar a seleção no Android, comprovar o aceite do link de convite usado no app, e revogar o vínculo da conversa aberta com a outra empresa ainda válida. A prova combinada do bloqueio do próprio atendimento também aguarda a composição dos candidatos. Manter a ativação coordenada com o servidor e com a atualização dos clientes antigos.
