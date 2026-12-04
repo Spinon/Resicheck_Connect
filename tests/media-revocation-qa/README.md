@@ -32,3 +32,13 @@ O banco contém uma fotografia de teste do estado de uma mensagem já publicada,
 | Retorno do resolvedor de contexto | Estado `choose`, somente Sul disponível. Zero consultas à conversa de Sul até a escolha explícita. Depois da escolha, uma consulta retorna HTTP 200 e somente a conversa de Sul. |
 
 O executor confere a remoção dos contêineres pelo identificador exclusivo da execução.
+
+## Como o cliente trata a recusa
+
+No SQL ensaiado, `private.image_catalog_authorize` verifica a habilitação de mídia da empresa, a sessão e o acesso à conversa. O bloco `EXCEPTION WHEN OTHERS` converte tanto a recusa explícita quanto falhas internas capturadas em `P0001` com a mesma mensagem. A RPC pública repassa o resultado. O executor da função Edge descarta o corpo das respostas de erro da RPC e o handler retorna 503. A causa da recusa do teste é conhecida pela revogação observada no banco. O código de erro isolado não identifica essa causa.
+
+No transporte do cliente, o teste focal abaixo verifica uma única requisição de leitura para 401, 403, 404 e 503. Apenas 409 permite repetição automática por ocupação da função. Uma nova ação manual no balão pode iniciar outra leitura enquanto a tela estiver disponível.
+
+`node --test --test-name-pattern="persistent conflict" apps/mobile/tests/image-read-busy.test.ts`
+
+Para apresentar uma negativa definitiva, a RPC precisa emitir um identificador estável e exclusivo de acesso negado no ramo que concluiu a verificação, antes da resolução de qualquer anexo. Falhas internas devem continuar distinguíveis em todo o caminho até o cliente. O mapeamento futuro deve ter um controle de falha operacional e devolver a mesma resposta pública independentemente da existência do anexo.

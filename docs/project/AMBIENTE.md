@@ -1,5 +1,9 @@
 # Connect: current context
 
+## 04/12/2026 — Resposta da leitura após perda de acesso
+
+A RPC de autorização de imagem devolve o mesmo P0001 para a recusa de escopo e para falhas internas capturadas. A função Edge preserva o 503. O teste focal do transporte passou e confirmou uma só tentativa automática de leitura para 403, 404 e 503. A distinção para a interface depende de um sinal específico no contrato SQL. [Contrato, teste e critério para alterar o comportamento](../../tests/media-revocation-qa/README.md#como-o-cliente-trata-a-recusa).
+
 ## 04/12/2026 — Leitura de uma foto antes e depois de revogar Norte
 
 A [prova integrada em Docker](../../tests/media-revocation-qa/README.md) usou uma sessão GoTrue de funcionário, um único catálogo PostgreSQL de vínculos, PostgREST, Edge e Storage S3 reais. O cliente do candidato abriu o PNG de 77 bytes em Norte e conferiu seu SHA-256. O gestor revogou Norte pela RPC normal, gerando um evento de auditoria. Na mesma sessão, a nova leitura recebeu 24 bytes de erro JSON e zero bytes de imagem. A RPC recusou a autorização com P0001 e houve apenas um GET assinado ao Storage em toda a jornada. Sul só recebeu consulta após seleção explícita e abriu com HTTP 200.
