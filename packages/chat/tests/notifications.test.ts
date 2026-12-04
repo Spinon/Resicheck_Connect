@@ -142,3 +142,13 @@ test('preview byte budget suppresses oversized selected payload without truncati
   assert.equal(buildNotification(fixture(), principal(), { ...event, message }, { ...prefs, privacy:4 }, now), null);
   assert.deepEqual(buildNotification(fixture(), principal(), { ...event, message }, prefs, now), { app:'ResiCheck Connect' });
 });
+test('a staff member receives no notification for their own attendance in that company at any privacy level', () => {
+  const base = fixture();
+  const db: Snapshot = {...base, memberships: [...base.memberships,
+    {userId:'patient-a', companyId:'company-a', role:'staff', state:'active'}]};
+  for (const privacy of [1,2,3,4]) {
+    assert.equal(buildNotification(db, principal(), event, {...prefs, privacy}, now), null);
+  }
+  assert.ok(buildNotification(db, principal(), {...event, companyId:'company-b', messageId:'message-b'}, prefs, now));
+  assert.ok(buildNotification(db, principal('staff-a'), event, prefs, now));
+});

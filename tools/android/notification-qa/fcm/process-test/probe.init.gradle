@@ -1,0 +1,24 @@
+// Opt-in only for the already prepared disposable Android fixture.
+gradle.beforeProject { p ->
+    if (p.path == ':app') p.plugins.withId('com.android.application') {
+        p.androidComponents.finalizeDsl { dsl ->
+            if (dsl.namespace != 'com.resicheck.connect.qa.app271local' ||
+                dsl.defaultConfig.applicationId != 'com.resicheck.connect.pendingonlineqa')
+                throw new GradleException('Isolated QA app required')
+            dsl.defaultConfig.applicationId += '.coldprobe'
+            def kit = new File(p.property('coldProbeKit'))
+            def original = p.file('src/main/AndroidManifest.xml').getText('UTF-8')
+            def manifest = new File(p.layout.buildDirectory.get().asFile, 'coldprobe-manifest/AndroidManifest.xml')
+            manifest.parentFile.mkdirs()
+            manifest.setText(original.replace('<application ', '<application android:testOnly="true" ')
+                .replace('</application>', '''
+                <provider android:name="com.google.firebase.provider.FirebaseInitProvider"
+                    android:authorities="${applicationId}.firebaseinitprovider" tools:node="remove"/>
+                <receiver android:name="com.resicheck.connect.notifications.Probe" android:exported="true"
+                    android:permission="android.permission.DUMP"/></application>'''), 'UTF-8')
+            dsl.sourceSets.main.manifest.srcFile(manifest)
+            dsl.sourceSets.main.java.srcDir(kit)
+        }
+        p.tasks.configureEach { if (it.name == 'processReleaseGoogleServices') it.enabled = false }
+    }
+}

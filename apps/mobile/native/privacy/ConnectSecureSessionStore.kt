@@ -23,11 +23,17 @@ import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONException
 import org.json.JSONObject
 
+interface ConnectSessionAccess {
+  fun claim(): ConnectSecureSessionStore.Claim
+  fun save(expectedEpoch: Long, record: ConnectSecureSessionStore.Record): Boolean
+  fun clear(expectedEpoch: Long): Boolean
+}
+
 /** Internal refresh credential store. No password, access JWT, profile or chat
  * data belongs here. Claims fence old React owners; every accepted mutation is
  * synchronous/confirmed on disk. This backend has no React or network dependency.
  * Single default application process only; not a multiprocess SharedPrefs API. */
-class ConnectSecureSessionStore(context: Context) {
+class ConnectSecureSessionStore(context: Context) : ConnectSessionAccess {
   companion object {
     const val PROJECT_REF = "ibdlvlwdzmsrbqadrudb"
     const val PREFERENCES_NAME = "connect_secure_session_v1"
@@ -159,7 +165,7 @@ class ConnectSecureSessionStore(context: Context) {
     finally { plain?.fill(0) }
   }
 
-  fun claim(): Claim = synchronized(gate) {
+  override fun claim(): Claim = synchronized(gate) {
     ready()
     val acquired = next(epoch())
     val record = try { decodeRecord() } catch (_: CorruptRecord) {
@@ -171,7 +177,7 @@ class ConnectSecureSessionStore(context: Context) {
     committed(preferences.edit().putLong(EPOCH, acquired))
     Claim(acquired, record)
   }
-  fun save(expectedEpoch: Long, record: Record): Boolean = synchronized(gate) {
+  override fun save(expectedEpoch: Long, record: Record): Boolean = synchronized(gate) {
     ready()
     if (expectedEpoch < 1L || expectedEpoch > MAX_EPOCH) throw InvalidInput()
     if (epoch() != expectedEpoch) return@synchronized false
@@ -189,7 +195,7 @@ class ConnectSecureSessionStore(context: Context) {
       true
     } finally { plain.fill(0) }
   }
-  fun clear(expectedEpoch: Long): Boolean = synchronized(gate) {
+  override fun clear(expectedEpoch: Long): Boolean = synchronized(gate) {
     ready()
     if (expectedEpoch < 1L || expectedEpoch > MAX_EPOCH) throw InvalidInput()
     val current = epoch()
