@@ -1,3 +1,4 @@
+import {ownChatMembership} from './own-chat-membership.ts';
 import {patientCompanyPreference,type CompanyPreferenceStore} from './patient-company-preference.ts';
 import type {InboxCursor} from '../../../packages/chat-client/src/recent-inbox.ts';
 import {createMembershipDirectory,type MembershipRpc,type OwnMembership,type CompanyPublic,type MemberCursor,type ManagedStaff,type StaffConversation} from '../../../packages/chat-client/src/membership-directory.ts';
@@ -130,12 +131,12 @@ export function createMembershipHost(deps:{staffCompanies?:'directory-v1';patien
     if(!live())return 'cancelled';const result=await captured.myMemberships(cursor,task.signal);if(!live())return 'cancelled';if(!result.ok)return failed();
     if(rows.length+result.value.items.length>maxRows)return failed();rows.push(...result.value.items);cursor=result.value.nextCursor;
     member??=result.value.items.find(m=>m.companyId===expected.companyId&&m.role===expected.kind);
-   }while(cursor!==null&&(!member||deps.staffCompanies==='directory-v1'));
-   if(!member||member.state!=='active'||expected.kind==='patient'&&member.conversationId!==expected.conversationId)return 'denied';
+   }while(cursor!==null&&(!member||deps.staffCompanies==='directory-v1'||expected.kind==='patient'&&cursor.companyId<=expected.companyId));
+   if(!member||member.state!=='active'||expected.kind==='patient'&&ownChatMembership(rows,expected.companyId,cursor)?.conversationId!==expected.conversationId)return 'denied';
    let context:MemberContext=Object.freeze({companyId:member.companyId,companyName:member.name,conversationId:expected.conversationId,kind:expected.kind});
    if(expected.kind==='staff'){
     let after:string|null=null,seen=0,row:StaffConversation|undefined;
-    do{if(!live())return 'cancelled';const result=await captured.inbox(member.companyId,after,task.signal);if(!live())return 'cancelled';if(!result.ok)return failed();seen+=result.value.items.length;if(seen>maxRows)return failed();row=result.value.items.find(item=>item.conversationId===expected.conversationId);after=result.value.nextCursor;}while(!row&&after!==null);
+    do{if(!live())return 'cancelled';const result=await captured.inbox(member.companyId,after,task.signal);if(!live())return 'cancelled';if(!result.ok)return failed();seen+=result.value.items.length;if(seen>maxRows)return failed();row=result.value.items.find(item=>item.conversationId===expected.conversationId&&item.patientId!==bound.userId);after=result.value.nextCursor;}while(!row&&after!==null);
     if(!row)return 'denied';context=Object.freeze({...context,clientName:row.displayName});
    }
    if(!live())return 'cancelled';job=null;jobKind=null;
@@ -184,7 +185,7 @@ export function createMembershipHost(deps:{staffCompanies?:'directory-v1';patien
    const result=q!==''?await captured.searchInbox(co,q,cursor as InboxCursor|null,task.signal):deps.recentInbox===true?await captured.recentInbox(co,cursor as InboxCursor|null,task.signal):await captured.inbox(co,cursor as string|null,task.signal);
    if(!owns()||view.inboxCompany!==co)return false;
    if(!result.ok){publish({inbox:empty,inboxCursor:null,inboxSearchState:result.code==='INVALID_INPUT'?'invalid':'failed',notice:null});return false;}
-   let incoming:readonly StaffConversation[]=result.value.items;
+   let incoming:readonly StaffConversation[]=result.value.items.filter(row=>row.patientId!==bound.userId);
    if(deps.inboxUnread===true&&incoming.length){const counts=await captured.unreadCounts(co,incoming.map(row=>row.conversationId),task.signal);if(!owns()||view.inboxCompany!==co)return false;if(counts.ok)incoming=incoming.map((row,i)=>Object.freeze({...row,unreadCount:counts.value[i].unreadCount}));else publish({notice:'read-unavailable'});}
    const pageRows=more&&deps.recentInbox===true?incoming.filter(row=>!view.inbox.some(existing=>existing.conversationId===row.conversationId)):incoming;
    const rows=join(more?view.inbox:empty,pageRows,c=>c.conversationId);if(!rows){publish({notice:'capacity'});return false;}
@@ -217,7 +218,7 @@ export function createMembershipHost(deps:{staffCompanies?:'directory-v1';patien
     const result=query!==''?await captured!.searchInbox(company!,query,null,signal):await captured!.recentInbox(company!,null,signal);
     if(signal.aborted||!valid())return 'stale' as const;
     if(!result.ok)return unavailable();
-    if(fingerprint(result.value.items)!==baseline||result.value.hasMore!==hadMore)return 'changed' as const;
+    if(fingerprint(result.value.items.filter(row=>row.patientId!==bound!.userId))!==baseline||result.value.hasMore!==hadMore)return 'changed' as const;
     if(deps.inboxUnread===true&&rows.length){
      const ids=rows.map(row=>row.conversationId).join(','),rotation=badgeRotation;
      const start=rotation?.epoch===epoch&&rotation.company===company&&rotation.query===query&&rotation.ids===ids&&rotation.next<rows.length?rotation.next:0;
@@ -353,7 +354,7 @@ snapshot:()=>view,subscribe:(f:()=>void)=>{observers.add(f);return()=>{observers
    if(!selected)return false;
    publish({patientDefault:selected});return true;
   },
-  selectPatient:(co:string)=>{if(!api||!lease||!current(version,api,lease)||job)return false;const m=view.members.find(m=>m.companyId===co&&m.role==='patient'&&m.state==='active'&&m.conversationId);if(!m)return false;publish({searchState:'idle',context:Object.freeze({companyId:co,companyName:m.name,conversationId:m.conversationId!,kind:'patient'}),managedCompany:null,staff:empty,staffCursor:null,inboxCompany:null,inboxUnreadEnabled:false,inboxOnlyUnread:false,inboxQuery:'',inboxSearchEnabled:false,inboxSearchState:'idle',inbox:empty,inboxCursor:null});return true;},
+  selectPatient:(co:string)=>{if(!api||!lease||!current(version,api,lease)||job)return false;const m=ownChatMembership(view.members,co,view.memberCursor);if(!m)return false;publish({searchState:'idle',context:Object.freeze({companyId:co,companyName:m.name,conversationId:m.conversationId!,kind:'patient'}),managedCompany:null,staff:empty,staffCursor:null,inboxCompany:null,inboxUnreadEnabled:false,inboxOnlyUnread:false,inboxQuery:'',inboxSearchEnabled:false,inboxSearchState:'idle',inbox:empty,inboxCursor:null});return true;},
   selectConversation:(id:string)=>{if(!api||!lease||!current(version,api,lease)||job||!view.inboxCompany||!hasRole(view.inboxCompany,'staff'))return false;const row=view.inbox.find(c=>c.conversationId===id),m=view.members.find(m=>m.companyId===view.inboxCompany);if(!row||!m)return false;publish({searchState:'idle',context:Object.freeze({companyId:row.companyId,companyName:m.name,conversationId:row.conversationId,kind:'staff',clientName:row.displayName})});return true;},
   suspend:()=>{if(disposed)return;paused=true;reset('paused');},resume:()=>{if(disposed)return;paused=false;sync();},signOut:()=>deps.auth.signOut(),
   dispose:()=>{if(disposed)return;disposed=true;invalidate();unsubAuth();unsubGate();view=Object.freeze({...base,scopeKey:view.scopeKey+1,stage:'signed-out'});for(const f of [...observers])try{f();}catch{}observers.clear();},

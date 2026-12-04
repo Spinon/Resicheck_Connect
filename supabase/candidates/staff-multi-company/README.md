@@ -101,3 +101,11 @@ node supabase/candidates/staff-multi-company/invite/verify.mjs <caminho-do-arqui
 ```
 
 O driver verifica o hash antes de instalar SQL, inicia um cluster de loopback por cenário e os encerra ao final. As funções de emissão e aceite, o índice legado e a auditoria são reais. O navegador usa sessão, transporte e compartilhamento de QA, com a navegação restrita ao bundle local. Esta rodada exercitou a Web e os testes do contrato comum de convites; a abertura do link pelo Android instalado fica para a rodada nativa.
+
+### APP-016 — atendimento próprio e novo pedido após revogação
+
+O cliente considera todos os papéis da empresa antes de oferecer, selecionar ou restaurar a conversa própria. Se a página termina entre cliente e funcionário, a seleção aguarda os vínculos restantes e a restauração lê a página seguinte. A caixa de funcionário conserva os atendimentos de outros clientes. A busca indica quando o vínculo de funcionário foi revogado e desabilita o pedido.
+
+Teste local pela API de navegação e pelos componentes compartilhados de Web e Android, com transporte sintético. Em Norte havia cliente e funcionário ativos. Em Sul havia cliente ativo e funcionário revogado. O Chromium mostrou a entrada de atendimentos de Norte e o chat próprio de Sul, omitiu o chat próprio de Norte e apresentou o motivo da revogação em Sul, com o pedido desabilitado e zero chamadas de escrita. No controlador, a restauração de Norte foi recusada e a de Sul funcionou nas composições singular e plural. Não houve execução nativa nesta revisão.
+
+Regressões reproduzíveis: `node --test apps/mobile/tests/own-chat-membership.test.ts apps/mobile/tests/staff-companies-directory.test.ts apps/mobile/tests/membership-invite-flow.test.mjs`. A capacidade plural continua desligada na composição padrão.

@@ -1,3 +1,4 @@
+import {ownChatMembership} from '../src/own-chat-membership.ts';
 import React, {useLayoutEffect, useState} from 'react';
 import {resolveActiveExperience, type Experience} from '../src/active-experience.ts';
 import type {ConnectIconName} from '../src/ConnectIcon.tsx';
@@ -61,9 +62,7 @@ export function ExperienceEntryView({layout: {Panel, Action, Status}, accountId,
 
   const experience = result.experience;
   const company = experience.companyId;
-  const ownChat = company !== null && directory.members.some(m => m.companyId === company &&
-    m.role === 'patient' && m.state === 'active' && m.conversationId) &&
-    !directory.members.some(m => m.companyId === company && m.role === 'staff' && m.state === 'active');
+  const ownChat = company !== null && !!ownChatMembership(directory.members, company, directory.memberCursor);
   return <Panel title={labels[experience.role]} description={experience.companyName ?? undefined}>
     {experience.role === 'platform-admin' && onAdmin && <Action label="Abrir administração"
       icon="team" onClick={onAdmin}/>}

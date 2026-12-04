@@ -1,3 +1,4 @@
+import {ownChatMembership} from './own-chat-membership.ts';
 import {createPatientCompanyReader,type PatientCompanyRpc} from '../../../packages/chat-client/src/patient-company-entry.ts';
 import type {CompanyPublic} from '../../../packages/chat-client/src/membership-directory.ts';
 import type {AccessLease,AuthView} from '../../../packages/session/src/auth-controller.ts';
@@ -48,6 +49,7 @@ export function createPatientCompanyEntryHost(deps:{auth:{snapshot:()=>AuthView;
   begin(id:unknown){clear();if(closed||paused||!uuid(id)){if(!closed)publish('unavailable');return false;}intent=id;publish('waiting-profile');sync();return true;},
   async link(){const c=capture,company=view.company;if(!c||!company||view.stage!=='preview'||attempted||!owns(c))return false;attempted=true;publish('linking',company,true);if(!owns(c)){if(capture===c)clear();return false;}try{const linked=await deps.members.linkPatientFromEntry(company.companyId);if(!owns(c))return false;const recovered=linked&&await recover(c,false);if(!owns(c))return false;publish(recovered?'linked':'recovery',company);return recovered;}catch{if(owns(c))publish('recovery',company);return false;}},
   async recover(){const c=capture,company=view.company;if(!c||!company||view.stage!=='recovery'||view.busy||!owns(c))return false;publish('recovery',company,true);try{const ok=await recover(c,true);if(owns(c))publish(ok?'linked':'recovery',company);return ok;}catch{if(owns(c))publish('recovery',company);return false;}},
+  canOpenChat(){const m=deps.members.snapshot();return view.stage==='linked'&&!!intent&&!!ownChatMembership(m.members,intent,m.memberCursor);},
   open(){const c=capture,id=intent;if(!c||!id||view.stage!=='linked'||!owns(c)||!found(c)||!owns(c))return false;return deps.members.selectPatient(id);},
   cancel:clear,suspend(){paused=true;clear();},resume(){if(closed)return;paused=false;sync();},dispose(){if(closed)return;for(const stop of stops)stop();clear();closed=true;listeners.clear();},
  });

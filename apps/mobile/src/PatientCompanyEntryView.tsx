@@ -14,7 +14,7 @@ export function PatientCompanyEntryView({host}:{host:Host}){
   {v.company&&<View style={{padding:16,borderWidth:1,borderColor:'#C9DCD0',borderRadius:12,gap:10}}><Text style={{fontSize:21,fontWeight:'600'}}>{v.company.name}</Text><Text style={{fontSize:17}}>{v.company.address}</Text><Text style={{fontSize:17}}>{v.company.phone}</Text></View>}
   {v.stage==='preview'&&<><Text style={{fontSize:17}}>Consultar a empresa ainda não cria um vínculo.</Text>{button('Vincular como cliente',()=>{void host.link();})}</>}
   {v.stage==='linking'&&<Text accessibilityLiveRegion="polite" style={{fontSize:17}}>Confirmando seu vínculo de cliente. Sair desta entrada não desfaz um pedido já enviado.</Text>}
-  {v.stage==='linked'&&<><Text accessibilityLiveRegion="polite" style={{fontSize:17}}>Vínculo de cliente ativo.</Text>{button('Abrir minha conversa',()=>{host.open();})}</>}
+  {v.stage==='linked'&&<><Text accessibilityLiveRegion="polite" style={{fontSize:17}}>Vínculo de cliente ativo.</Text>{host.canOpenChat()&&button('Abrir minha conversa',()=>{host.open();})}</>}
   {v.stage==='recovery'&&<><Text accessibilityLiveRegion="polite" style={{fontSize:17}}>Não foi possível confirmar seu vínculo. Recupere a situação antes de continuar. Esta ação não repete o pedido de vínculo.</Text>{button('Recuperar meu vínculo',()=>{void host.recover();},v.busy)}</>}
   {v.stage==='unavailable'&&<Text accessibilityLiveRegion="polite" style={{fontSize:17}}>Não foi possível consultar esta empresa. Volte aos seus vínculos e tente novamente.</Text>}
   {['linked','recovery'].includes(v.stage)&&<Text style={{fontSize:16}}>Fechar esta entrada não desfaz um pedido de vínculo já enviado.</Text>}

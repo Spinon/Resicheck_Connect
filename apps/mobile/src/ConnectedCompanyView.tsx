@@ -1,14 +1,15 @@
+import {ownChatMembership} from './own-chat-membership.ts';
 import {ConversationIdentity} from './ConversationIdentity.tsx';
 import React from 'react';
 import {Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
-import type {OwnMembership} from '../../../packages/chat-client/src/membership-directory.ts';
+import type {MemberCursor,OwnMembership} from '../../../packages/chat-client/src/membership-directory.ts';
 import {ConnectIcon} from './ConnectIcon.tsx';
 import {ConnectedAppBar} from './ConnectedSettingsView.tsx';
-export function ConnectedCompanyView({members,patientDefault,onSetDefault,onBack,onChat,onInbox,onTeam,onInviteStaff,onInviteClient,onManageStaffInvites,onManageClientInvites}:{members:readonly OwnMembership[];patientDefault?:string|null;onSetDefault?:()=>boolean;onBack:()=>void;onChat:()=>void;onInbox:()=>void;onTeam:()=>void;onInviteStaff?:()=>void;onInviteClient?:()=>void;onManageStaffInvites?:()=>void;onManageClientInvites?:()=>void}){
+export function ConnectedCompanyView({members,memberCursor=null,patientDefault,onSetDefault,onBack,onChat,onInbox,onTeam,onInviteStaff,onInviteClient,onManageStaffInvites,onManageClientInvites}:{members:readonly OwnMembership[];memberCursor?:MemberCursor|null;patientDefault?:string|null;onSetDefault?:()=>boolean;onBack:()=>void;onChat:()=>void;onInbox:()=>void;onTeam:()=>void;onInviteStaff?:()=>void;onInviteClient?:()=>void;onManageStaffInvites?:()=>void;onManageClientInvites?:()=>void}){
  const [saveFailed,setSaveFailed]=React.useState(false);
  const first=members[0],live=members.filter(m=>m.state==='active');
  const staffHere=live.some(m=>m.companyId===first?.companyId&&m.role==='staff');
- const canOpenOwnChat=!staffHere&&live.some(m=>m.companyId===first?.companyId&&m.role==='patient'&&m.conversationId);
+ const canOpenOwnChat=!!first&&!!ownChatMembership(members,first.companyId,memberCursor);
  const roles=[...new Set(live.map(m=>m.role==='manager'?'Gestor':m.role==='staff'?'Funcionário':'Cliente'))].join(' · ');
  return <View style={s.page}><ConnectedAppBar title="Empresa" onBack={onBack}/><ScrollView contentContainerStyle={s.content}>
   <View style={s.heading}><ConversationIdentity kind="company" name={first?.name??'Empresa'} size={56}/><View style={s.headingText}><Text accessibilityRole="header" numberOfLines={2} accessibilityLabel={first?.name} style={s.title}>{first?.name??'Empresa indisponível'}</Text>{!!roles&&<Text style={s.role}>{roles}</Text>}</View></View>

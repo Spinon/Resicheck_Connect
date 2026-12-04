@@ -1,3 +1,4 @@
+import {ownChatMembership} from './own-chat-membership.ts';
 import {ConversationIdentity} from './ConversationIdentity.tsx';
 import {AudioBusy} from './AudioControls.tsx';
 import {subscribeWindowAttention} from './window-attention-events.ts';
@@ -30,7 +31,7 @@ function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenS
    && (teamCompanyId === undefined || teamCompanyId === v.managedCompany)
    ? v.members.find(m => m.companyId === v.managedCompany && m.role === 'manager' && m.state === 'active')
    : undefined;
- const visibleMembers=v.members.filter(m=>screen==='conversations'?m.state==='active'&&(m.role==='staff'||m.role==='patient'&&!!m.conversationId):screen==='teams'?m.role==='manager'&&m.state==='active':true);
+ const visibleMembers=v.members.filter(m=>screen==='conversations'?m.state==='active'&&(m.role==='staff'||m.role==='patient'&&!!ownChatMembership(v.members,m.companyId,v.memberCursor)):screen==='teams'?m.role==='manager'&&m.state==='active':true);
  const cancelSearch=readOnly?null:host.bindSearchCancellation(v);
  const [confirmation,setConfirmation]=useState<Confirmation|null>(null),owned=useRef<Confirmation|null>(null),heading=useRef<React.ComponentRef<typeof Text>>(null);
  const live=!readOnly&&confirmation!==null&&confirmation.host===host&&v.stage==='ready'&&!v.busy&&v.scopeKey===confirmation.scopeKey
@@ -65,7 +66,7 @@ function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenS
  {!v.busy&&(screen==='conversations'?visibleMembers.length===0&&<Text accessibilityLiveRegion="polite" style={s.body}>{v.memberCursor?'Carregue mais empresas para encontrar suas conversas.':'Ainda não há conversas disponíveis. Consulte Empresas.'}</Text>:v.members.length===0&&<Text style={s.body}>Você ainda não tem vínculos nesta lista.</Text>)}
  <View style={screen==='conversations'?s.conversationChoices:s.rows}>{visibleMembers.map(m=>{
  const role=m.role==='patient'?'Cliente':m.role==='staff'?'Funcionário':'Gestor';
- const canOpen=m.state==='active'&&(m.role==='patient'?!!m.conversationId:m.role==='staff'||!readOnly&&m.role==='manager');
+ const canOpen=m.state==='active'&&(m.role==='patient'?(screen==='companies'&&onOpenCompany?!!m.conversationId:!!ownChatMembership(v.members,m.companyId,v.memberCursor)):m.role==='staff'||!readOnly&&m.role==='manager');
  const label=screen==='conversations'?(m.role==='staff'?'Abrir conversas de ':'Abrir conversa com ')+m.name:screen==='companies'&&onOpenCompany?'Abrir empresa '+m.name:m.role==='patient'?'Selecionar meu contexto em '+m.name:m.role==='staff'?'Ver atendimentos de '+m.name:'Gerenciar equipe de '+m.name;
  const open=()=>{if(screen==='conversations'){const current=host.snapshot();if(current.stage!=='ready'||current.busy||current.scopeKey!==v.scopeKey||!current.members.includes(m))return;}if(screen==='companies'&&onOpenCompany){onOpenCompany(m.companyId);return;}if(m.role==='patient'){const action=()=>{host.selectPatient(m.companyId);};if(requestNavigation)requestNavigation(action);else action();}else if(m.role==='staff'){if(onOpenInbox)onOpenInbox(m.companyId);else void host.loadInbox(m.companyId);}else if(!readOnly){if(onOpenTeam)onOpenTeam(m.companyId);else void host.loadTeam(m.companyId);}};
  const conversationChoice = screen === 'conversations';

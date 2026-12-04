@@ -55,9 +55,7 @@ export function AndroidExperienceEntry({app, navigation, selection, onEntered, r
       adminReady={ready} onAdmin={actions.onPlatformAdmin} onCompanies={()=>enter(()=>bound.go('companies'))}
       onLink={()=>enter(()=>bound.go('search'))} onSettings={()=>enter(()=>bound.go('settings'))}
       onChat={id=>enter(()=>{
-        const current = app.members.snapshot();
-        return !current.busy && !current.members.some(m=>m.companyId===id && m.role==='staff' && m.state==='active')
-          && app.members.selectPatient(id) && bound.go('conversations');
+        return app.members.selectPatient(id) && bound.go('conversations');
       })}
       onInbox={id=>enter(()=>openArea('inbox', id))} onTeam={id=>enter(()=>openArea('team', id))}
       onMore={()=>{void app.members.moreMemberships();}} onRetry={()=>{void app.members.reload();}}/>;

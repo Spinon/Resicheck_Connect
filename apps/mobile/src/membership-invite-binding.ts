@@ -5,7 +5,7 @@ import type{createConnectedMembershipManagement}from './connected-membership-man
 type App=ReturnType<typeof createConnectedMembershipManagement>;
 export type MembershipInviteOptions=Readonly<{protocol:'secret-v1';origin:string;randomFill?:(bytes:Uint8Array)=>void|Promise<void>;share:(url:string)=>Promise<void>}>;
 type Stage='idle'|'entry'|'waiting-login'|'waiting-profile'|'loading'|'issuer'|'review'|'busy'|'ready'|'accepted'|'revoked'|'uncertain'|'unavailable'|'paused'|'management';
-export type MembershipInviteView=Readonly<{revision:number;stage:Stage;mode:'issuer'|'receiver'|'management'|null;companyId:string|null;companyName:string|null;accountName:string;kind:MembershipLinkKind|null;expiresAt:string|null;items:readonly IssuedMembershipLink[];nextCursor:MembershipLinkCursor|null;notice:'share-failed'|'shared'|'operation-failed'|'unconfirmed'|'other-employer'|'check-employer'|null}>;
+export type MembershipInviteView=Readonly<{revision:number;stage:Stage;mode:'issuer'|'receiver'|'management'|null;companyId:string|null;companyName:string|null;accountName:string;kind:MembershipLinkKind|null;expiresAt:string|null;items:readonly IssuedMembershipLink[];nextCursor:MembershipLinkCursor|null;notice:'share-failed'|'shared'|'operation-failed'|'unconfirmed'|'other-employer'|'check-employer'|'revoked-staff'|null}>;
 const empty={items:Object.freeze([]) as readonly IssuedMembershipLink[],nextCursor:null,mode:null,companyId:null,companyName:null,accountName:'',kind:null,expiresAt:null,notice:null} as const;
 /** Presentation binding over one verified lease. No raw credentials or secret in snapshots.
  * Public company metadata is informational; only accept RPC validates/consumes the link. */
@@ -48,8 +48,10 @@ export function createMembershipInviteBinding(d:Readonly<{app:App;options:Member
  function blockedStaffInvite(){
   if(view.kind!=='staff'||!view.companyId)return false;
   const directory=app.members.snapshot();
-  if(directory.staffCompanies==='directory-v1')return false;
-  const {reason}=staffRequestPolicy(directory.members,directory.memberCursor!=null,view.companyId,directory.staffEmployer);
+  const {reason}=staffRequestPolicy(directory.members,directory.memberCursor!=null,view.companyId,directory.staffEmployer,directory.staffCompanies);
+  if(reason==='revoked'){
+   drop();emit('unavailable',{...empty,notice:'revoked-staff'});return true;
+  }
   // An invite can activate a pending membership or confirm a previous acceptance in this same company.
   if(reason!=='other-company'&&reason!=='incomplete'&&reason!=='unknown')return false;
   drop();emit('unavailable',{...empty,notice:reason==='other-company'?'other-employer':'check-employer'});return true;

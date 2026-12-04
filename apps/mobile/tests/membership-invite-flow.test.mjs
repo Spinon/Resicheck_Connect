@@ -32,6 +32,7 @@ function renderer(){
  function load(file){const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,m={exports:{}};new Function('require','module','exports',code)(name=>{
   if(name==='react')return hooks;if(name==='react-native')return rn;if(name==='react/jsx-runtime')return require(name);
   if(name.includes('ConnectedSettingsView'))return{ConnectedAppBar:({title,onBack})=>React.createElement('View',null,title,onBack&&React.createElement('Pressable',{accessibilityLabel:'Voltar',onPress:onBack}))};
+  if(name==='./own-chat-membership.ts')return load('apps/mobile/src/own-chat-membership.ts');
   if(name==='./ConversationIdentity.tsx')return load('apps/mobile/src/ConversationIdentity.tsx');
   if(name.includes('ConnectIcon'))return{ConnectIcon:()=>null};
   if(name.includes('AudioControls'))return{AudioBusy:({label})=>React.createElement('Text',null,label)};
