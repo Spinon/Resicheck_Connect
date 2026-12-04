@@ -7,9 +7,9 @@ const northChat='40000000-0000-4000-8000-000000000001', southChat='40000000-0000
 
 export function fixtureDatabase(db){
  const counters={revoked:false,southReads:0,denied:0};
- async function as(n,sql){
+ async function as(n,sql,expectedError){
   const claims={role:'authenticated',sub:actor(n),session_id:actor(n).replace(/^1/,'2'),exp:Math.floor(Date.now()/1000)+3600};
-  return (await db.sql('actor-'+n,`begin;set local role authenticated;set local request.jwt.claims='${JSON.stringify(claims)}';${sql};commit;`)).output.trim();
+  return (await db.sql('actor-'+n,`begin;set local role authenticated;set local request.jwt.claims='${JSON.stringify(claims)}';${sql};commit;`,expectedError)).output.trim();
  }
  async function setup({plural=true,approveSouth=true}={}){
   await db.sql('auth',await read('../../../tests/postgres-auth-fixture.sql'));

@@ -1,5 +1,9 @@
 # Connect: current context
 
+## 04/12/2026 - Leitor da 0.0.40 durante a transição de funcionário
+
+A consulta singular continuou retornando a Norte até a aprovação da Sul. Com os dois vínculos ativos, o leitor entregue retornou falha e o diretório e as caixas por empresa continuaram disponíveis no banco descartável. O ensaio de fechar as admissões preservou as linhas e a auditoria e manteve o índice antigo ausente. [Prova reproduzível e condição de reversão](../../supabase/candidates/staff-multi-company/README.md#compatibilidade-e-checklist-do-lote-integrado).
+
 ## 04/12/2026 — Segunda perda de foco durante a retomada da caixa Android
 
 O candidato guarda a empresa e os filtros da caixa durante duas perdas de foco enquanto o diretório recarrega. Ao voltar, confere a mesma sessão e rota e o vínculo ativo no diretório atualizado antes de consultar a caixa. As linhas visíveis são descartadas ao suspender.
