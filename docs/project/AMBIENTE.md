@@ -1,5 +1,23 @@
 # Connect: current context
 
+## 04/12/2026 — Revogação de funcionário com uma foto no chat aberto
+
+Inspeção do candidato integrado `2e50282e61a2`. A abertura de foto usa o POST autenticado `connect-image-transfer-v1/read`. A função Edge verifica a sessão, resolve o descritor da mensagem, lê o objeto privado usando GET S3 assinado nos cabeçalhos com a sessão do usuário e valida novamente o descritor antes de responder com os bytes. O cliente recebe PNG/JPEG. Na reabertura a partir do cache, o cliente reautoriza o descritor no servidor. A leitura de áudio no protocolo ativo usa seu próprio POST autenticado e revalida o descritor antes e depois da leitura. O cliente não recebe uma URL assinada reutilizável nesses caminhos. Ver [transporte da imagem](../../packages/chat-client/src/image-transfer.ts), [composição Edge](../../packages/chat/src/image-rpc-backend-factory.ts), [leitura privada](../../packages/chat/src/image-private-read.ts), [cache](../../apps/mobile/src/normal-conversation-images.ts) e [áudio](../../packages/chat-client/src/scoped-audio-transfer.ts).
+
+O chat aberto agenda polling HTTP a cada 10 s com timeout de 5 s. A sonda consulta o acesso à conversa antes e depois de buscar a última mensagem. A composição com imagens usa a projeção de histórico v3. Falha de revalidação fecha o contexto capturado. A entrada normal não assina Postgres Changes nem Broadcast, mesmo com Realtime listado na configuração local. Push Android tem transporte próprio. Ver [composição](../../apps/mobile/src/connected-membership-management.ts), [sonda](../../packages/chat-client/src/conversation-head-read.ts) e [tratamento no chat](../../apps/mobile/src/membership-recent-bridge.ts).
+
+**Limite desta rodada.** Não houve serviço completo de mídia disponível: o pipe local do Docker Desktop estava ausente, as portas do projeto 56321–56323 não tinham listener e `supabase/config.toml` declara o runtime Edge desligado. A fixture existente de revogação usa PostgreSQL real com identidade simulada e adaptador HTTP de teste. Ela não serve os bytes do Storage via a função Edge. O cliente de fotos e o leitor S3 têm origens de projeto fixas. A prova integral requer uma composição QA isolada dessas origens, com login normal, PostgREST, a função de leitura, Storage privado e uma foto publicada pelo fluxo de teste.
+
+**Aceite a executar nessa composição:**
+
+1. Entrar com o funcionário de teste ativo em Norte e Sul. Um cliente distinto envia uma única foto sintética na Norte. Conferir no chat do funcionário uma mensagem, o hash e a contagem de bytes da primeira leitura autenticada. Manter a sessão do funcionário e a conversa abertas.
+2. Pela área Equipe, o gestor revoga somente o vínculo do funcionário na Norte. Após confirmar a revogação, o cliente envia um texto marcador nessa conversa. Observar a primeira sonda iniciada após a confirmação e a tela até a conclusão do ciclo. O funcionário deve perder a conversa e a prévia, sem receber o texto ou ser levado à Sul.
+3. Com a mesma sessão, verificar a tentativa normal de reabertura de Norte. Havendo pedido novo de descritor ou leitura pelo cliente de teste, registrar a negativa e zero bytes de mídia retornados. Se a navegação já bloqueou a tentativa antes do servidor, registrar isso separadamente e verificar a leitura pela interface autenticada de QA com a referência sintética previamente obtida. Distinguir retirada da visualização de exclusão de bytes já baixados.
+4. Selecionar Sul explicitamente. Confirmar que seu histórico ainda abre com a mesma sessão e que a foto e o texto de Norte não aparecem. Registrar horários, escopos sintéticos, status e contagem de bytes, sem salvar tokens ou corpos de mensagens.
+
+Não foi executada transferência de anexo nesta rodada. A negativa dos bytes após revogação continua pendente de prova integrada.
+
+
 ## 04/12/2026 — Toque em notificação após trocar de empresa no Android
 
 No candidato integrado, o aviso genérico usa o launcher normal do pacote e um PendingIntent imutável. Antes do ajuste, abrir a bandeja com a caixa da Sul selecionada suspendia o diretório. Ao tocar no aviso anterior da Norte, o usuário voltava à tela Conversas vazia e precisava selecionar a Sul outra vez. A navegação conservava a empresa escolhida.
