@@ -11,6 +11,22 @@ select pg_temp.expect_error('select public.confirm_connect_android_push(current_
 select pg_temp.actor(2);
 select public.confirm_connect_android_push(current_setting('fixture.challenge')::uuid);
 select pg_temp.assert_true(public.can_display_connect_android_push('50000000-0000-4000-8000-000000000001'),'current recipient can display');
+-- The receiver must get a fresh decision even after a successful restore.
+savepoint push_session_valid;
+select set_config('request.jwt.claims',jsonb_set(auth.jwt(),'{exp}','0')::text,true);
+select pg_temp.assert_true(not public.can_display_connect_android_push('50000000-0000-4000-8000-000000000001'),'expired access claim');
+rollback to push_session_valid;
+reset role;
+update auth.sessions set not_after=now()-interval '1 second' where id=(auth.jwt()->>'session_id')::uuid;
+set local role authenticated;
+select pg_temp.assert_true(not public.can_display_connect_android_push('50000000-0000-4000-8000-000000000001'),'expired session');
+rollback to push_session_valid;
+reset role;
+delete from auth.sessions where id=(auth.jwt()->>'session_id')::uuid;
+set local role authenticated;
+select pg_temp.assert_true(not public.can_display_connect_android_push('50000000-0000-4000-8000-000000000001'),'revoked session');
+rollback to push_session_valid;
+release savepoint push_session_valid;
 select pg_temp.actor(3);
 select pg_temp.assert_true(not public.can_display_connect_android_push('50000000-0000-4000-8000-000000000001'),'another session cannot display');
 select pg_temp.actor(2);
