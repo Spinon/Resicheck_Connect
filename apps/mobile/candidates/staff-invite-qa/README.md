@@ -43,3 +43,19 @@ e o caminho sintético sem fragmento. A prova de toque verificado exige o estado
 de aplicativo e o evento interno não comprovam essa associação.
 
 [Verificação oficial do Android](https://developer.android.com/training/app-links/verify-applinks)
+
+## Diagnóstico público de 04/12/2026
+
+Às 16:11:02 UTC, um GET HTTPS anônimo a `/.well-known/assetlinks.json`, com TLS validado e sem seguir redirecionamentos, retornou HTTP 404, `Content-Type: text/html`, sem `Location`. O corpo de 2.970 bytes era HTML. Nesse instante o Android não tinha uma declaração pública para comparar com o certificado. O código 1024 observado no AVD, isoladamente, não identifica a causa.
+
+A cópia Phone 0.0.40/build 40, pacote `com.resicheck.connect.pendingonlinephone`, teve SHA-256 `74401bdf2426334f294fd10ac5a1c0533b95184e9a54c60f0dd3bdb5b479c878`, igual ao recibo de assinatura. O SDK verificou as assinaturas v2 e v3 e um único certificado `CN=Android Debug`, SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`. O manifesto compilado dessa cópia não declara BROWSABLE, autoVerify nem o caminho do convite. O filtro e o aceite explícito foram exercitados na variante local de QA de d9ff0b50c922. O toque normal com domínio verificado continua pendente.
+
+### Preparação para uma rodada autorizada
+
+1. Conferir o **APK que será distribuído** com `apksigner verify --verbose --print-certs` e `aapt dump xmltree APK AndroidManifest.xml`. Validar o pacote, o filtro restrito a HTTPS no host e caminho de funcionário já testados, e a impressão de distribuição aprovada. Se houver assinatura gerenciada pela loja, conferir o certificado do APK entregue pela loja. A assinatura de teste do pré-alfa não é elegível para este domínio. Para atualização sobre a 0.0.40, verificar a compatibilidade do instalador antes de escolher o plano de distribuição.
+2. [Modelo de uma entrada](assetlinks.statement.example.json). O marcador deve ser substituído pela impressão pública aprovada, em 32 pares hexadecimais separados por dois-pontos. O modelo é um único objeto para revisão. O documento servido deve ser um array. A rota de convite é delimitada no manifesto; verificar o restante dos filtros do APK final.
+3. Imediatamente antes de eventual alteração, obter o estado vigente pelo canal de gestão autorizado e pelo GET público. Guardar os bytes e o hash de qualquer documento existente, e conferir a configuração que atende o caminho. Se houver array válido, preservar cada declaração e eventual regra dinâmica; incluir apenas a declaração acordada se faltar. Parar para revisão caso exista uma declaração conflitante, um documento inválido ou mudança desde a leitura. Um 404 público, sozinho, não prova ausência de arquivo na hospedagem.
+4. Após uma futura ativação, exigir GET direto HTTP 200 com `application/json`, array válido, entradas anteriores preservadas e par pacote/certificado correto. Em instalação de teste com o APK assinado, conferir `adb shell pm get-app-links PACOTE` e estado `verified`. Tocar o link sintético normalmente, sem fixar aplicativo, conferir a empresa antes de aceitar e não registrar o fragmento.
+5. Para reverter, comparar antes o estado vigente com o hash instalado. Restaurar o documento anterior byte a byte se continuar igual; se o operador comprovou que o arquivo foi criado nesta rodada, retirar somente esse arquivo. Se houve alteração concorrente, conciliar apenas a entrada acrescentada e preservar as demais. Repetir o GET para conferir o estado inicial e considerar a reverificação pelo Android nos dispositivos.
+
+[Formato oficial do Digital Asset Links](https://developer.android.com/training/app-links/configure-assetlinks)
