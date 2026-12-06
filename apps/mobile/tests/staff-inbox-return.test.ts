@@ -9,9 +9,9 @@ const id = (n: number) => '40000000-0000-4000-8000-' + String(n).padStart(12, '0
 const north = id(1), south = id(2), user = id(9);
 const noop = () => {};
 
-for (const outcome of ['active', 'logout', 'switch', 'revoked'] as const) {
+for (const outcome of ['active', 'logout', 'switch', 'revoked', 'previous-company-revoked'] as const) {
   test('Android inbox return after two focus losses: ' + outcome, async () => {
-    let revoked = false;
+    let revokedCompany: string | null = null;
     let hold: Promise<void> | undefined;
     let release = noop;
     const requests: unknown[] = [];
@@ -21,7 +21,7 @@ for (const outcome of ['active', 'logout', 'switch', 'revoked'] as const) {
         if (name === 'my_connect_memberships') {
           await hold;
           items = [north, south].map(company_id => ({company_id, name:company_id === north ? 'Norte' : 'Sul',
-            address:'', phone:'', role:'staff', state:company_id === south && revoked ? 'revoked' : 'active', conversation_id:null}));
+            address:'', phone:'', role:'staff', state:company_id === revokedCompany ? 'revoked' : 'active', conversation_id:null}));
         } else {
           assert.equal(name, 'connect_staff_inbox');
           requests.push(params.p_company);
@@ -39,6 +39,10 @@ for (const outcome of ['active', 'logout', 'switch', 'revoked'] as const) {
     const inbox = createStaffInboxReturn(members, ()=>({owner, route:navigation.snapshot(), atMemberships:true}));
     try {
       await settle();
+      if (outcome === 'previous-company-revoked') {
+        assert.ok(navigation.company('inbox', north));
+        assert.ok(await members.loadInbox(north));
+      }
       assert.ok(navigation.company('inbox', south));
       assert.ok(await members.loadInbox(south));
       assert.equal(members.snapshot().inbox.length, 1);
@@ -54,7 +58,8 @@ for (const outcome of ['active', 'logout', 'switch', 'revoked'] as const) {
       members.suspend();
       if (outcome === 'switch') assert.ok(navigation.company('inbox', north));
       if (outcome === 'logout') await auth.signOut();
-      revoked = outcome === 'revoked';
+      if (outcome === 'revoked') revokedCompany = south;
+      if (outcome === 'previous-company-revoked') revokedCompany = north;
       members.resume();
       await inbox.resume();
       assert.deepEqual(requests, []);
@@ -63,9 +68,20 @@ for (const outcome of ['active', 'logout', 'switch', 'revoked'] as const) {
       await settle();
       await inbox.resume();
       await inbox.resume();
-      assert.deepEqual(requests, outcome === 'active' ? [south] : []);
-      assert.equal(members.snapshot().inboxCompany, outcome === 'active' ? south : null);
-      assert.equal(members.snapshot().inbox.length, outcome === 'active' ? 1 : 0);
+      const restoreSouth = outcome === 'active' || outcome === 'previous-company-revoked';
+      assert.deepEqual(requests, restoreSouth ? [south] : []);
+      assert.equal(members.snapshot().inboxCompany, restoreSouth ? south : null);
+      assert.equal(members.snapshot().inbox.length, restoreSouth ? 1 : 0);
+      if (outcome === 'previous-company-revoked') {
+        assert.equal(members.snapshot().members.find(m => m.companyId === north)?.state, 'revoked');
+        assert.equal(navigation.snapshot().companyId, south);
+        assert.ok(navigation.back());
+        assert.equal(navigation.snapshot().screen, 'company');
+        assert.equal(navigation.snapshot().companyId, south);
+        assert.ok(navigation.back());
+        assert.equal(navigation.snapshot().companyId, null);
+        assert.deepEqual(requests, [south]);
+      }
     } finally {release(); members.dispose(); navigation.dispose();}
   });
 }

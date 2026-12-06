@@ -1,5 +1,11 @@
 # Connect: current context
 
+## 06/12/2026 - Fechamento local do candidato integrado
+
+O caso `previous-company-revoked` em `apps/mobile/tests/staff-inbox-return.test.ts` percorre Norte, escolhe Sul e retoma a caixa após a revogação de Norte durante a releitura do diretório. Com a resposta pendente, a caixa está vazia. A resposta atualizada permite uma única consulta a Sul. Voltar passa pela ficha de Sul até a lista sem consultar Norte. O teste executa a navegação e o controlador em Node com transporte sintético. O toque no SystemUI já foi medido no emulador com Norte ainda ativa.
+
+O código do aplicativo continua no checkpoint integrado `733056f4c2c9`. O teste adicional e esta nota não alteram o runtime. As condições de promoção constam do checklist de multivínculo e da fila de planejamento. O cliente 0.0.40 permanece no contrato singular. A preparação dos dois emuladores com o APK público 40 é independente do aceite em aparelho físico e da manutenção do worker.
+
 ## 04/12/2026 - Leitor da 0.0.40 durante a transição de funcionário
 
 A consulta singular continuou retornando a Norte até a aprovação da Sul. Com os dois vínculos ativos, o leitor entregue retornou falha e o diretório e as caixas por empresa continuaram disponíveis no banco descartável. O ensaio de fechar as admissões preservou as linhas e a auditoria e manteve o índice antigo ausente. [Prova reproduzível e condição de reversão](../../supabase/candidates/staff-multi-company/README.md#compatibilidade-e-checklist-do-lote-integrado).
