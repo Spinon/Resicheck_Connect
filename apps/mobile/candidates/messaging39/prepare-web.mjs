@@ -27,7 +27,7 @@ function factory(ts,ast){const nodes=ast.statements.filter(n=>ts.isFunctionDecla
 export function patchMessaging39DefaultExport(source,previewSource,plan,ts){
  try{
   assert.equal(typeof source,'string');assert.equal(typeof previewSource,'string');
-  assert(/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(plan.release));assert.equal(plan.versionCode,40);
+  assert(/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(plan.release));assert.equal(plan.versionCode,41);
   assert.equal(plan.web.origin,'https://connect.resicheck.com.br');
   assert.equal(plan.sourceRoots.imagesOption,'candidate-private-v1');
   const before=parse(ts,source,'App.web.tsx'),preview=parse(ts,previewSource,'company-preview-lot.web.tsx'),fn=factory(ts,before);

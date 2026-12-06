@@ -10,7 +10,7 @@ export function reviewedAdminModes(plan) {
  assert(enabled === undefined || typeof enabled === 'boolean', 'Invalid administration profile');
  return enabled === true ? ['totp-v1','internal-v1','internal-v1'] : [];
 }
-export async function readMessaging39Plan(root){const p=await json(path.join(root,'apps/mobile/candidates/messaging39/release-plan.PREPARED.json'));assert.equal(p.release,'0.0.40');assert.equal(p.versionCode,40);assert.equal(p.previousVersionCode,39);assert.equal(p.projectRef,uuidRoot);reviewedAdminModes(p);return p;}
+export async function readMessaging39Plan(root){const p=await json(path.join(root,'apps/mobile/candidates/messaging39/release-plan.PREPARED.json'));assert.equal(p.release,'0.0.41');assert.equal(p.versionCode,41);assert.equal(p.previousVersionCode,40);assert.equal(p.projectRef,uuidRoot);reviewedAdminModes(p);return p;}
 export async function readMessaging39PublicConfig(root){
  const p=await json(path.join(root,'apps/mobile/candidates/messaging39/connect-public-config.INPUT.json'));
  assert.equal(Object.keys(p).sort().join(','),'projectRef,projectUrl,publishableKey,schemaVersion');assert.equal(p.schemaVersion,1);assert.equal(p.projectRef,uuidRoot);assert.equal(p.projectUrl,'https://'+uuidRoot+'.supabase.co');assert(/^sb_publishable_[A-Za-z0-9_-]{20,200}$/.test(p.publishableKey));

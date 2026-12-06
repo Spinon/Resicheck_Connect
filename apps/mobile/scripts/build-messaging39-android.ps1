@@ -10,7 +10,7 @@ $gate=Get-Content -LiteralPath (Join-Path $root 'output/messaging39-candidate/re
 $source=Get-Content -LiteralPath (Join-Path $root 'output/messaging39-candidate/source-snapshot.json') -Raw|ConvertFrom-Json
 if($gate.ready -ne $true -or $gate.imagesAvailable -ne $true -or $gate.sourceFingerprint -ne $source.fingerprint){throw 'Joint candidate/release gate not ready; no Gradle invoked'}
 $plan=Get-Content -LiteralPath (Join-Path $root 'apps/mobile/candidates/messaging39/release-plan.PREPARED.json') -Raw|ConvertFrom-Json
-if($plan.versionCode -ne 40 -or $plan.release -ne '0.0.40'){throw 'Unexpected candidate'}
+if($plan.versionCode -ne 41 -or $plan.release -ne '0.0.41'){throw 'Unexpected candidate'}
 $android=Join-Path $root 'apps/mobile/android'
 $names=@('EXPO_NO_TELEMETRY','EXPO_OFFLINE','EXPO_NO_DOTENV','NODE_ENV');$old=@{}
 foreach($n in $names){$old[$n]=[Environment]::GetEnvironmentVariable($n,'Process')}
