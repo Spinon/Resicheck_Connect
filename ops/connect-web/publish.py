@@ -1,18 +1,28 @@
-"""Index last, never write configuration. Intentionally unprovisioned."""
+"""Index last. Never change public configuration or access the parent site."""
 import ftplib
 import io
-import json
+import base64
 import os
 import re
 import secrets
 import ssl
-import subprocess
+import socket
 import sys
 from urllib.request import build_opener, HTTPRedirectHandler
 from release import CONFIG, DOMAIN, INDEX, REPO, archive, assets, require, review, sha
 
-# Only set by a reviewed change following provider-side verification of the jail.
-APPROVED_FTPS_HOST = None
+# hPanel: connect.resicheck.com.br > FTP accounts. Route to the assigned IP only.
+FTP_ADDRESS = "ftp.resicheck.com.br"
+FTP_IP = "46.202.145.6"
+TLS_NAME = "srv1781.hstgr.io"
+PROMOTION = False
+STEP = "origem"
+
+
+def stage(name):
+    global STEP
+    STEP = name
+    print("Connect /", name, flush=True)
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -27,22 +37,49 @@ def public(path):
         return response.read(8_000_000)
 
 
-def get_zip(plan):
-    draft = os.environ["CONNECT_DRAFT_ID"]
-    require(re.fullmatch("[1-9][0-9]{0,18}", draft), "rascunho")
+def get_zip(plan, parts=os.environ):
+    # Only explicit, environment-protected inputs. Never expand all secrets.
+    data = "".join(parts.get("CONNECT_WEB_PART_%02d" % i, "") for i in range(12))
+    return archive(plan, base64.b64decode(data, validate=True))
 
-    def api(path, accept):
-        return subprocess.check_output(
-            ["gh", "api", f"repos/{REPO}/releases/{path}", "-H", "Accept: " + accept],
-            stderr=subprocess.DEVNULL, timeout=40,
-            env={k: os.environ[k] for k in ("PATH", "HOME", "GH_TOKEN")})
 
-    release = json.loads(api(draft, "application/vnd.github+json"))
-    require(release["draft"] is True and release["target_commitish"] == plan["commit"], "origem")
-    expected = f"Connect-{plan['version']}-build{plan['build']}-{plan['commit'][:12]}-web.zip"
-    item, = [x for x in release["assets"] if x["name"] == expected]
-    require(item["size"] < 8_000_000 and item["digest"] == "sha256:" + plan["web_sha256"], "artefato")
-    return archive(plan, api("assets/" + str(int(item["id"])), "application/octet-stream"))
+def verify_scope(ftp):
+    require(ftp.pwd() == "/", "raiz")
+    for folder, child in (("", "_expo"), ("_expo", "static"), ("_expo/static", "css"),
+                          ("_expo/static", "js"), ("_expo/static/js", "web")):
+        entries = dict(ftp.mlsd(folder))
+        require(entries[child]["type"] == "dir", "pasta")
+        require(all(v.get("type") in {"file", "dir", "cdir", "pdir"} for v in entries.values()),
+                "tipo desconhecido")
+        if not folder:
+            require(all(entries[n]["type"] == "file" for n in [INDEX, CONFIG]), "arquivos")
+            require(not {"public_html", "domains", "wp-admin", "wp-config.php"} & entries.keys(),
+                    "escopo inesperado")
+
+
+def check_target(plan, files, site):
+    stage("índice e configuração anteriores")
+    before = site.read(INDEX)
+    require(sha(before) == plan["previous_index"] and public(INDEX) == before, "anterior")
+    require(site.read(CONFIG) == files[CONFIG] == public(CONFIG), "configuração")
+    stage("ensaio de troca e retorno em nomes descartáveis")
+    a, b = (secrets.token_bytes(16).hex().encode() for _ in range(2))
+    prefix = "connect-check-" + secrets.token_hex(16)
+    names = [prefix + str(i) + ".txt" for i in range(3)]
+    require(not set(names).intersection(dict(site.ftp.mlsd())), "nomes ocupados")
+    try:
+        for n, data in zip(names, (a, b, a)):
+            site.create(n, data)
+        for n, data in zip(names[1:], (b, a)):
+            site.ftp.rename(n, names[0])
+            require(site.read(names[0]) == data, "rename")
+    finally:
+        present = dict(site.ftp.mlsd())
+        for n in names:
+            if n in present and site.read(n) in (a, b):
+                site.ftp.delete(n)
+    require(not set(names).intersection(dict(site.ftp.mlsd())), "limpeza")
+    require(site.read(INDEX) == before and site.read(CONFIG) == files[CONFIG], "deriva")
 
 
 class Site:
@@ -97,25 +134,44 @@ def promote(plan, files, site, read_public, mode):
 
 
 def main():
-    require(APPROVED_FTPS_HOST and os.environ["GITHUB_REPOSITORY"] == REPO
+    require(os.environ["GITHUB_REPOSITORY"] == REPO
             and os.environ["GITHUB_REF"] == "refs/heads/main"
             and os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch", "sem habilitação")
     plan = review(os.environ["VERSION"], os.environ["SOURCE_SHA"])
+    mode = os.environ["MODE"]
+    require(mode == "conferir" or (PROMOTION and mode in ("publicar", "reverter")), "modo")
     require(os.environ["PAIRED_APK_SHA"] == plan["apk_sha256"], "par Android")
+    stage("pacote privado")
     files = get_zip(plan)
     user, password = (os.environ[k] for k in ("CONNECT_FTPS_USER", "CONNECT_FTPS_PASSWORD"))
-    require(user and password and not (set(user + password) & set("\r\n")), "identidade")
+    require(re.fullmatch(r"[a-zA-Z0-9_.-]+connectdeploy", user)
+            and password and not (set(password) & set("\r\n")), "identidade")
+    stage("resolução e destino conferidos no hPanel")
+    require(set(socket.gethostbyname_ex(FTP_ADDRESS)[2]) == {FTP_IP}, "IP divergente")
     with ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=20) as ftp:
-        ftp.connect(APPROVED_FTPS_HOST, 21)
+        ftp.connect(FTP_IP, 21)
+        # The FTP alias routes traffic. Validate the provider name on both TLS channels.
+        ftp.host = TLS_NAME
+        stage("TLS verificado antes da autenticação")
+        ftp.auth()
+        stage("autenticação FTPS")
         ftp.login(user, password)
         ftp.prot_p()
-        require(ftp.pwd() == "/", "diretório virtual")
-        promote(plan, files, Site(ftp), public, os.environ["MODE"])
-    print("Índice e configuração conferidos. Conferir banner e distribuição do par.")
+        stage("raiz virtual e caminhos de destino")
+        verify_scope(ftp)
+        site = Site(ftp)
+        if mode == "conferir":
+            check_target(plan, files, site)
+            print("Pré-voo concluído sem troca do site.")
+        else:
+            stage("promoção coordenada" if mode == "publicar" else "retorno")
+            promote(plan, files, site, public, mode)
+            print("Índice e configuração conferidos. Conferir banner e distribuição do par.")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        sys.exit("Operação interrompida. Confira o índice servido antes de continuar. Não distribuir o APK.")
+    except Exception as err:
+        code = str(err)[:3] if isinstance(err, ftplib.Error) and str(err)[:3].isdigit() else "-"
+        sys.exit(f"Interrompido em {STEP} ({type(err).__name__}, {code}). Conferir índice. Não distribuir APK.")

@@ -18,6 +18,7 @@ on:
         required: true
         options:
           - validar
+          - conferir
           - publicar
           - reverter
       apk_sha256:
@@ -59,7 +60,7 @@ jobs:
           python3 ops/connect-web/test_release.py
           echo 'Manifesto e testes offline. Nenhuma publicação nesta etapa.' >> "$GITHUB_STEP_SUMMARY"
       - name: Bloquear escrita enquanto faltar comprovação da conta isolada
-        if: inputs.mode != 'validar'
+        if: inputs.mode != 'validar' && inputs.mode != 'conferir'
         run: |
           echo '::error::Implantação desativada. Consulte docs/delivery/CONNECT-WEB.md.'
           exit 1
@@ -67,7 +68,7 @@ jobs:
   deploy:
     needs: review
     # Ativação somente por revisão de código após prova do diretório exclusivo.
-    if: ${{ false && inputs.mode != 'validar' && github.ref == 'refs/heads/main' }}
+    if: ${{ inputs.mode == 'conferir' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     environment: connect-web
@@ -76,10 +77,20 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: ops/connect-web
-      - name: Promover ou restaurar somente o índice do Connect
+      - name: Verificar par e destino do Connect
         env:
-          GH_TOKEN: ${{ github.token }}
-          CONNECT_DRAFT_ID: ${{ vars.CONNECT_DRAFT_ID }}
+          CONNECT_WEB_PART_00: ${{ secrets.CONNECT_WEB_PART_00 }}
+          CONNECT_WEB_PART_01: ${{ secrets.CONNECT_WEB_PART_01 }}
+          CONNECT_WEB_PART_02: ${{ secrets.CONNECT_WEB_PART_02 }}
+          CONNECT_WEB_PART_03: ${{ secrets.CONNECT_WEB_PART_03 }}
+          CONNECT_WEB_PART_04: ${{ secrets.CONNECT_WEB_PART_04 }}
+          CONNECT_WEB_PART_05: ${{ secrets.CONNECT_WEB_PART_05 }}
+          CONNECT_WEB_PART_06: ${{ secrets.CONNECT_WEB_PART_06 }}
+          CONNECT_WEB_PART_07: ${{ secrets.CONNECT_WEB_PART_07 }}
+          CONNECT_WEB_PART_08: ${{ secrets.CONNECT_WEB_PART_08 }}
+          CONNECT_WEB_PART_09: ${{ secrets.CONNECT_WEB_PART_09 }}
+          CONNECT_WEB_PART_10: ${{ secrets.CONNECT_WEB_PART_10 }}
+          CONNECT_WEB_PART_11: ${{ secrets.CONNECT_WEB_PART_11 }}
           CONNECT_FTPS_USER: ${{ secrets.CONNECT_FTPS_USER }}
           CONNECT_FTPS_PASSWORD: ${{ secrets.CONNECT_FTPS_PASSWORD }}
         run: python3 ops/connect-web/publish.py
