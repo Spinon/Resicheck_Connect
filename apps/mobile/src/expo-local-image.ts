@@ -1,3 +1,6 @@
+import {requireOptionalNativeModule} from 'expo';
+import {Platform} from 'react-native';
+import {captureAndroidPhoto,type CameraModule} from './android-photo-capture.ts';
 import{readLocalImageHeader}from './read-local-image-header.ts';
 import{readReviewedImage}from './read-reviewed-image.ts';
 import {fileDisplayName} from '../../../packages/text/src/file-display-name.ts';
@@ -47,5 +50,11 @@ export function createExpoLocalImage(current:()=>boolean,diagnostic?:(stage:stri
   }
   return preview;
  }
- return Object.freeze({importFile,prepare,owns:(uri:string)=>valid()&&owned.has(uri),read:async(uri:string,max:number,signal:AbortSignal)=>{const f=owned.get(uri);if(!valid()||!f||!f.exists)throw fail();return readReviewedImage({expectedBytes:f.size,maxBytes:max,current:()=>valid()&&owned.get(uri)===f,signal,open:()=>f.open(FileMode.ReadOnly),yield:()=>new Promise<void>(r=>setTimeout(r,0))});},pick:async()=>{if(!valid())throw fail();const selection=await getDocumentAsync({type:imagesOnly?['image/png','image/jpeg']:['image/png','image/jpeg','application/pdf'],multiple:false,copyToCacheDirectory:false});if(selection.canceled)return null;if(!valid()||selection.assets.length!==1)throw fail();return importFile(selection.assets[0].uri,selection.assets[0].name);},release:(uri:string)=>remove(uri),dispose:()=>{closed=true;let failed=false;for(const uri of [...owned.keys()])try{remove(uri);}catch{failed=true;}try{if(folder.exists){if(folder.list().length===0)folder.delete();else failed=true;}}catch{failed=true;}if(failed||owned.size>0)throw fail();activeFolders.delete(folder.name);}});
+ const camera=imagesOnly&&Platform.OS==='android'?requireOptionalNativeModule<CameraModule>('ExponentImagePicker'):null;
+ const capture=typeof camera?.launchCameraAsync==='function'&&typeof camera.requestCameraPermissionsAsync==='function'?()=>
+  captureAndroidPhoto(camera,valid,Paths.cache.uri,importFile,uri=>{
+   const temporary=new File(uri);
+   if(temporary.exists)temporary.delete();
+  }):undefined;
+ return Object.freeze({importFile,capture,prepare,owns:(uri:string)=>valid()&&owned.has(uri),read:async(uri:string,max:number,signal:AbortSignal)=>{const f=owned.get(uri);if(!valid()||!f||!f.exists)throw fail();return readReviewedImage({expectedBytes:f.size,maxBytes:max,current:()=>valid()&&owned.get(uri)===f,signal,open:()=>f.open(FileMode.ReadOnly),yield:()=>new Promise<void>(r=>setTimeout(r,0))});},pick:async()=>{if(!valid())throw fail();const selection=await getDocumentAsync({type:imagesOnly?['image/png','image/jpeg']:['image/png','image/jpeg','application/pdf'],multiple:false,copyToCacheDirectory:false});if(selection.canceled)return null;if(!valid()||selection.assets.length!==1)throw fail();return importFile(selection.assets[0].uri,selection.assets[0].name);},release:(uri:string)=>remove(uri),dispose:()=>{closed=true;let failed=false;for(const uri of [...owned.keys()])try{remove(uri);}catch{failed=true;}try{if(folder.exists){if(folder.list().length===0)folder.delete();else failed=true;}}catch{failed=true;}if(failed||owned.size>0)throw fail();activeFolders.delete(folder.name);}});
 }

@@ -1,5 +1,5 @@
 /* Web chrome follows the same green palette as the native application. */
-:root { color-scheme: light; --connect-green: #185c45; --connect-ink: #18372c; --connect-muted: #52675a; --connect-line: #dce6df; }
+:root { color-scheme: light; --connect-green: #006b52; --connect-ink: #122e29; --connect-muted: #52675a; --connect-line: #dce6df; }
 #root, #root * { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 html, body, #root { height: 100%; margin: 0; }
 * { box-sizing: border-box; }
@@ -75,7 +75,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, textar
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; } }
 
 /* Stable presentation hooks keep the web directory light without changing native geometry. */
-#root [data-testid="membership-company-choice"] { min-height: 96px; padding: 14px 18px; background-color: #fff; border: 1px solid var(--connect-line); border-radius: 12px; }
+#root [data-testid="membership-company-choice"] { cursor: pointer; }
 #root [data-testid="membership-company-choice"]:not([aria-disabled="true"]):hover { background-color: #edf5ef; border-color: #b3cfbd; }
 #root [data-testid="membership-company-name"] { font-size: 18px; line-height: 26px; }
 
@@ -84,7 +84,7 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, textar
 .connect-rail-toggle:hover { background: #eef5ef; }
 .connect-rail-toggle-icon { display: flex; align-items: center; justify-content: center; }
 .connect-nav-item { position: relative; }
-.connect-nav-tooltip { display: none; position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%); z-index: 40; width: max-content; max-width: 230px; padding: 8px 12px; border-radius: 7px; background: #18372c; color: #fff; font-size: 13px; font-weight: 500; line-height: 20px; box-shadow: 0 3px 12px #18372c26; pointer-events: none; }
+.connect-nav-tooltip { display: none; position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%); z-index: 40; width: max-content; max-width: 230px; padding: 8px 12px; border-radius: 7px; background: #122e29; color: #fff; font-size: 13px; font-weight: 500; line-height: 20px; box-shadow: 0 3px 12px #122e2926; pointer-events: none; }
 @media (min-width: 760px) {
  .is-rail-collapsed .connect-rail { flex-basis: 80px; padding-left: 12px; padding-right: 12px; }
  .is-rail-collapsed .connect-brand { justify-content: center; padding-left: 0; padding-right: 0; }
@@ -110,35 +110,53 @@ button:focus-visible, [role="button"]:focus-visible, input:focus-visible, textar
 @media (max-width: 759px) { .connect-nav-section { display: none; } }
 
 /* The connected workspace keeps company tasks together and personal settings at the foot of the rail. */
-.connect-shell,.connect-content-panel{background:#fcfbf8}
-.connect-rail{background:#13382e;color:#f5faf4;border-right:0;flex-basis:235px;padding:26px 16px 10px}
-.connect-rail .connect-brand{padding-bottom:32px;gap:10px}
+.connect-shell,.connect-content-panel{background:#fff}
+.connect-rail{background:#f9fbfa;color:var(--connect-ink);border-right:1px solid var(--connect-line);flex-basis:clamp(208px,19vw,274px);padding:22px 14px 10px}
+.connect-rail .connect-brand{padding-bottom:24px;gap:5px}
+.connect-rail .connect-brand strong{font-size:26px;line-height:34px;letter-spacing:-1px;font-weight:800}
+.connect-workspace{display:flex;align-items:center;gap:10px;margin:0 6px 22px;padding:4px 0 22px;border-bottom:1px solid var(--connect-line)}
+.connect-workspace > div:last-child{min-width:0}
+.connect-workspace strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.connect-workspace small{display:block;margin-top:3px;color:var(--connect-muted)}
+.is-rail-collapsed .connect-workspace > div:last-child{display:none}
+.is-rail-collapsed .connect-workspace{justify-content:center}
+.connect-rail .connect-session strong{font-size:15px}
+.connect-rail .connect-avatar{background:transparent}
+.connect-rail .connect-account-nav{margin-top:0}
+#root [data-testid="inbox-wide-title"]{display:none}
+@media(min-width:900px){
+ #root .connect-shell:not(.is-rail-collapsed):has(.connect-workspace) .connect-main-chat [data-testid="inbox-context"]{display:none}
+ #root .connect-shell:not(.is-rail-collapsed):has(.connect-workspace) .connect-main-chat [data-testid="inbox-wide-title"]{display:flex}
+}
+.connect-rail .connect-session{margin-top:auto}
 .connect-rail .connect-brand p{display:none}
 .connect-nav{gap:4px}
-.connect-nav-section{font-size:12px;color:#c0d2c7;padding:10px 12px;letter-spacing:.3px}
-.connect-nav-item{color:#e6f0ea;min-height:45px;border:0;border-radius:7px;padding:10px 12px;line-height:21px}
-.connect-nav-item:hover{background:#254b3e}
-.connect-nav-item.is-active{color:#153a2c;background:#d8edcf;font-weight:700}
+
+.connect-nav-item{color:#26433e;min-height:50px;border:0;border-radius:12px;padding:10px 12px;line-height:21px}
+.connect-nav-item:hover{background:#eaf3ef}
+.connect-nav-item.is-active{color:#153a2c;background:#d4f4e8;font-weight:700}
 .connect-nav-symbol{display:flex;align-items:center;justify-content:center}
-.connect-session{border-color:#496859;margin-top:14px;padding-top:16px}
-.connect-session small{color:#c0d2c7}
-.connect-rail-toggle{background:transparent;border:0;color:#c0d2c7;margin:8px 0 0;min-height:42px;padding-left:10px}
-.connect-rail-toggle:hover{background:#254b3e}
-.connect-rail :focus-visible{outline-color:#d7f0bd;outline-offset:2px}
+.connect-session{border-color:#dce6df;margin-top:14px;padding-top:16px}
+.connect-session small{color:#50625c}
+.connect-rail-toggle{background:transparent;border:0;color:#50625c;margin:8px 0 0;min-height:42px;padding-left:10px}
+.connect-rail-toggle:hover{background:#eaf3ef}
+.connect-rail :focus-visible{outline-color:#006b52;outline-offset:2px}
 .connect-section-heading{background:transparent}
 .connect-account-content{margin:0;max-width:820px}
+.connect-changes{display:flex;flex-direction:column;flex:1;min-height:0;max-width:760px}
+@media(min-width:760px){.connect-changes{margin-left:12px}}
 .connect-account-actions{border:0;border-radius:0;background:transparent}
 .connect-account-action{min-height:64px;padding:12px 0}
 @media(max-width:759px){
  .connect-shell{flex-direction:column-reverse}
  .connect-rail{background:#fff;color:#192824;flex-basis:auto;padding:0 4px max(3px,env(safe-area-inset-bottom));border-bottom:0;border-top:1px solid #cdd8cf}
- .connect-rail .connect-brand{display:none}
+ .connect-rail .connect-brand,.connect-workspace{display:none}
  .connect-nav{padding:3px 0;gap:1px}
  .connect-nav-item{color:#50625c;padding:5px 1px;min-height:54px;gap:2px;border-radius:0}
  .connect-nav-item:hover{background:#f1f5ef}
  .connect-nav-item.is-active{color:#175e45;background:#fff}
  .connect-nav-symbol{width:45px;min-height:26px;border-radius:14px}
- .connect-nav-item.is-active .connect-nav-symbol{background:#d8edcf}
+ .connect-nav-item.is-active .connect-nav-symbol{background:#d4f4e8}
  .connect-rail :focus-visible{outline-color:#356c51}
 }
 

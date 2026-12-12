@@ -33,6 +33,7 @@ async function fixture(historical=false){
  const listeners=new Set<()=>void>(),emit=()=>{for(const fn of [...listeners])fn();};
  let auth={status:'authenticated',userId:scope.userId,companyId:null as string|null,companyLoading:false,error:null};
  let membership={stage:'ready',scopeKey:1,context:null as null|{companyId:string;companyName:string;conversationId:string;kind:'patient'}};
+ let now=1000,probe=()=>{};
  let removed=false,deny=false,operations=200,scans=0,downloads=0,reads=0;
  let duringRead:(()=>Promise<void>)|undefined;
  let duringScan:(()=>Promise<void>)|undefined;
@@ -41,12 +42,12 @@ async function fixture(historical=false){
    messageRemoval:async()=>{scans++;await duringScan?.();if(deny)throw Error('Synthetic denied');return {companyId:scope.companyId,conversationId:scope.conversationId,through:removed?'2':historical?'1':'0',latest:removed?'2':historical?'1':'0',hasMore:false,items:[...(historical?[{messageId:id(10),scope:'all'}]:[]),...(removed?[{messageId:id(4),scope:'all'}]:[])]};},
    // Return the original even after removal to exercise the stale read mask.
    readRecent:async()=>{reads++;await duringRead?.();return {items:history,hasOlder:false};}};}};
- const bridge=createMembershipRecentBridge({cache,imageHistory:'placeholder-only',messageRemoval:true,conversationAccess:{now:()=>1000,intervalMs:1000,timeoutMs:500},
+ const bridge=createMembershipRecentBridge({cache,imageHistory:'placeholder-only',messageRemoval:true,conversationAccess:{now:()=>now,intervalMs:1000,timeoutMs:500},
   auth:{snapshot:()=>auth,currentLease:()=>lease,subscribe:(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn);};},selectCompany:async(companyId:string)=>{auth={...auth,companyId};emit();return true;},signOut:async()=>{}} as never,
   members:{snapshot:()=>membership,subscribe:(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn);};},retireConversation:()=>{membership={...membership,context:null};emit();return true;},leaveConversation:()=>{membership={...membership,context:null};emit();return true;},reload:async()=>true,updateConversationUnread:()=>false} as never,
-  gate:{matches:()=>true,subscribe:()=>()=>{}},createId:()=>id(++operations),schedule:()=>()=>{},timeoutMs:500});
+  gate:{matches:()=>true,subscribe:()=>()=>{}},createId:()=>id(++operations),schedule:(callback,delay)=>{if(delay===1000)probe=callback;return()=>{};},timeoutMs:500});
  const images=createNormalConversationImages({cache,recent:bridge,foreground:()=>foreground,createThumbnail:async()=>{derivatives++;return 'data:image/png;base64,cWE=';},createPort:()=>({pick:async()=>null,prepare:async()=>{throw Error('Unused');},owns:()=>false,read:async()=>new Uint8Array(),release(){},dispose(){}}),createResource:async()=>({preview:{uri:'blob:synthetic',name:'Imagem',mime:'image/png',bytes:bytes.length,width:1,height:1,mode:'original',profile:null},release(){}}),digest:async b=>createHash('sha256').update(b).digest('hex'),createId:()=>id(++operations),schedule:()=>()=>{},now:Date.now,timeoutMs:500});
- return {cache,store,bridge,images,derivatives:()=>derivatives,block:()=>blocked(),foreground:(value:boolean)=>{foreground=value;images.foregroundChanged();},reads:()=>reads,holdRead:(wait:Promise<void>)=>{duringRead=()=>wait;},duringScan:(f:()=>Promise<void>)=>{duringScan=f;},downloads:()=>downloads,scans:()=>scans,remove:()=>{removed=true;},deny:()=>{deny=true;},open:async()=>{membership={...membership,context:{companyId:scope.companyId,companyName:'Synthetic company',conversationId:scope.conversationId,kind:'patient'}};emit();await until(()=>['chat','unavailable'].includes(bridge.snapshot().route));await tick();await cache.flush();await tick();}};
+ return {cache,store,bridge,images,advanceAccessWatch:()=>{now+=1000;probe();},derivatives:()=>derivatives,block:()=>blocked(),foreground:(value:boolean)=>{foreground=value;images.foregroundChanged();},reads:()=>reads,holdRead:(wait:Promise<void>)=>{duringRead=()=>wait;},duringScan:(f:()=>Promise<void>)=>{duringScan=f;},downloads:()=>downloads,scans:()=>scans,remove:()=>{removed=true;},deny:()=>{deny=true;},open:async()=>{membership={...membership,context:{companyId:scope.companyId,companyName:'Synthetic company',conversationId:scope.conversationId,kind:'patient'}};emit();await until(()=>['chat','unavailable'].includes(bridge.snapshot().route));await tick();await cache.flush();await tick();}};
 }
 
 for(const outcome of ['unchanged','removed','revoked','left conversation'] as const){
@@ -198,5 +199,61 @@ test('a recycled cell retains only its verified thumbnail within the same author
   f.block();
   assert.equal(factory.warm!(message),undefined);
   assert.equal(first.snapshot().phase,'closed');
+ }finally{f.images.dispose();f.bridge.dispose();}
+});
+
+const galleryContext={companyId:scope.companyId,companyName:'Jardim',conversationId:scope.conversationId,kind:'patient' as const};
+const galleryCompany={...galleryContext,name:'Jardim',address:'',phone:'',state:'active' as const,role:'patient' as const};
+
+test('company gallery is only for the selected active client and its exact conversation',async()=>{
+ const f=await fixture();
+ try{
+  await f.open();
+  const host=f.bridge.snapshot().host!;
+  assert.equal(f.images.companyFor(host,[galleryCompany],{...galleryContext,kind:'staff'}),undefined);
+  assert.equal(f.images.companyFor(host,[galleryCompany],{...galleryContext,companyId:id(20)}),undefined);
+  assert.equal(f.images.companyFor(host,[{...galleryCompany,conversationId:id(20)}],galleryContext),undefined);
+  assert.equal(f.images.companyFor(host,[{...galleryCompany,state:'pending'}],galleryContext),undefined);
+  const info=f.images.companyFor(host,[galleryCompany],galleryContext)!;
+  const request=new AbortController();
+  const page=await info.gallery.page(null,request.signal);
+  assert.deepEqual(page.images.map(item=>item.id),[id(4)]);
+  assert.equal(page.allowed(id(5)),false);
+  assert.throws(()=>page.reader(id(5)));
+  assert.equal(await page.thumbnail(id(4),request.signal),null);
+  assert.equal(f.downloads(),0);
+  const reader=page.reader(id(4));await reader.load();await f.cache.flush();
+  assert.equal(reader.snapshot().phase,'ready');
+  assert.equal(await page.thumbnail(id(4),request.signal),'data:image/png;base64,cWE=');
+  f.deny();
+  await assert.rejects(page.thumbnail(id(4),request.signal));
+  assert.equal(f.downloads(),0);
+  f.block();
+  assert.equal(page.allowed(id(4)),false);
+  assert.equal(reader.snapshot().preview,null);
+  await assert.rejects(info.gallery.page(null,request.signal));
+ }finally{f.images.dispose();f.bridge.dispose();}
+});
+
+test('gallery cancels a retired page and hides a removed image even after a stale reply',async()=>{
+ const f=await fixture();
+ try{
+  await f.open();
+  const host=f.bridge.snapshot().host!;
+  const info=f.images.companyFor(host,[galleryCompany],galleryContext)!;
+  const request=new AbortController();
+  const page=await info.gallery.page(null,request.signal);
+  const reader=page.reader(id(4));await reader.load();
+  request.abort();
+  assert.equal(reader.snapshot().preview,null);
+  assert.throws(()=>page.reader(id(4)));
+  const next=await info.gallery.page(null,new AbortController().signal);
+  const opened=next.reader(id(4));await opened.load();
+  f.remove();
+  f.advanceAccessWatch();
+  await until(()=>!next.allowed(id(4)));
+  assert.equal(next.allowed(id(4)),false);
+  assert.equal(opened.snapshot().preview,null);
+  assert.throws(()=>next.reader(id(4)));
  }finally{f.images.dispose();f.bridge.dispose();}
 });

@@ -52,7 +52,7 @@ export function createScopedImageReviewHost(d:Options){
   function snapshot(){const e=own();if(!e&&!domainExpected())return hidden;if(last===version)return cached;last=version;cached=Object.freeze({available:!!e,blocked:cleanupOwner!==null||setupFailed,review:e?.review??null});return cached;}
   function domainExpected(){try{return !closed&&foreground()&&d.recent.snapshot().host===expected&&cap!==null&&cap.current()&&d.recent.captureMediaScope()?.token===cap.token;}catch{return false;}}
   return Object.freeze({snapshot,subscribe:(f:()=>void)=>{listeners.add(f);return()=>{listeners.delete(f);};},
-   async pick(){const e=own();if(!e?.review||!foreground())return false;return pickerGuard.run(()=>e.review!.select(),()=>retire(e),e.cap);},
+   async pick(source:'gallery'|'camera'='gallery'){const e=own();if(!e?.review||!foreground())return false;return pickerGuard.run(()=>e.review!.select(source),()=>retire(e),e.cap);},
    discard(){const e=own();return e?.review?.discard()??false;},
    retryCleanup(){if(!domainExpected())return false;if(cleanupOwner){const e=cleanupOwner;let ok=false;try{ok=e.review?e.review.retryCleanup():(e.port?.dispose(),true);}catch{}if(!ok)return false;cleanupOwner=null;}setupFailed=false;sync();return own()!==null;},
   });

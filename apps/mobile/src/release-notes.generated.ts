@@ -1,0 +1,47 @@
+// Gerado por scripts/release-notes.mjs a partir de avisos publicados.
+export const releaseNotes = [
+  {
+    "version": "0.0.42",
+    "changes": [
+      {
+        "title": "Ficou mais fácil se localizar.",
+        "description": "Os menus e a lista de conversas ganharam um novo visual com o símbolo do ResiCheck."
+      },
+      {
+        "title": "Acompanhe suas mensagens.",
+        "description": "Selecione uma mensagem que você enviou para consultar os horários disponíveis de envio, entrega e leitura. A primeira leitura por um funcionário autorizado conta como leitura pela empresa."
+      },
+      {
+        "title": "Encontre fotos da conversa.",
+        "description": "Como cliente, toque no nome da empresa no topo do chat para ver os dados dela e as imagens da conversa."
+      },
+      {
+        "title": "Confira a foto antes de enviar.",
+        "description": "Toque no clipe para escolher uma imagem da galeria ou tirar uma foto quando a câmera estiver disponível. Revise a prévia e confirme o envio."
+      },
+      {
+        "title": "Consulte as novidades quando quiser.",
+        "description": "Em Minha conta, abra O que mudou para ver as notas de cada versão."
+      }
+    ],
+    "availability": "A versão 0.0.42 está disponível na Web e no Android."
+  },
+  {
+    "version": "0.0.41",
+    "changes": [
+      {
+        "title": "Conversas mais fáceis de acompanhar.",
+        "description": "Quando você está no fim do chat, a conversa acompanha as novas mensagens. Também ajustamos a volta à conversa quando você reabre o app."
+      },
+      {
+        "title": "Mais clareza sobre onde você está.",
+        "description": "Ficou mais fácil identificar a empresa ativa e o perfil com que você entrou. Se você também é cliente da empresa onde trabalha, sua própria conversa deixa de aparecer como opção de atendimento."
+      },
+      {
+        "title": "Envio de fotos mais estável.",
+        "description": "Corrigimos uma falha que podia interromper o envio. Essa correção já está no ar e não exige atualizar o app."
+      }
+    ],
+    "availability": "A versão 0.0.41 está disponível na Web e no Android."
+  }
+] as const;

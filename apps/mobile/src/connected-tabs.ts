@@ -22,7 +22,7 @@ export function activeConnectedTab(screen:string):ConnectedTabId|null{
   case 'company':case 'companies':case 'search':return 'companies';
   case 'conversations':case 'inbox':case 'chat':return 'conversations';
   case 'teams':case 'team':return 'teams';
-  case 'settings':case 'about':case 'company-registration':return 'settings';
+  case 'settings':case 'changes':case 'about':case 'company-registration':return 'settings';
   default:return null;
  }
 }

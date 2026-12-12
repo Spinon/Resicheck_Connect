@@ -7,16 +7,33 @@ import{AudioBusy}from'./AudioControls.tsx';
 function Button({label,icon,onPress,disabled=false,quiet=false}:{label:string;icon:ConnectIconName;onPress:()=>void;disabled?:boolean;quiet?:boolean}){
  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[s.button,quiet&&s.quiet,disabled&&{opacity:.5}]}><ConnectIcon name={icon} color={quiet?'#185C45':'#FFFFFF'} size={20}/><Text style={[s.buttonLabel,quiet&&{color:'#185C45'}]}>{label}</Text></Pressable>;
 }
-export function MembershipInviteSurface({host,allowEntry=false,onDone,children}:{host?:MembershipInviteBinding|null;allowEntry?:boolean;onDone?:()=>void;children:React.ReactNode}){
+const InviteAction = React.createContext<(() => void) | undefined>(undefined);
+
+export function InviteEntryAction() {
+ const open = React.useContext(InviteAction);
+ return open ? <Pressable accessibilityRole="button" accessibilityLabel="Tenho um convite" onPress={open} style={s.inviteAction}>
+   <Text style={s.inviteLabel}>Tenho um convite</Text>
+ </Pressable> : null;
+}
+
+export function MembershipInviteSurface({host,allowEntry=false,onDone,children}:{host?:MembershipInviteBinding|null;allowEntry?:boolean|'inline';onDone?:()=>void;children:React.ReactNode}){
  return host?<InviteContent host={host} allowEntry={allowEntry} onDone={onDone}>{children}</InviteContent>:<>{children}</>;
 }
-function InviteContent({host,allowEntry,onDone,children}:{host:MembershipInviteBinding;allowEntry:boolean;onDone?:()=>void;children:React.ReactNode}){
+function InviteContent({host,allowEntry,onDone,children}:{host:MembershipInviteBinding;allowEntry:boolean|'inline';onDone?:()=>void;children:React.ReactNode}){
  const v=useSyncExternalStore(host.subscribe,host.snapshot,host.snapshot),[link,setLink]=useState(''),[ttl,setTtl]=useState(604800),[confirmRevoke,setConfirmRevoke]=useState(false),[revokeId,setRevokeId]=useState<string|null>(null);
  // Release pasted bearer material and old confirmations on every flow/context transition.
  useEffect(()=>{setLink('');setConfirmRevoke(false);setRevokeId(null);},[v.revision,v.stage,v.companyId,v.mode,v.kind]);
  const close=()=>{setLink('');setConfirmRevoke(false);setRevokeId(null);host.clear();};
  const done=()=>{setLink('');void host.complete().then(ok=>{if(ok)onDone?.();});};
- if(['idle','paused'].includes(v.stage))return <View style={s.flex}>{allowEntry&&<View style={s.entry}><Button label="Tenho um convite" icon="plus" quiet onPress={()=>{setLink('');host.openEntry();}}/></View>}{children}</View>;
+ if(['idle','paused'].includes(v.stage)){
+   const open=()=>{setLink('');host.openEntry();};
+   return <InviteAction.Provider value={allowEntry==='inline'?open:undefined}>
+     <View style={s.flex}>
+       {allowEntry===true&&<View style={s.entry}><Button label="Tenho um convite" icon="plus" quiet onPress={open}/></View>}
+       {children}
+     </View>
+   </InviteAction.Provider>;
+ }
  if(v.stage==='waiting-login'||v.stage==='waiting-profile')return <View style={s.flex}><View style={s.notice}><Text accessibilityLiveRegion="polite" style={s.body}>{v.stage==='waiting-login'?'Convite recebido. Entre na conta que deseja usar.':'Convite recebido. Conclua seu cadastro para continuar.'}</Text><Button label="Descartar convite" icon="trash" quiet onPress={close}/></View>{children}</View>;
  const busy=v.stage==='loading'||v.stage==='busy',role=v.kind==='staff'?'funcionário':'cliente';
  return <View style={s.flex}><ConnectedAppBar title={v.mode==='issuer'?'Convidar '+role:'Convite'} onBack={busy?undefined:close}/><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
@@ -68,4 +85,7 @@ function InviteContent({host,allowEntry,onDone,children}:{host:MembershipInviteB
   {!busy&&<Button label="Voltar" icon="back" quiet onPress={close}/>}
  </ScrollView></View>;
 }
-const s=StyleSheet.create({flex:{flex:1,minHeight:0},entry:{padding:12,alignItems:'flex-start'},notice:{padding:16,gap:12,backgroundColor:'#EDF5EF'},content:{padding:20,paddingBottom:36,gap:16,maxWidth:720,width:'100%',alignSelf:'center'},card:{padding:18,gap:10,borderRadius:14,borderWidth:1,borderColor:'#DCE6DF',backgroundColor:'#FFFFFF'},title:{fontSize:23,lineHeight:31,fontWeight:'700',color:'#18372C'},subtitle:{fontSize:18,lineHeight:26,fontWeight:'600',color:'#18372C'},body:{fontSize:16,lineHeight:25,color:'#365447'},input:{minHeight:52,borderWidth:1,borderColor:'#9FB4A7',borderRadius:12,padding:14,fontSize:16,color:'#18372C',backgroundColor:'#FFFFFF'},button:{minHeight:50,paddingHorizontal:16,paddingVertical:12,borderRadius:12,backgroundColor:'#185C45',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10},quiet:{backgroundColor:'#E6F0E9'},buttonLabel:{fontSize:16,lineHeight:24,fontWeight:'600',color:'#FFFFFF',flexShrink:1},row:{flexDirection:'row',flexWrap:'wrap',gap:12},choice:{minHeight:48,padding:12,borderWidth:1,borderColor:'#B8CCBE',borderRadius:10},selected:{borderColor:'#185C45',backgroundColor:'#E6F0E9'}});
+const s=StyleSheet.create({
+ inviteAction:{minHeight:48,justifyContent:'center'},
+ inviteLabel:{fontSize:15,fontWeight:'600',color:'#006B52'},
+ flex:{flex:1,minHeight:0},entry:{padding:12,alignItems:'flex-start'},notice:{padding:16,gap:12,backgroundColor:'#EDF5EF'},content:{padding:20,paddingBottom:36,gap:16,maxWidth:720,width:'100%',alignSelf:'center'},card:{padding:18,gap:10,borderRadius:14,borderWidth:1,borderColor:'#DCE6DF',backgroundColor:'#FFFFFF'},title:{fontSize:23,lineHeight:31,fontWeight:'700',color:'#18372C'},subtitle:{fontSize:18,lineHeight:26,fontWeight:'600',color:'#18372C'},body:{fontSize:16,lineHeight:25,color:'#365447'},input:{minHeight:52,borderWidth:1,borderColor:'#9FB4A7',borderRadius:12,padding:14,fontSize:16,color:'#18372C',backgroundColor:'#FFFFFF'},button:{minHeight:50,paddingHorizontal:16,paddingVertical:12,borderRadius:12,backgroundColor:'#185C45',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10},quiet:{backgroundColor:'#E6F0E9'},buttonLabel:{fontSize:16,lineHeight:24,fontWeight:'600',color:'#FFFFFF',flexShrink:1},row:{flexDirection:'row',flexWrap:'wrap',gap:12},choice:{minHeight:48,padding:12,borderWidth:1,borderColor:'#B8CCBE',borderRadius:10},selected:{borderColor:'#185C45',backgroundColor:'#E6F0E9'}});

@@ -1,3 +1,7 @@
+import {patientCompany,readCompanyImagePage} from './company-image-page.ts';
+import type {CompanyGallery} from './CompanyGallery.tsx';
+import type {OwnMembership} from '../../../packages/chat-client/src/membership-directory.ts';
+import type {MemberContext} from './membership-host.ts';
 import {createReceivedThumbnailMemory} from './received-thumbnail-memory.ts';
 import type{ConversationCache}from'./conversation-cache.ts';
 import{createImageOperationLane}from'./image-operation-lane.ts';
@@ -14,7 +18,7 @@ type Recent=ReturnType<typeof createMembershipRecentBridge>;type Host=ReturnType
  * server grant, inspection proof or publication decision lives in this owner. */
 export function createNormalConversationImages(d:Readonly<{cache?:ConversationCache;createThumbnail?:(preview:import('./local-image.ts').LocalImagePreview)=>Promise<string|null>;hasDecodedThumbnail?:(uri:string)=>Promise<boolean>;recent:Recent;foreground:()=>boolean;createPort:(current:()=>boolean)=>ImageReviewPort;createResource:(bytes:Uint8Array,descriptor:ImageDescriptor)=>Promise<ImageResource>;digest:(bytes:Uint8Array)=>Promise<string>;createId:()=>string;schedule:(f:()=>void,ms:number)=>()=>void;now:()=>number;timeoutMs:number}>){
  const stats={downloads:0,cacheHits:0,readMs:0,cacheMs:0,cacheReadMs:0,cacheVerifyMs:0,cacheWriteMs:0,authorizeMs:0,decodeMs:0,prepareMs:0,hashMs:0,uploadMs:0,statusMs:0,confirmMs:0};const reviews=createScopedImageReviewHost({...d,createPort:current=>{const port=d.createPort(current);return{...port,prepare:async(source,mode)=>{const start=d.now();try{return await port.prepare(source,mode);}finally{stats.prepareMs+=d.now()-start;}}};}});let closed=false,cleanupFailed=false;const entries=new Set<Entry>();
- type Entry={host:Host;scope:NonNullable<ReturnType<Recent['captureImageScope']>>;senders:Set<ReturnType<typeof createScopedReviewedImage>>;readers:Set<ReturnType<typeof createConversationImageRead>>;parked:Map<string,{reader:ReturnType<typeof createConversationImageRead>;ticket:number}>;invalidate:(id?:string)=>void;retired:boolean;sender:(review:ReturnType<typeof createImageReview>)=>ReturnType<typeof createScopedReviewedImage>;reader:ImageMessageFactory;lane:ReturnType<typeof createImageOperationLane>};
+ type Entry={host:Host;scope:NonNullable<ReturnType<Recent['captureImageScope']>>;senders:Set<ReturnType<typeof createScopedReviewedImage>>;readers:Set<ReturnType<typeof createConversationImageRead>>;parked:Map<string,{reader:ReturnType<typeof createConversationImageRead>;ticket:number}>;invalidate:(id?:string)=>void;retired:boolean;sender:(review:ReturnType<typeof createImageReview>)=>ReturnType<typeof createScopedReviewedImage>;reader:ImageMessageFactory;gallery?:CompanyGallery;lane:ReturnType<typeof createImageOperationLane>};
  const thumbnails=createReceivedThumbnailMemory();
  const foreground=()=>{try{return !closed&&d.foreground()===true;}catch{return false;}};
  const live=(e:Entry)=>!e.retired&&foreground()&&e.scope.current();
@@ -104,19 +108,21 @@ export function createNormalConversationImages(d:Readonly<{cache?:ConversationCa
    e.parked.delete(id);e.parked.set(id,{reader:r,ticket});
    while(e.parked.size>12)e.parked.values().next().value!.reader.close();
   };
-  e.reader=Object.assign((id:string)=>{const parked=warm(id);if(parked){e.parked.delete(id);return parked;}
-   e.parked.get(id)?.reader.close();
+  const openReader=(id:string,gallery?:{allowed:()=>boolean;subscribe:(fn:()=>void)=>()=>void})=>{
+   const parked=gallery?undefined:warm(id);if(parked){e.parked.delete(id);return parked;}
+   if(!gallery)e.parked.get(id)?.reader.close();
    for(const prior of [...e.readers])if(prior.snapshot().phase==='closed')e.readers.delete(prior);
    let lastAuthorized=authorizedRow(id);
-   if(!lastAuthorized||e.readers.size>=100)throw Error('Image unavailable');
+   if(!(gallery?gallery.allowed():lastAuthorized)||e.readers.size>=100)throw Error('Image unavailable');
    const ticket=d.cache?.ticket();
    const readable=()=>{
+    if(gallery)return gallery.allowed();
     const row=authorizedRow(id);
     if(row)lastAuthorized=row;
     return row!==undefined;
    };
    const retainReadyPreview=()=>{
-    if(!live(e)||ticket!==d.cache?.ticket())return false;
+    if(gallery||!live(e)||ticket!==d.cache?.ticket())return false;
     const page=host.history.snapshot();
     return page.status==='loading'&&page.busy&&page.mode==='latest'&&!page.cancelling&&
      !!lastAuthorized&&!lastAuthorized.removedScope&&page.messages.includes(lastAuthorized);
@@ -136,19 +142,64 @@ export function createNormalConversationImages(d:Readonly<{cache?:ConversationCa
     if(!sameImageDescriptor(descriptor,saved.descriptor)){thumbnails.forget(key);return null;}
     return saved;
    };
-   let controller:ReturnType<typeof createConversationImageRead>;controller=createConversationImageRead({command:{companyId:scope.context.companyId,conversationId:scope.context.conversationId,messageId:id},scope:{current:readable,retainReadyPreview,subscribe:fn=>{const stops=[d.recent.subscribe(fn),host.history.subscribe(fn)];return()=>{for(const stop of stops)stop();};}},transport:transfer,restoreThumbnail:reusable?restore:undefined,
+   let controller:ReturnType<typeof createConversationImageRead>;controller=createConversationImageRead({command:{companyId:scope.context.companyId,conversationId:scope.context.conversationId,messageId:id},scope:{current:readable,retainReadyPreview,subscribe:gallery?.subscribe??(fn=>{const stops=[d.recent.subscribe(fn),host.history.subscribe(fn)];return()=>{for(const stop of stops)stop();};})},transport:transfer,restoreThumbnail:reusable?restore:undefined,
     forgetThumbnail:uri=>{if(thumbnails.get(key)?.preview.uri===uri)thumbnails.forget(key);},
     createThumbnail:d.cache&&source.resolve?d.createThumbnail:undefined,
     rememberThumbnail:reusable?(descriptor,preview)=>{
      if(preview.uri.startsWith('data:image/')||d.hasDecodedThumbnail)thumbnails.remember(key,{descriptor,preview});
     }:undefined,
     createResource:async(bytes,descriptor)=>{const started=d.now();try{return await d.createResource(bytes,descriptor);}finally{stats.decodeMs+=d.now()-started;}}});
-   const original=controller;controller=Object.freeze({...original,close(){if(e.parked.get(id)?.reader===controller)e.parked.delete(id);e.readers.delete(controller);original.close();}});messageOf.set(controller,id);if(d.cache)readerTicket.set(controller,d.cache.ticket());e.readers.add(controller);return controller;},{warm,park,known,available,
+   const original=controller;controller=Object.freeze({...original,close(){if(e.parked.get(id)?.reader===controller)e.parked.delete(id);e.readers.delete(controller);original.close();}});messageOf.set(controller,id);if(d.cache)readerTicket.set(controller,d.cache.ticket());e.readers.add(controller);return controller;
+  };
+  e.reader=Object.assign((id:string)=>openReader(id),{warm,park,known,available,
    dimensions:(id:string,held?:ReturnType<typeof createConversationImageRead>)=>available(id,held)?thumbnails.get(thumbnailKey(id))?.descriptor:undefined,
    subscribe:(fn:()=>void)=>{const stops=[d.recent.subscribe(fn),host.history.subscribe(fn)];return()=>{for(const stop of stops)stop();};}});
+  const masks=d.recent.galleryRemovalsFor?.(host),readHistory=scope.conversation.readRecent;
+  if(masks&&readHistory){
+   const current=()=>live(e)&&source.active()&&host.snapshot().status==='active';
+   const subscribe=(fn:()=>void)=>{
+    const stops=[d.recent.subscribe(fn),host.history.subscribe(fn),masks.subscribe(fn)];
+    return ()=>{for(const stop of stops)stop();};
+   };
+   // Only a verified history page can mint its reader. Never add old rows to
+   // the chat viewport or let an arbitrary id open a file outside the page.
+   e.gallery={current,subscribe,async page(before,signal){
+    const page=await readCompanyImagePage(scope.context,current,readHistory,before,signal);
+    const listed=new Set(page.images.map(row=>row.id));
+    const allowed=(id:string)=>{
+     if(signal.aborted||!current()||!listed.has(id)||masks.has(id))return false;
+     const row=host.history.snapshot().messages.find(m=>m.id===id);
+     return !row||row.kind==='image'&&!row.removedScope;
+    };
+    const observe=(fn:()=>void)=>{
+     const stop=subscribe(fn);
+     signal.addEventListener('abort',fn);
+     return ()=>{stop();signal.removeEventListener('abort',fn);};
+    };
+    const reader=Object.assign((id:string)=>openReader(id,{allowed:()=>allowed(id),subscribe:observe}),
+      {available:allowed,subscribe:observe});
+    return {...page,reader,allowed,async thumbnail(id,abort){
+     if(!allowed(id)||abort.aborted)return null;
+     const cache=d.cache,resolve=source.resolve,key=thumbnailKey(id),saved=thumbnails.get(key);
+     if(!saved||!cache||!resolve||!saved.preview.uri.startsWith('data:image/png;base64,'))return null;
+     const {userId,companyId,conversationId}=scope.context,ticket=cache.ticket();
+     if(!await cache.hasImage({userId,companyId,conversationId},id)||!allowed(id)||abort.aborted)return null;
+     const verified=await lane.run(abort,s=>resolve({companyId,conversationId,messageId:id},s));
+     return allowed(id)&&!abort.aborted&&ticket===cache.ticket()&&saved===thumbnails.get(key)&&
+       sameImageDescriptor(verified,saved.descriptor)?saved.preview.uri:null;
+    }};
+   }};
+  }
   return e;
  }
  return Object.freeze({metrics:()=>Object.freeze({...stats}),reviews,senderFor:(host:Host)=>bind(host)?.sender,readerFor:(host:Host)=>bind(host)?.reader,
+  companyFor(host:Host,members:readonly OwnMembership[],selected:MemberContext|null){
+   if(selected?.kind!=='patient')return;
+   const e=bind(host);
+   if(!e?.gallery?.current())return;
+   const company=patientCompany(members,selected,e.scope.context);
+   if(company)return {company,gallery:e.gallery};
+  },
   blocksNavigation(host:Host){const review=reviews.bind(host).snapshot().review;if(imageReviewBlocksNavigation(review))return true;for(const e of entries)if(e.host===host&&live(e)&&[...e.senders].some(s=>!['closed','sent','failed','rejected','cancelled'].includes(s.snapshot().phase)))return true;return false;},
   foregroundChanged(){reviews.foregroundChanged();sync();},
   dispose(){if(closed)return;closed=true;thumbnails.clear();stop();stopInvalidations?.();for(const e of [...entries])retire(e);try{reviews.dispose();}catch{cleanupFailed=true;}},cleanupPending:()=>cleanupFailed||reviews.cleanupPending(),retryFinalCleanup:()=>{try{const ok=reviews.retryFinalCleanup();if(ok)cleanupFailed=false;return ok;}catch{return false;}}

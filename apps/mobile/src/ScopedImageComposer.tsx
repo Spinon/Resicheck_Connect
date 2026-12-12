@@ -16,7 +16,7 @@ export function ScopedImageComposer({images,conversation,controls,renderText,cre
  return <Delivery review={v.review} createSender={createSender} disabled={controls.disabled} pick={bound.pick} renderText={text}/>;
 }
 
-function Delivery({review,createSender,...rest}:{review:ReturnType<typeof createImageReview>;createSender?:SenderFactory;disabled:boolean;pick:()=>Promise<boolean>;renderText:(action:React.ReactNode)=>React.ReactNode}){
+function Delivery({review,createSender,...rest}:{review:ReturnType<typeof createImageReview>;createSender?:SenderFactory;disabled:boolean;pick:(source?:'gallery'|'camera')=>Promise<boolean>;renderText:(action:React.ReactNode)=>React.ReactNode}){
  const v=useSyncExternalStore(review.subscribe,review.snapshot,review.snapshot),preview=v.preview;
  const [owned,setOwned]=useState<Readonly<{preview:typeof preview;factory:SenderFactory;sender:ReviewedImageSender}>|null>(null);
  useEffect(()=>{if(!preview||!createSender)return;let sender:ReviewedImageSender;try{sender=createSender(review);}catch{return;}setOwned({preview,factory:createSender,sender});return()=>sender.close();},[review,preview,createSender]);

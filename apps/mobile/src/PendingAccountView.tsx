@@ -1,3 +1,5 @@
+import {ReleaseNotesScreen} from './ReleaseNotesView.tsx';
+import {SettingsRow} from './ConnectedSettingsView.tsx';
 import {ConnectVersionFooter} from './ConnectBuildInfo.tsx';
 import React,{useEffect,useState} from 'react';
 import {BackHandler,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
@@ -6,7 +8,7 @@ import {ConnectIcon} from './ConnectIcon.tsx';
 import {MenuBack,MenuBrand,MenuDestination,menuColors as c,useWideMenu} from './MenuNavigation.tsx';
 import type {ConfirmationStore} from './return-confirmation.ts';
 
-type Page='registration'|'settings'|'links';
+type Page='registration'|'settings'|'changes'|'links';
 const pages=[
  {id:'registration',label:'Meu cadastro',icon:'user'},{id:'links',label:'Vínculos',icon:'company'},{id:'settings',label:'Configurações',icon:'file'}
 ] as const;
@@ -14,20 +16,23 @@ export function PendingAccountView({user,store,signOut,children,onPlatformAdmin}
  const [page,setPage]=useState<Page>('registration'),wide=useWideMenu();
  useEffect(()=>{
    if(page==='registration')return;
-   const back=BackHandler.addEventListener('hardwareBackPress',()=>{setPage('registration');return true;});
+   const back=BackHandler.addEventListener('hardwareBackPress',()=>{setPage(page==='changes'?'settings':'registration');return true;});
    return ()=>back.remove();
  },[page]);
  const tabs=<View accessibilityRole="tablist" style={wide?s.sideTabs:s.tabs}>{pages.map(item=>
-   <MenuDestination key={item.id} label={item.label} icon={item.icon} rail={wide} selected={page===item.id} onPress={()=>setPage(item.id)}/>)}</View>;
+   <MenuDestination key={item.id} label={item.label} icon={item.icon} rail={wide} selected={(page==='changes'?'settings':page)===item.id} onPress={()=>setPage(item.id)}/>)}</View>;
  const admin=onPlatformAdmin&&<Pressable accessibilityRole="button" accessibilityLabel="Administração" onPress={onPlatformAdmin} style={({pressed})=>[s.admin,pressed&&{opacity:.8}]}>
    <ConnectIcon name="team" size={19} color={wide?c.railText:c.accent}/><Text style={[s.adminText,wide&&{color:c.railText}]}>Administração</Text><ConnectIcon name="arrow" size={17} color={wide?c.railText:c.accent}/>
  </Pressable>;
  return <View style={[s.page,wide&&s.split]}>
    {wide?<View style={s.rail}><MenuBrand/><Text style={s.railHeading}>Minha conta</Text>{tabs}{admin&&<View style={s.railAdmin}>{admin}</View>}</View>:
      <View style={s.mobileHeader}><Text accessibilityRole="header" style={s.mobileTitle}>Minha conta</Text>{admin}</View>}
-   <View style={s.main}>{page==='registration'?children:<ScrollView contentContainerStyle={[s.panel,wide&&s.widePanel]}>
+   <View style={s.main}>{page==='registration'?children:page==='changes'?<ReleaseNotesScreen onBack={()=>setPage('settings')}/>:<ScrollView contentContainerStyle={[s.panel,wide&&s.widePanel]}>
      <Text accessibilityRole="header" style={s.title}>{page==='settings'?'Configurações da conta':'Vincular-se a uma empresa'}</Text>
-     {page==='settings'?<ReturnConfirmationSetting user={user} store={store}/>:<>
+     {page==='settings'?<>
+       <ReturnConfirmationSetting user={user} store={store}/>
+       <SettingsRow label="O que mudou" detail="Novidades por versão" icon="file" onPress={()=>setPage('changes')}/>
+     </>:<>
        <View style={s.status}><ConnectIcon name="clock" size={17} color={c.amber}/><Text style={s.statusText}>Aprovação necessária</Text></View>
        <Text style={s.body}>O convite fica disponível após a aprovação do seu cadastro pessoal. Em Meu cadastro, confira os dados solicitados e use Atualizar andamento.</Text>
        <Text style={s.body}>Após a aprovação, abra Empresas e toque em Tenho um convite ou use o link da empresa. Desistir de cadastrar uma empresa preserva seu cadastro pessoal.</Text>

@@ -5,7 +5,7 @@ import type{CompanyPreview}from'../../../packages/chat-client/src/company-previe
 import {publicAuthError} from '../../../packages/session/src/public-auth-error.ts';
 import {registrationAuthNotice} from './registration-auth-notice.ts';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Keyboard,KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Keyboard,KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { validateCompany, validateProfile,validateCredentials, type CompanyForm, type CompanyStatus, type ProfileForm, type ProfileStatus,type RegistrationField } from './registration-forms.ts';
 import {createIdentifierEditor,editRegistrationIdentifier,selectRegistrationIdentifier,beginRegistrationIdentifierSelection,type RegistrationIdentifier,type IdentifierSelection,type IdentifierEditor} from './registration-identifiers.ts';
 
@@ -164,7 +164,10 @@ function Fields(props:RegistrationScreenProps){
         {company.state==='pending'&&company.representation==='unconfirmed'&&props.onChooseCompanyWithdrawal&&props.companyRequestIds?.[index]&&props.profile?.kind==='profile'&&props.profile.state!=='rejected'&&props.profile.identity!=='disputed'&&button('Desistir da solicitação de '+company.name,()=>props.onChooseCompanyWithdrawal!(props.companyRequestIds![index]!),true)}
       </View>;
   return <KeyboardAvoidingView testID={'registration-'+props.scopeKey} style={s.page} behavior={Platform.OS==='ios'?'padding':undefined}><View ref={viewport} collapsable={false} style={s.page}><ScrollView ref={scroll} contentOffset={{x:0,y:0}} contentContainerStyle={[s.content,{paddingBottom:40+keyboardInset}]} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={event=>{scrollOffset.current=event.nativeEvent.contentOffset.y;}} onContentSizeChange={()=>{if(Platform.OS!=='web'&&Keyboard.metrics()&&focusedInput.current)requestAnimationFrame(()=>{if(focusedInput.current)reveal(focusedInput.current);});}}>
-    <View style={s.brandBlock}><Text style={s.brand}>ResiCheck Connect</Text><Text style={s.slogan}>Empresas ao seu alcance.</Text></View>
+    <View style={[s.brandBlock,{flexDirection:'row',alignItems:'center',gap:8}]}>
+      <Image source={require('../assets/resicheck-icon-round.png')} accessible={false} style={{width:48,height:48}}/>
+      <View style={{flex:1}}><Text style={s.brand}>ResiCheck Connect</Text><Text style={s.slogan}>Empresas ao seu alcance.</Text></View>
+    </View>
     <Text accessibilityRole="header" style={s.title}>{labels[props.stage]}</Text>{props.stage==='login'&&<Text style={s.intro}>Entre para conversar com suas empresas.</Text>}{props.stage==='signup'&&!props.signupOutcome&&<Text style={s.intro}>Crie sua conta para começar seu cadastro.</Text>}
     {props.stage==='signup'&&props.signupOutcome&&<>
       <Text testID="signup-receipt" accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>{props.signupOutcome==='submitted'?'Solicitação recebida. Se necessário, confirme seu e-mail e depois entre.':'Não foi possível confirmar o resultado. A solicitação pode ter sido recebida. Confira o e-mail ou tente entrar antes de enviar novamente.'}</Text>

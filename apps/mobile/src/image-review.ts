@@ -1,5 +1,5 @@
 import {LOCAL_IMAGE_PROFILE,localImageHeaderType,optimizedImageName,type LocalImageSource,type LocalImagePreview} from './local-image.ts';
-export type ImageReviewPort={pick:()=>Promise<LocalImageSource|null>;prepare:(s:LocalImageSource,m:'original'|'optimized')=>Promise<LocalImagePreview>;owns:(uri:string)=>boolean;read:(uri:string,max:number,signal:AbortSignal)=>Promise<Uint8Array>;release:(uri:string)=>void;dispose:()=>void};
+export type ImageReviewPort={capture?:()=>Promise<LocalImageSource|null>;pick:()=>Promise<LocalImageSource|null>;prepare:(s:LocalImageSource,m:'original'|'optimized')=>Promise<LocalImagePreview>;owns:(uri:string)=>boolean;read:(uri:string,max:number,signal:AbortSignal)=>Promise<Uint8Array>;release:(uri:string)=>void;dispose:()=>void};
 export type ImageReviewView=Readonly<{phase:'idle'|'selecting'|'preparing'|'ready'|'reading'|'closed';source:LocalImageSource|null;preview:LocalImagePreview|null;requestedMode:'original'|'optimized'|null;notice:null|'unavailable'|'original-confirmation-required';canRead:boolean;originalReason?:'resolution-loss'|'transparency'|'conversion-failed'|'not-smaller'|null}>;
 const empty=(phase:ImageReviewView['phase']):ImageReviewView=>Object.freeze({phase,source:null,preview:null,requestedMode:null,notice:null,canRead:false});
 const hidden=empty('closed');
@@ -22,13 +22,13 @@ export function createImageReview(scope:{current:()=>boolean;subscribe:(f:()=>vo
   const confirm=requested==='optimized'&&p.mode==='original',originalReason=requested==='original'?prior:p.retainedOriginal??(p.flattenedTransparency?'transparency':p.detailRisk??null);
   return Object.freeze({phase:'ready' as const,source:Object.freeze({...s}),preview:Object.freeze({...p}),requestedMode:requested,notice:confirm?'original-confirmation-required' as const:null,canRead:!confirm,originalReason});
  }
- async function run(select:boolean,mode:'original'|'optimized'){
+ async function run(select:boolean,mode:'original'|'optimized',camera=false){
   if(preferred==='optimized'&&!select&&mode==='original'&&!view.originalReason)return false;
   if(!current()||busy||!select&&!view.source||!['original','optimized'].includes(mode))return false;busy=true;const ticket=++revision,before=view;preparationBefore=before;let next:LocalImageSource|null=null,p:LocalImagePreview|null=null;
   put({...view,phase:select?'selecting':'preparing',notice:null,canRead:false});
   try{
    if(!current()||ticket!==revision)return false;
-   next=select?await port.pick():before.source;
+   next=select?(camera?await port.capture!():await port.pick()):before.source;
    if(!current()||ticket!==revision){if(select&&next)port.release(next.uri);return false;}
    if(!next){put(before);return false;}if(!validSource(next))throw Error();if(mode==='optimized'&&next.mime==='application/pdf')throw Error();
    p=await port.prepare(next,mode);
@@ -46,7 +46,8 @@ export function createImageReview(scope:{current:()=>boolean;subscribe:(f:()=>vo
  }
  unsubscribe=scope.subscribe(()=>{if(!live())close();});if(closed)unsubscribe();else if(!live())close();
  return Object.freeze({snapshot:()=>current()?view:hidden,subscribe:(f:()=>void)=>{listeners.add(f);return()=>{listeners.delete(f);};},
-  select:()=>run(true,preferred),prepare:(m:'original'|'optimized')=>run(false,m),
+  canCapture:!!port.capture,
+  select:(source:'gallery'|'camera'='gallery')=>source==='camera'&&!port.capture?Promise.resolve(false):run(true,preferred,source==='camera'),prepare:(m:'original'|'optimized')=>run(false,m),
   async read(signal:AbortSignal){if(!current()||busy||view.phase!=='ready'||!view.canRead||!view.preview||signal.aborted)throw Error('Image unavailable');busy=true;const p=view.preview,ticket=revision;put({...view,phase:'reading',canRead:false});let bytes:Uint8Array|null=null;
    try{if(!current()||ticket!==revision||signal.aborted)throw Error();bytes=await port.read(p.uri,p.bytes,signal);if(!current()||ticket!==revision||signal.aborted||!(bytes instanceof Uint8Array)||bytes.length!==p.bytes||localImageHeaderType(bytes)!==p.mime)throw Error();return bytes;}
    catch{bytes?.fill(0);throw Error('Image unavailable');}

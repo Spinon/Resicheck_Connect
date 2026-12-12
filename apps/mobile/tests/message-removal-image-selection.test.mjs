@@ -10,6 +10,8 @@ function load(file,{platform='android',allowed=()=>true,append=''}={}){
   if(name.includes('MediaPrivacy'))return{useMediaPrivacy:()=>({allowed,view:{mediaVisible:true}}),MediaPrivacySurface:'MediaPrivacySurface'};
   if(name.includes('PrivateImageMessage'))return{PrivateImageMessage:'PrivateImageMessage'};
   if(name.includes('LocalImagePreviewView'))return{LocalImagePreviewView:'LocalImagePreviewView'};
+  if(name.includes('message-receipt-presentation'))return require('./src/message-receipt-presentation.ts');
+  if(name.includes('ImageTransferProgress'))return{ImageTransferProgress:'ImageTransferProgress'};
   if(name.includes('message-calendar'))return{messageCalendar:()=>null};
   if(name.includes('ConnectIcon'))return{ConnectIcon:'ConnectIcon'};
   return{};
@@ -26,14 +28,28 @@ test('image bubble labels remain identifiable in selection and forward the actua
   const removed=ui.TestMessageBubble({...props,selectionActive:true,item:{...item,removedScope:'all',text:'SYNTHETIC ORIGINAL MUST STAY HIDDEN'}});assert(nodes(removed).includes('Mensagem removida'));assert(!nodes(removed).includes('SYNTHETIC ORIGINAL MUST STAY HIDDEN'));assert.equal(mediaReads,0);
  }
 });
+test('Web Enter selects once and exposes the confirmed state on the message itself',()=>{
+ const ui=load('RecentConversationView.tsx',{platform:'web',append:'export{MessageBubble as TestMessageBubble};'});
+ const selected=[],item={id:'own',kind:'text',sequence:1,text:'Olá',senderRole:'patient',acceptedAt:0};
+ const props={item,own:true,onSelect:id=>selected.push(id)};
+ for(const [receiptState,label] of [['delivered','Entregue'],['read','Lida']]){
+  const bubble=ui.TestMessageBubble({...props,receiptState});
+  assert(bubble.props.accessibilityLabel.endsWith(label));
+  bubble.props.onKeyDown({key:'Enter',preventDefault(){}});
+  bubble.props.onPress({key:'Enter'});
+  assert.deepEqual(selected.splice(0),[item.id]);
+ }
+});
 test('image open/retry/loading and ready controls preserve distinct selection and load operations',async()=>{
  const ui=load('PrivateImageMessage.tsx',{append:'export{ImageBody as TestImageBody};'});let picks=0,reads=0,phase='idle';
- const reader={subscribe:()=>()=>{},snapshot:()=>({phase,preview:phase==='ready'?{uri:'synthetic-preview://owned',width:16,height:16,mime:'image/png'}:null}),load:()=>{reads++;return Promise.resolve(false);}};
- const render=()=>ui.TestImageBody({reader,onSelect:()=>picks++});
- for(const value of['idle','failed']){phase=value;const button=nodes(render()).find(n=>n?.type==='Pressable');assert(button);button.props.onLongPress();assert.equal(reads,value==='idle'?0:1);button.props.onPress();assert.equal(button.props.delayLongPress,350);assert.deepEqual(button.props.accessibilityActions,[{name:'select',label:'Selecionar mensagem de imagem'}]);}
+ const reader={subscribe:()=>()=>{},snapshot:()=>({phase,progress:phase==='loading'?{phase:'download'}:null,preview:phase==='ready'?{uri:'synthetic-preview://owned',width:16,height:16,mime:'image/png'}:null}),load:()=>{reads++;return Promise.resolve(false);}};
+ const render=()=>ui.TestImageBody({reader,size:{width:160,height:160},onSelect:()=>picks++});
+ assert.equal(render().type,'View');assert.equal(reads,0);
+ phase='failed';
+ for(let attempt=0;attempt<2;attempt++){const button=nodes(render()).find(n=>n?.type==='Pressable');assert(button);button.props.onLongPress();assert.equal(reads,attempt);button.props.onPress();assert.equal(button.props.delayLongPress,350);assert.deepEqual(button.props.accessibilityActions,[{name:'select',label:'Selecionar mensagem de imagem'}]);}
  assert.equal(reads,2);phase='loading';const loading=render();loading.props.onAccessibilityAction({nativeEvent:{actionName:'select'}});assert.equal(reads,2);assert.equal(picks,3);
  phase='ready';const ready=render();assert.equal(ready.type,'LocalImagePreviewView');ready.props.onSelect();assert.equal(picks,4);assert.equal(reads,2);
- phase='idle';reader.load=()=>{throw Error('synthetic unavailable reader');};assert.doesNotThrow(()=>nodes(render()).find(n=>n?.type==='Pressable').props.onPress());reader.load=()=>Promise.reject(Error('synthetic closed reader'));nodes(render()).find(n=>n?.type==='Pressable').props.onPress();await new Promise(r=>setImmediate(r));
+ phase='failed';reader.load=()=>{throw Error('synthetic unavailable reader');};assert.doesNotThrow(()=>nodes(render()).find(n=>n?.type==='Pressable').props.onPress());reader.load=()=>Promise.reject(Error('synthetic closed reader'));nodes(render()).find(n=>n?.type==='Pressable').props.onPress();await new Promise(r=>setImmediate(r));
 });
 test('thumbnail action keeps tap-to-expand and only offers private, enabled selection when configured',()=>{
  let allowed=true,opens=0,picks=0;const ui=load('LocalImagePreviewView.tsx',{allowed:()=>allowed});

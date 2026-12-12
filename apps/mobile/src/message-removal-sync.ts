@@ -7,7 +7,20 @@ import type{RecentHistoryPage,RecentHistoryRead}from'../../../packages/chat-clie
 export function createMessageRemovalSync(input:Readonly<{context:MessageRemovalContext;rpc:MessageRemovalRpc;current:()=>boolean;purgeMedia:(items:readonly MessageRemovalChange[])=>Promise<void>;apply:(items:readonly MessageRemovalChange[])=>void}>){
  const masks=new Map<string,'self'|'all'>();let closed=false,started=false,cursor='0',flight:Promise<void>|null=null;const abort=new AbortController();
  const live=()=>{try{return!closed&&!abort.signal.aborted&&input.current()===true;}catch{return false;}},fail=()=>Error('Conversation unavailable');
- function mark(items:readonly MessageRemovalChange[]){if(!live())throw fail();for(const item of items){const old=masks.get(item.messageId);if(old!=='all')masks.set(item.messageId,item.scope);}if(masks.size>20000)throw fail();if(items.length)input.apply(items);}
+ const listeners=new Set<()=>void>();
+ const removed=Object.freeze({
+  has:(id:string)=>!live()||masks.has(id),
+  count:()=>masks.size,
+  subscribe:(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn);};}
+ });
+ function mark(items:readonly MessageRemovalChange[]){
+  if(!live())throw fail();
+  const previous=masks.size;
+  for(const item of items){const old=masks.get(item.messageId);if(old!=='all')masks.set(item.messageId,item.scope);}
+  if(masks.size>20000)throw fail();
+  if(items.length)input.apply(items);
+  if(masks.size!==previous)for(const fn of listeners)try{fn();}catch{}
+ }
  function project(page:RecentHistoryPage){
   if(!live()||!started)throw fail();
   let changed=false;
@@ -42,5 +55,5 @@ export function createMessageRemovalSync(input:Readonly<{context:MessageRemovalC
   if(!started)await poll();if(signal?.aborted||!live())throw fail();const page=await read(request,signal);
   if(signal?.aborted||!live())throw fail();return protect(page);
  };
- return Object.freeze({poll,project,protect,wrapRead,applyReceipt,snapshot:()=>Object.freeze({started,cursor,masked:masks.size}),close:()=>{closed=true;abort.abort();masks.clear();}});
+ return Object.freeze({removed,poll,project,protect,wrapRead,applyReceipt,snapshot:()=>Object.freeze({started,cursor,masked:masks.size}),close:()=>{closed=true;abort.abort();masks.clear();listeners.clear();}});
 }

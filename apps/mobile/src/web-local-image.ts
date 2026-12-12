@@ -1,3 +1,4 @@
+import {startPhotoCapture} from './web-photo-capture.ts';
 import {fileDisplayName} from '../../../packages/text/src/file-display-name.ts';
 import {LOCAL_IMAGE_PROFILE,localImageHeaderType,prepareLocalImage,optimizedImageName,type LocalImageSource,type LocalImagePreview} from './local-image.ts';
 import {imageHeaderBounds} from './image-header-bounds.ts';
@@ -41,7 +42,17 @@ export function createWebLocalImage(current:()=>boolean,imagesOnly=false){
   }catch{throw unavailable();}finally{if(bitmap)(bitmap as ImageBitmap).close();rendering=false;}
  }
  const dispose=()=>{if(closed)return;closed=true;pendingCancel?.();pendingCancel=null;for(const uri of [...owned.keys()])release(uri);};
- return Object.freeze({importFile,prepare,owns:(uri:string)=>valid()&&owned.has(uri),release,dispose,
+ const capture=imagesOnly&&typeof navigator!=='undefined'&&typeof navigator.mediaDevices?.getUserMedia==='function'
+  &&typeof HTMLDialogElement!=='undefined'&&typeof HTMLDialogElement.prototype.showModal==='function'?async()=>{
+   assertLive();if(pendingCancel)throw unavailable();
+   const request=startPhotoCapture(valid);
+   pendingCancel=request.close;
+   try{
+    const file=await request.result;
+    return file&&valid()?await importFile(file):null;
+   }finally{if(pendingCancel===request.close)pendingCancel=null;}
+  }:undefined;
+ return Object.freeze({importFile,capture,prepare,owns:(uri:string)=>valid()&&owned.has(uri),release,dispose,
   async read(uri:string,max:number,signal:AbortSignal){assertLive();const r=owned.get(uri);if(!r||!Number.isSafeInteger(max)||max<1||max>LOCAL_IMAGE_PROFILE.maxBytes||r.blob.size>max||signal.aborted)throw unavailable();
    const bytes=new Uint8Array(await r.blob.arrayBuffer());if(!valid()||signal.aborted||bytes.length!==r.blob.size){bytes.fill(0);throw unavailable();}return bytes;},
   pick():Promise<LocalImageSource|null>{assertLive();if(pendingCancel)throw unavailable();

@@ -1,6 +1,6 @@
-export type ConnectedScreen='companies'|'company'|'search'|'conversations'|'teams'|'team'|'inbox'|'settings'|'about'|'company-registration';
+export type ConnectedScreen='companies'|'company'|'search'|'conversations'|'teams'|'team'|'inbox'|'settings'|'changes'|'about'|'company-registration';
 type Auth={snapshot:()=>Readonly<{status:string}>;currentLease:()=>object|null;subscribe:(f:()=>void)=>()=>void};
-const screens=new Set<ConnectedScreen>(['companies','company','search','conversations','teams','team','inbox','settings','about','company-registration']);
+const screens=new Set<ConnectedScreen>(['companies','company','search','conversations','teams','team','inbox','settings','changes','about','company-registration']);
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 /** Presentation only. A selected company never grants a role or chat access. */
 export function createConnectedNavigation(auth:Auth){
@@ -12,7 +12,7 @@ export function createConnectedNavigation(auth:Auth){
  function go(screen:ConnectedScreen,bound:object|null=owner){if(!current(bound)||!screens.has(screen))return false;const contextual=screen==='company'||screen==='team'||screen==='inbox';publish(screen,contextual?view.companyId:null);return current(bound);}
  function company(screen:'company'|'team'|'inbox',id:string,bound:object|null=owner){if(!current(bound)||!uuid(id)||!['company','team','inbox'].includes(screen))return false;publish(screen,id);return current(bound);}
  function back(bound:object|null=owner){if(!current(bound)||view.screen==='companies')return false;
-  const screen=(view.screen==='about'||view.screen==='company-registration')?'settings':(view.screen==='team'||view.screen==='inbox')&&view.companyId?'company':'companies';
+  const screen=(view.screen==='about'||view.screen==='changes'||view.screen==='company-registration')?'settings':(view.screen==='team'||view.screen==='inbox')&&view.companyId?'company':'companies';
   return go(screen,bound);
  }
  const unsubscribe=auth.subscribe(sync);sync();

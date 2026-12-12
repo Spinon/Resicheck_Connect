@@ -6,6 +6,14 @@ export async function prepareMessaging39Android(input,applyNative=false){
  await fs.mkdir(base,{recursive:true});const read=p=>fs.readFile(path.join(root,p),'utf8');
  let manifest=await read('apps/mobile/candidates/connected-basic-text/AndroidManifest.xml');
  assert.equal(manifest.split('__APP_LABEL__').length,2);
+ const cameraSlot='<uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"';
+ assert.equal(manifest.split(cameraSlot).length,2);
+ manifest=manifest.replace(cameraSlot,[
+  '<uses-feature android:name="android.hardware.camera" android:required="false" />',
+  '<uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />',
+  '<uses-permission android:name="android.permission.CAMERA" />',
+  cameraSlot,
+ ].join('\n  '));
  manifest=manifest.replace('__APP_LABEL__',plan.android.label).replace('android.permission.RECORD_AUDIO" tools:node="remove"','android.permission.RECORD_AUDIO"');
  const adminModes=reviewedAdminModes(plan);
  const adminSlot='/*REVIEWED_ADMIN_MODES*/';

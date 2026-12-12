@@ -1,6 +1,6 @@
 import React from 'react';
 import {View} from 'react-native';
-export type ConnectIconName='file'|'image'|'company'|'chat'|'team'|'user'|'arrow'|'back'|'search'|'plus'|'upload'|'refresh'|'check'|'double-check'|'clock'|'mic'|'send'|'play'|'pause'|'stop'|'trash';
+export type ConnectIconName='attachment'|'camera'|'file'|'image'|'company'|'chat'|'team'|'user'|'arrow'|'back'|'search'|'plus'|'upload'|'refresh'|'check'|'double-check'|'clock'|'mic'|'send'|'play'|'pause'|'stop'|'trash';
 type Props={name:ConnectIconName;color?:string;size?:number};
 const width=1.8;
 /** Small native outline vocabulary. Decorative shapes, never a font glyph or
@@ -15,6 +15,8 @@ export function ConnectIcon({name,color='#526A5B',size=24}:Props){
  const shoulders=(key:string,left:number,top:number,w:number,h:number)=><View key={key} style={{position:'absolute',left,top,width:w,height:h,borderWidth:width,borderBottomWidth:0,borderColor:color,borderTopLeftRadius:w/2,borderTopRightRadius:w/2}}/>;
  let shapes:React.ReactNode;
  switch(name){
+  case 'attachment':shapes=<View style={{position:'absolute',left:6,top:2,width:12,height:20,borderRadius:6,borderColor:color,borderWidth:width,borderTopColor:'transparent',transform:[{rotate:'35deg'}]}}><View style={{position:'absolute',left:2,top:0,width:5,height:13,borderRadius:3,borderWidth:width,borderColor:color,borderBottomColor:'transparent'}}/></View>;break;
+  case 'camera':shapes=<><View style={{position:'absolute',left:2,top:6,width:20,height:14,borderRadius:3,borderWidth:width,borderColor:color}}/>{circle('lens',9,10,6)}{line('top',9,4,15,4)}</>;break;
   case 'file':shapes=<>{line('left',5,3,5,21)}{line('top',5,3,14,3)}{line('fold-top',14,3,20,9)}{line('right',20,9,20,21)}{line('bottom',20,21,5,21)}{line('fold-left',14,3,14,9)}{line('fold-bottom',14,9,20,9)}{line('text-a',8,13,17,13)}{line('text-b',8,17,17,17)}</>;break;
   case 'image':shapes=<><View style={{position:'absolute',left:3,top:3,width:18,height:18,borderWidth:width,borderColor:color,borderRadius:3}}/>{circle('sun',6,6,4)}{line('mountain-a',5,18,11,11)}{line('mountain-b',11,11,16,17)}{line('mountain-c',15,16,19,12)}</>;break;
   case 'company':shapes=<><View style={{position:'absolute',left:5,top:3,width:14,height:18,borderWidth:width,borderColor:color,borderRadius:2}}/>{line('base',3,21,21,21)}{line('door-l',10,21,10,16)}{line('door-t',10,16,14,16)}{line('door-r',14,16,14,21)}{[7,11].flatMap(y=>[9,15].map(x=>line(x+':'+y,x-.5,y,x+.5,y)))}</>;break;
