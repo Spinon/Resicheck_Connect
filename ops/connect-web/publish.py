@@ -15,7 +15,7 @@ from release import CONFIG, DOMAIN, INDEX, REPO, archive, assets, require, revie
 FTP_ADDRESS = "ftp.resicheck.com.br"
 FTP_IP = "46.202.145.6"
 TLS_NAME = "srv1781.hstgr.io"
-PROMOTION = False
+PROMOTION = True
 STEP = "origem"
 
 
@@ -118,10 +118,12 @@ def promote(plan, files, site, read_public, mode):
     if mode == "publicar":
         site.create("connect-previous-" + plan["previous_index"] + ".html", old)
         for path in assets(plan):
+            stage("ativo estático " + path.rsplit(".", 1)[1])
             site.create(path, files[path])
             require(read_public(path) == files[path], "ativo público")
     require(site.read(CONFIG) == files[CONFIG], "configuração alterada")
     try:
+        stage("troca do índice")
         site.replace(before, after)
         require(read_public(INDEX) == after and read_public(CONFIG) == files[CONFIG], "verificação final")
     except Exception:

@@ -35,5 +35,5 @@ Nome provisório: ResiCheck Connect. Exemplos v0.2 e verde como padrão aprovado
 ## Publicação manual do Connect
 
 - Usar [Connect Web manual](.github/workflows/connect-web.yml) em Actions → Run workflow na `main` de `Spinon/Resicheck_Connect`, com a versão e o SHA completo da fonte do lote. Começar por `validar`. Push não publica. Ver [procedimento e reversão](docs/delivery/CONNECT-WEB.md).
-- **Ativação pendente.** Só habilitar a escrita após comprovar conta exclusiva confinada pelo provedor a `public_html/connect/`, FTPS verificado, segredos protegidos do ambiente e leitura do pacote privado. Nunca usar a raiz, conta do site principal ou VPS.
+- Com o par aprovado, conferir o ambiente `connect-web` limitado à `main`, preparar o ZIP privado via `ops/connect-web/stage.py` e exigir sucesso de `conferir` antes de `publicar`. FTPS exclusivo de `public_html/connect/`. Nunca usar a raiz, conta principal ou VPS. Em falha parcial, conferir o estado e usar `reverter` com o mesmo manifesto.
 - Promover Web e APK da mesma revisão e build juntos. Preservar configuração, ativos e índice anterior. Conferir HTTPS, versão no login, assinatura, hashes, acesso ao APK e notas e SHA remoto. Em falha parcial, suspender a entrega e restaurar o índice anterior verificado conforme o procedimento.

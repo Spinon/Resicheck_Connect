@@ -12,7 +12,7 @@ on:
         type: string
         required: true
       mode:
-        description: Operação (publicação e reversão aguardam provisionamento)
+        description: Operação manual (validar, conferir, publicar ou reverter)
         type: choice
         default: validar
         required: true
@@ -22,7 +22,7 @@ on:
           - publicar
           - reverter
       apk_sha256:
-        description: SHA-256 do APK conferido no destino privado (obrigatório para promover)
+        description: SHA-256 do APK conferido no destino privado (obrigatório para conferir, promover ou reverter)
         type: string
         required: false
 
@@ -59,16 +59,10 @@ jobs:
           python3 ops/connect-web/release.py
           python3 ops/connect-web/test_release.py
           echo 'Manifesto e testes offline. Nenhuma publicação nesta etapa.' >> "$GITHUB_STEP_SUMMARY"
-      - name: Bloquear escrita enquanto faltar comprovação da conta isolada
-        if: inputs.mode != 'validar' && inputs.mode != 'conferir'
-        run: |
-          echo '::error::Implantação desativada. Consulte docs/delivery/CONNECT-WEB.md.'
-          exit 1
 
   deploy:
     needs: review
-    # Ativação somente por revisão de código após prova do diretório exclusivo.
-    if: ${{ inputs.mode == 'conferir' && github.ref == 'refs/heads/main' }}
+    if: ${{ inputs.mode != 'validar' && github.ref == 'refs/heads/main' && github.repository == 'Spinon/Resicheck_Connect' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     environment: connect-web
@@ -77,7 +71,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: ops/connect-web
-      - name: Verificar par e destino do Connect
+      - name: Executar operação solicitada no Connect
         env:
           CONNECT_WEB_PART_00: ${{ secrets.CONNECT_WEB_PART_00 }}
           CONNECT_WEB_PART_01: ${{ secrets.CONNECT_WEB_PART_01 }}
