@@ -1,0 +1,27 @@
+# Publicação manual do ResiCheck Connect
+
+## Estado
+
+Somente validação habilitada. A execução de `validar` confere o manifesto e testa a lógica de troca em memória. Não lê o ZIP privado, não comprova publicação e não abre conexão com a hospedagem. O script local confere os artefatos reais. `publicar` e `reverter` falham antes de solicitar segredos enquanto faltar o provisionamento abaixo.
+
+## Conferência de cada lote
+
+1. Seguir [ENTREGAS.md](ENTREGAS.md). Fixar versão, build, SHA completo da fonte examinada e hashes reais de Web, APK assinado, notas e índice anterior em [release.json](../../ops/connect-web/release.json). Conferir origem em clone limpo. O SHA da fonte pode diferir do commit que atualiza a automação em main. Não misturar os históricos. Usar nomes de pacote conforme `release.py` e revisar qualquer mudança de estrutura.
+2. Na raiz do checkout da automação, definir `VERSION` e `SOURCE_SHA` e rodar `python -B ops/connect-web/release.py PASTA_DOS_ARTEFATOS`. A pasta privada deve conter ZIP, APK Phone e `NOTAS-<versão>.md`. Não versionar esses binários. Confirmar o certificado anterior, instalação, login, conversa e mídia no Android, Web em navegador e acesso ao destino de distribuição do APK antes do corte.
+3. Em [Actions do Connect](https://github.com/Spinon/Resicheck_Connect/actions/workflows/connect-web.yml) escolher **Run workflow**, branch **main**, versão e SHA da fonte, modo **validar**. Também é possível executar `gh workflow run connect-web.yml --repo Spinon/Resicheck_Connect --ref main -f mode=validar -f version="$VERSION" -f commit="$SOURCE_SHA"`. Conferir a execução e o commit da automação. Não há gatilho por push ou tag. Não executar código de uma ref informada pelo operador.
+4. Só prosseguir com publicação autorizada e as duas pontas preparadas. Guardar juntos em privado o registro técnico, a cópia de retorno e as notas. Ao usuário encaminhar apenas o aviso e os links de entrega.
+
+## Provisionamento ainda necessário
+
+- Pelo [procedimento oficial da Hostinger](https://www.hostinger.com/support/1583246-how-to-create-additional-ftp-accounts-in-hostinger/), conferir o domínio resicheck.com.br e cadastrar uma conta adicional dedicada ao Connect. Exigir confinamento pelo provedor ao diretório `domains/resicheck.com.br/public_html/connect/`. Recusar conta principal, raiz do site ou servidor e qualquer compartilhamento de credenciais. Não usar a VPS. Se o painel não estiver acessível, aguardar acesso oficial.
+- Conferir a atribuição do diretório no painel e a ausência de caminhos compartilhados ou links para fora da pasta. Conferir FTPS explícito na porta 21 com nome de servidor oficial e certificado TLS válido, proteção do canal de dados, raiz virtual, listagem MLSD e troca por renomeação em arquivos descartáveis dentro do escopo. Não usar FTP em claro. A raiz virtual e a coincidência dos arquivos são apenas verificações adicionais. Não provam confinamento por si só.
+- Usar o ambiente GitHub Actions `connect-web` com deploy limitado a main, segredos próprios `CONNECT_FTPS_USER` e `CONNECT_FTPS_PASSWORD` pelo formulário oficial protegido ou entrada oculta. Não preencher argumentos, repositório ou logs com valores. Não habilitar se o plano exigir pagamento.
+- Para a etapa futura, o leitor espera apenas o ZIP Web validado em um rascunho privado de release do próprio Connect com target_commitish igual ao SHA da fonte. Configurar o ID numérico como variável de ambiente `CONNECT_DRAFT_ID`. Confirmar em leitura que o token do workflow consegue obter esse rascunho e o ativo por ID, inclusive digest, com contents: read. A [API de releases](https://docs.github.com/rest/releases/releases) restringe rascunhos. Se não conseguir, manter bloqueado e revisar o transporte privado. Não publicar o rascunho, expor o pacote nem elevar a permissão do token para tentar.
+- Só com essas provas e ensaio de retorno no destino isolado, fixar o nome TLS em `APPROVED_FTPS_HOST` e revisar as duas travas do workflow (recusa explícita e job desativado). Preservar restrição de repositório, ref, identidade, escopo e hashes.
+
+## Corte supervisionado após ativação
+
+- Conferir novamente o SHA do APK privado no destino de preparação e o ZIP. No mesmo workflow selecionar `publicar` com o SHA-256 do APK conferido. O operador coordena o Drive e o Git. O workflow trata apenas da Web. Não há transação única entre esses sistemas.
+- Guardar o índice atual e os ativos da versão anterior. A operação exige configuração e índice de base idênticos no host e em HTTPS. Envia somente CSS e JS de nomes imutáveis, verifica os bytes públicos e troca o índice por último. Não sobrescrever configuração, imagens comuns ou outros serviços. Se houver diferença de versão ou falha, não repetir às cegas.
+- Verificar https://connect.resicheck.com.br/ pelo login, banner de versão/build e arquivos de mesmo hash. Confirmar o APK correspondente e as notas no canal habitual, com o acesso previsto e sem mudar permissões. Conferir o SHA da branch de entrega no remoto. Registrar o resultado real.
+- Se a troca do índice falhar, a rotina tenta restaurá-lo apenas se a versão nova foi reconhecida. Se o outro destino falhar após a troca, suspender a divulgação, conferir o estado e usar `reverter` com o mesmo manifesto e dados. O índice de retorno precisa corresponder a `previous_index`. Conferir novamente a Web e a disponibilidade do APK anterior. Se houver divergência ou perda de canal, preservar as duas versões e reconciliar pelo acesso autorizado antes de nova tentativa.

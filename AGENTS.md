@@ -31,3 +31,9 @@ Nome provisório: ResiCheck Connect. Exemplos v0.2 e verde como padrão aprovado
 - Não commitar segredos, arquivos `.env`, chaves de assinatura nem binários gerados. Documentar limitações dos testes e bloqueios concretos.
 - Entregas de teste precisam de versão, hash SHA-256, instruções curtas e evidência no mesmo lote. Drive serve para APK/assets sintéticos; não é o banco de chat.
 - Requisitos R01–R48 estão incorporados ao board com fontes, dependências e marcos. Snapshots em `docs/research/` são fontes históricas, não filas paralelas. Aplicar gates por função/marco; documentação não prova implementação nem conformidade.
+
+## Publicação manual do Connect
+
+- Usar [Connect Web manual](.github/workflows/connect-web.yml) em Actions → Run workflow na `main` de `Spinon/Resicheck_Connect`, com a versão e o SHA completo da fonte do lote. Começar por `validar`. Push não publica. Ver [procedimento e reversão](docs/delivery/CONNECT-WEB.md).
+- **Ativação pendente.** Só habilitar a escrita após comprovar conta exclusiva confinada pelo provedor a `public_html/connect/`, FTPS verificado, segredos protegidos do ambiente e leitura do pacote privado. Nunca usar a raiz, conta do site principal ou VPS.
+- Promover Web e APK da mesma revisão e build juntos. Preservar configuração, ativos e índice anterior. Conferir HTTPS, versão no login, assinatura, hashes, acesso ao APK e notas e SHA remoto. Em falha parcial, suspender a entrega e restaurar o índice anterior verificado conforme o procedimento.
