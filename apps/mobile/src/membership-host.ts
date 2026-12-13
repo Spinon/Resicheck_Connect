@@ -340,6 +340,8 @@ export function createMembershipHost(deps:{staffCompanies?:'directory-v1';patien
    const safe=protectInbox(view.inbox);if(safe!==view.inbox)publish({inbox:safe});return true;
   },
 snapshot:()=>view,subscribe:(f:()=>void)=>{observers.add(f);return()=>{observers.delete(f);};},updateConversationUnread,setInboxUnreadFilter,bindInboxActivityProbe,bindInboxReadIntent,bindSearchCancellation,bindInboxSearchCancellation,bindRevokeConfirmation,leaveConversation,retireConversation,restoreConversation,reload:()=>reload(),moreMemberships:()=>reload(true),search:(q:string)=>search(q),moreSearch:()=>search(view.query,true),loadTeam:(co:string)=>team(co),moreTeam:()=>view.managedCompany?team(view.managedCompany,true):Promise.resolve(false),loadInbox:(co:string,query='',onlyUnread?:boolean)=>inbox(co,false,query,onlyUnread),searchInbox:(query:string)=>view.inboxCompany?inbox(view.inboxCompany,false,query):Promise.resolve(false),moreInbox:()=>view.inboxCompany?inbox(view.inboxCompany,true):Promise.resolve(false),
+  setTradeName:(co:string,name:string)=>hasRole(co,'manager')&&!view.context&&!view.busy
+   ?mutate((a,s)=>a.setTradeName(co,name,s)):Promise.resolve(false),
   linkPatient:(co:string)=>view.results.some(c=>c.companyId===co)?mutate((a,s)=>a.linkPatient(co,s)):Promise.resolve(false),
   // UUID entry is presentation only; the existing bound mutation/backend
   // still authorizes the immediate patient link independently of search.

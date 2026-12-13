@@ -1,8 +1,8 @@
 import {normalizeRegistrationIdentifier} from './registration-identifiers.ts';
 export type ProfileForm = Readonly<{ name: string; cpf: string }>;
-export type CompanyForm = Readonly<{ name: string; cnpj: string; address: string; phone: string }>;
+export type CompanyForm = Readonly<{ name: string; tradeName?: string; cnpj: string; address: string; phone: string }>;
 export type CredentialsForm=Readonly<{email:string;password:string}>;
-export type RegistrationField='email'|'password'|'name'|'cpf'|'cnpj'|'address'|'phone';
+export type RegistrationField='email'|'password'|'name'|'tradeName'|'cpf'|'cnpj'|'address'|'phone';
 type Result<T> = Readonly<{ ok: true; value: T } | { ok: false; error: string;field:RegistrationField }>;
 const fail = (field:RegistrationField,error: string) => Object.freeze({ ok: false as const,field,error });
 const pass = <T>(value: T): Result<T> => Object.freeze({ ok: true, value: Object.freeze(value) });
@@ -30,7 +30,7 @@ export function validateCompany(input: CompanyForm): Result<CompanyForm> {
   const name=trim(input.name),address=trim(input.address),phone=trim(input.phone),raw=typeof input.cnpj==='string'?input.cnpj:'';
   // Only the documented mask is removed. Arbitrary punctuation/Unicode is not normalized into a valid identifier.
   const canonical=normalizeRegistrationIdentifier('cnpj',raw)??raw;
-  if(!text(name,160))return fail('name','Informe o nome da empresa em uma linha, com até 160 caracteres.');
+  if(!text(name,160))return fail('name','Informe a razão social em uma linha, com até 160 caracteres.');
   if(!/^[A-Za-z0-9]{12}\d{2}$/.test(canonical))return fail('cnpj','Confira as 14 posições do CNPJ.');
   const cnpj=canonical.toUpperCase();
   if(!/^[A-Z0-9]{12}\d{2}$/.test(cnpj)||/^(\d)\1{13}$/.test(cnpj))return fail('cnpj','Confira as 14 posições do CNPJ.');
@@ -38,7 +38,9 @@ export function validateCompany(input: CompanyForm): Result<CompanyForm> {
   for(let size=12;size<=13;size++){const w=size===12?weights:[6,...weights];let sum=0;for(let i=0;i<size;i++)sum+=(cnpj.charCodeAt(i)-48)*w[i]!;if(dv(sum)!==Number(cnpj[size]))return fail('cnpj','Confira os dígitos verificadores do CNPJ.');}
   if(!text(address,500,false))return fail('address','Use um endereço em uma linha, com até 500 caracteres.');
   if(!text(phone,80,false))return fail('phone','Use um telefone em uma linha, com até 80 caracteres.');
-  return pass({name,cnpj,address,phone});
+  const tradeName=trim(input.tradeName);
+  if(input.tradeName!==undefined && !text(input.tradeName,160,false))return fail('tradeName','Use um nome fantasia em uma linha, com até 160 caracteres.');
+  return pass({name,cnpj,address,phone,...(tradeName?{tradeName}:{})});
 }
 export type RegistrationState = 'pending' | 'approved' | 'rejected';
 export type ProfileStatus = Readonly<{ kind:'not_started'; chatAllowed:false } | { kind:'profile'; name:string; state:RegistrationState; identity:'unconfirmed'|'confirmed'|'disputed'; chatAllowed:false }>;

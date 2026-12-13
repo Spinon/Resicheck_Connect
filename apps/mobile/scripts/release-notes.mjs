@@ -2,7 +2,7 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import {strict as assert} from 'node:assert';
 
 // Explicit opt-in after delivery. Never scan the delivery directory for drafts.
-const delivered = ['0.0.42', '0.0.41'];
+const delivered = ['0.0.43', '0.0.42', '0.0.41'];
 const output = new URL('../src/release-notes.generated.ts', import.meta.url);
 
 function readNotice(version) {

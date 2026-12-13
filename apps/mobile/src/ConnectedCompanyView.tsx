@@ -13,7 +13,7 @@ export function ConnectedCompanyView({members,memberCursor=null,patientDefault,o
  const roles=[...new Set(live.map(m=>m.role==='manager'?'Gestor':m.role==='staff'?'Funcionário':'Cliente'))].join(' · ');
  return <View style={s.page}><ConnectedAppBar title="Empresa" onBack={onBack}/><ScrollView contentContainerStyle={s.content}>
   <View style={s.heading}><ConversationIdentity kind="company" name={first?.name??'Empresa'} size={56}/><View style={s.headingText}><Text accessibilityRole="header" numberOfLines={2} accessibilityLabel={first?.name} style={s.title}>{first?.name??'Empresa indisponível'}</Text>{!!roles&&<Text style={s.role}>{roles}</Text>}</View></View>
-  {first&&<View style={s.info}><Text accessibilityRole="header" style={s.infoTitle}>Dados da empresa</Text><Text style={s.label}>Endereço</Text><Text style={s.body}>{first.address||'Endereço não informado'}</Text><Text style={s.label}>Telefone</Text><Text style={s.body}>{first.phone||'Telefone não informado'}</Text></View>}
+  {first&&<View style={s.info}><Text accessibilityRole="header" style={s.infoTitle}>Dados da empresa</Text><Text style={s.label}>Razão social</Text><Text style={s.body}>{first.legalName??first.name}</Text><Text style={s.label}>Endereço</Text><Text style={s.body}>{first.address||'Endereço não informado'}</Text><Text style={s.label}>Telefone</Text><Text style={s.body}>{first.phone||'Telefone não informado'}</Text></View>}
   {!!live.length&&<Text style={s.sectionTitle}>Seus espaços</Text>}
   {canOpenOwnChat&&<Action icon="chat" title="Meu chat" description="Converse com a equipe desta empresa" onPress={onChat}/>}
   {onSetDefault&&canOpenOwnChat&&(patientDefault===first?.companyId?

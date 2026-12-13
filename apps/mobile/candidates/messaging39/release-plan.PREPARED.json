@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "state": "candidate-preparation-no-publication",
-  "release": "0.0.42",
-  "versionCode": 42,
-  "previousRelease": "0.0.41",
-  "previousVersionCode": 41,
+  "release": "0.0.43",
+  "versionCode": 43,
+  "previousRelease": "0.0.42",
+  "previousVersionCode": 42,
   "projectRef": "ibdlvlwdzmsrbqadrudb",
   "android": {
     "package": "com.resicheck.connect.pendingonlinephone",
@@ -36,12 +36,12 @@
     "membershipAdminEnabled": true
   },
   "scope": [
-    "Connect navigation, official ResiCheck symbol and user-facing release history",
-    "Message status and times, scoped image gallery, camera and image preview",
+    "Optional company trade name during registration and manager edits",
+    "Legal name in company details, dual-name search and stable chat identity",
     "Existing distribution profile; staff multi-company, native invite association and remote push are not enabled by this preparation"
   ],
   "admissionBeforeBuild": [
-    "Review the integrated delta against public 0.0.41",
+    "Review the integrated delta against public 0.0.42",
     "Retain the joint release record and confirmed normal image availability",
     "Verify matching Web and Android version and composition"
   ],

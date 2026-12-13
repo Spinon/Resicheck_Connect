@@ -30,11 +30,11 @@ const messageImportancePaths={read:'/rest/v1/rpc/read_message_importance_v1',set
 type MessageImportanceEndpoint=typeof messageImportancePaths[keyof typeof messageImportancePaths];
 const notificationPreferencesPaths={get:'/rest/v1/rpc/get_notification_preferences_v1',set:'/rest/v1/rpc/set_notification_preferences_v1'} as const;
 type NotificationPreferencesEndpoint=typeof notificationPreferencesPaths[keyof typeof notificationPreferencesPaths];
-const membershipPaths={connect_unread_counts:'/rest/v1/rpc/connect_unread_counts',mark_connect_conversation_read:'/rest/v1/rpc/mark_connect_conversation_read',connect_staff_inbox_search:'/rest/v1/rpc/connect_staff_inbox_search',connect_staff_inbox_recent:'/rest/v1/rpc/connect_staff_inbox_recent',search_connect_companies:'/rest/v1/rpc/search_connect_companies',my_connect_memberships:'/rest/v1/rpc/my_connect_memberships',managed_connect_staff:'/rest/v1/rpc/managed_connect_staff',connect_staff_inbox:'/rest/v1/rpc/connect_staff_inbox',link_patient:'/rest/v1/rpc/link_patient',request_staff:'/rest/v1/rpc/request_staff',approve_staff:'/rest/v1/rpc/approve_staff',revoke_staff:'/rest/v1/rpc/revoke_staff',accept_staff_invite:'/rest/v1/rpc/accept_staff_invite'} as const;
+const membershipPaths={set_connect_company_trade_name:'/rest/v1/rpc/set_connect_company_trade_name',connect_unread_counts:'/rest/v1/rpc/connect_unread_counts',mark_connect_conversation_read:'/rest/v1/rpc/mark_connect_conversation_read',connect_staff_inbox_search:'/rest/v1/rpc/connect_staff_inbox_search',connect_staff_inbox_recent:'/rest/v1/rpc/connect_staff_inbox_recent',search_connect_companies:'/rest/v1/rpc/search_connect_companies',my_connect_memberships:'/rest/v1/rpc/my_connect_memberships',managed_connect_staff:'/rest/v1/rpc/managed_connect_staff',connect_staff_inbox:'/rest/v1/rpc/connect_staff_inbox',link_patient:'/rest/v1/rpc/link_patient',request_staff:'/rest/v1/rpc/request_staff',approve_staff:'/rest/v1/rpc/approve_staff',revoke_staff:'/rest/v1/rpc/revoke_staff',accept_staff_invite:'/rest/v1/rpc/accept_staff_invite'} as const;
 type MembershipEndpoint=typeof membershipPaths[keyof typeof membershipPaths];
 // Foundation SQL declares exactly these membership functions RETURNS void.
 // link_patient returns UUID and must keep the normal 200 JSON path.
-const membershipVoidEndpoints=new Set<string>([membershipPaths.request_staff,membershipPaths.approve_staff,membershipPaths.revoke_staff,membershipPaths.accept_staff_invite]);
+const membershipVoidEndpoints=new Set<string>([membershipPaths.set_connect_company_trade_name,membershipPaths.request_staff,membershipPaths.approve_staff,membershipPaths.revoke_staff,membershipPaths.accept_staff_invite]);
 
 type SessionInput = Readonly<{ userId: string; sessionKey: string; accessToken: string; expiresAt: number }>;
 type Lease = Readonly<{ verifiedAuthSession?:VerifiedAuthSession; userId: string; sessionKey: string; rpc: SubjectBoundRpc; onboarding:SubjectBoundOnboardingRpc; staffEmployer:StaffEmployerRpc; membership:MembershipRpc; staffInvites:StaffInviteRpc; staffInviteReview:StaffInviteReviewRpc; messageImportance:MessageImportanceRpc; notificationPreferences:NotificationPreferencesRpc; feedback?:FeedbackRpc; membershipAdmin?:MembershipAdminRpc; signupReview?:SignupReviewRpc; companyRegistry?:CompanyRegistryRpc; membershipLinks?:MembershipLinkRpc; membershipLinkCompany?:(id:string,signal:AbortSignal)=>Promise<unknown>; seenMessages?:SeenMessagesRpc; receiptLookup:OwnReceiptRpc; audioTransfer?:AudioTransfer;audioResolve?:AudioResolveRpc;audioMessage?:AudioMessageRpc; messageReceipts?:MessageReceiptsRpc; messageRemoval?:MessageRemovalRpc; close: () => void }>;
@@ -278,7 +278,7 @@ export function createSessionRpcTransport({ receivedAudioCache, projectUrl, publ
       };
       const membershipLinkCompany=async(id:string,signal:AbortSignal)=>{
         if(!enableMembershipLinks||!active(current)||!uuid(id)||signal.aborted)throw unavailable();
-        const query=new URLSearchParams({select:'id,name,address,phone',id:'eq.'+id,limit:'1'});
+        const query=new URLSearchParams({select:'id,name,trade_name,address,phone',id:'eq.'+id,limit:'1'});
         const response=await request(current,`/rest/v1/companies?${query.toString()}`,undefined,signal,4096);
         if(!active(current)||response.status!==200)throw unavailable();return response.value;
       };

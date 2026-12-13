@@ -2,12 +2,12 @@ import{companyPreviewBody}from'./company-preview.ts';
 export type OnboardingCommand = Readonly<
   | {name:'preview_company_registry_data_v1';params:Readonly<{p_cnpj:string}>}
   | {name:'register_profile';params:Readonly<{p_request:string;p_name:string;p_cpf:string}>}
-  | {name:'request_company';params:Readonly<{p_request:string;p_name:string;p_cnpj:string;p_address:string;p_phone:string}>}
+  | {name:'request_company';params:Readonly<{p_request:string;p_name:string;p_trade_name?:string;p_cnpj:string;p_address:string;p_phone:string}>}
   | {name:'my_company_registration';params:Readonly<{p_request:string}>}
   | {name:'my_company_registration_page';params:Readonly<{p_after:string|null}>}
   | {name:'withdraw_profile'|'withdraw_company';params:Readonly<{p_request:string;p_operation:string}>}
   | {name:'resubmit_profile';params:Readonly<{p_previous:string;p_request:string;p_name:string;p_cpf:string}>}
-  | {name:'resubmit_company';params:Readonly<{p_previous:string;p_request:string;p_name:string;p_cnpj:string;p_address:string;p_phone:string}>}
+  | {name:'resubmit_company';params:Readonly<{p_previous:string;p_request:string;p_name:string;p_trade_name?:string;p_cnpj:string;p_address:string;p_phone:string}>}
   | {name:'my_profile_registration'|'my_profile_registration_request'|'my_company_registration_index';params?:never}
 >;
 export type OnboardingReply = Readonly<{data:unknown;error:null}|{data:null;error:Readonly<{code:string}>}>;
@@ -44,10 +44,11 @@ export function onboardingPayload(command:OnboardingCommand):Readonly<{name:Onbo
       return Object.freeze({name,body:JSON.stringify({p_request,p_name,p_cpf,...(name==='resubmit_profile'?{p_previous}:{})})});
     }
     case 'request_company':case 'resubmit_company':{
-      const p=command.params;if(!p)return fail();const {p_request,p_name,p_address,p_phone,p_cnpj}=p;
+      const p=command.params;if(!p)return fail();const {p_request,p_name,p_address,p_phone,p_cnpj,p_trade_name}=p;
+      if(p_trade_name!==undefined&&(!text(p_trade_name,160)||!p_trade_name.trim()))return fail();
       const p_previous=name==='resubmit_company'?(p as Extract<OnboardingCommand,{name:'resubmit_company'}>['params']).p_previous:undefined;
       if(!uuid(p_request)||!text(p_name,160)||!text(p_address,500)||!text(p_phone,80)||typeof p_cnpj!=='string'||!/^[A-Z0-9]{12}\d{2}$/.test(p_cnpj)||name==='resubmit_company'&&!uuid(p_previous))return fail();
-      return Object.freeze({name,body:JSON.stringify({p_request,p_name,p_address,p_phone,p_cnpj,...(name==='resubmit_company'?{p_previous}:{})})});
+      return Object.freeze({name,body:JSON.stringify({p_request,p_name,p_address,p_phone,p_cnpj,...(p_trade_name?{p_trade_name}:{}),...(name==='resubmit_company'?{p_previous}:{})})});
     }
     default:return fail();
   }

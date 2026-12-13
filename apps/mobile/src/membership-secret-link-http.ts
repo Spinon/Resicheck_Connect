@@ -18,7 +18,7 @@ export function createMembershipSecretLinkFetch(nativeFetch:typeof fetch,key:str
     if(init.method!=='GET'||init.body!==undefined)throw fail();
     const u=new URL(input),id=u.searchParams.get('id')?.slice(3);
     if(!id||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id))throw fail();
-    const query=new URLSearchParams({select:'id,name,address,phone',id:'eq.'+id,limit:'1'});
+    const query=new URLSearchParams({select:'id,name,trade_name,address,phone',id:'eq.'+id,limit:'1'});
     if(input!==origin+'/rest/v1/companies?'+query.toString())throw fail();
    }else{
     if(init.method!=='POST'||typeof init.body!=='string'||init.body.length>1500||headers.get('content-type')!=='application/json'||headers.get('content-profile')!=='public')throw fail();

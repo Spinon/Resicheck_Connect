@@ -52,6 +52,7 @@ function useIdentifierInput(kind:RegistrationIdentifier){
     clear:()=>publish(createIdentifierEditor())};
 }
 function Fields(props:RegistrationScreenProps){
+  const [tradeName,setTradeName]=useState('');
   const cpfInput=useIdentifierInput('cpf'),cnpjInput=useIdentifierInput('cnpj'),cpf=cpfInput.text,cnpj=cnpjInput.text;
   const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState(props.stage==='profile-correction'&&props.profile?.kind==='profile'?props.profile.name:props.stage==='company-correction'?props.selectedCompany?.name??'':''),[address,setAddress]=useState(props.stage==='company-correction'?props.selectedCompany?.address??'':''),[phone,setPhone]=useState(props.stage==='company-correction'?props.selectedCompany?.phone??'':'');
   const previewDraft=useRef<ReturnType<typeof createCompanyPreviewDraft>|null>(null);
@@ -123,7 +124,7 @@ function Fields(props:RegistrationScreenProps){
     }else if(props.stage==='profile'||props.stage==='profile-correction'){
       const result=validateProfile({name,cpf});if(!result.ok){invalid(result);return;}const handler=props.stage==='profile-correction'?props.onResubmitProfile:props.onProfile;action=s=>handler?handler(result.value,s):Promise.reject(Error('Registration unavailable'));
     }else if(props.stage==='company'||props.stage==='company-correction'){
-      const result=validateCompany({name,cnpj,address,phone});if(!result.ok){invalid(result);return;}const handler=props.stage==='company-correction'?props.onResubmitCompany:props.onCompany;action=s=>handler?handler(result.value,s):Promise.reject(Error('Registration unavailable'));
+      const result=validateCompany({name,tradeName,cnpj,address,phone});if(!result.ok){invalid(result);return;}const handler=props.stage==='company-correction'?props.onResubmitCompany:props.onCompany;action=s=>handler?handler(result.value,s):Promise.reject(Error('Registration unavailable'));
     }else if(props.stage==='withdraw-profile')action=s=>props.onWithdrawProfile?props.onWithdrawProfile(s):Promise.reject(Error('Registration unavailable'));
     else if(props.stage==='withdraw-company')action=s=>props.onWithdrawCompany?props.onWithdrawCompany(s):Promise.reject(Error('Registration unavailable'));
     else action=props.onRefresh;
@@ -141,7 +142,7 @@ function Fields(props:RegistrationScreenProps){
     catch{if(current.current===controller&&!controller.signal.aborted)setNotice('Não foi possível consultar seu andamento. Tente novamente.');}
     finally{if(current.current===controller){current.current=null;setBusy(false);}}
   }
-  function leave(){previewRequest.current?.abort();previewRequest.current=null;previewDraft.current?.cancel();current.current?.abort();current.current=null;setPassword('');cpfInput.clear();cnpjInput.clear();setName('');setAddress('');setPhone('');setBusy(false);setNotice('');setProblem(null);props.onSignOut();}
+  function leave(){previewRequest.current?.abort();previewRequest.current=null;previewDraft.current?.cancel();current.current?.abort();current.current=null;setPassword('');cpfInput.clear();cnpjInput.clear();setName('');setTradeName('');setAddress('');setPhone('');setBusy(false);setNotice('');setProblem(null);props.onSignOut();}
   async function retryCompany(){
     if(current.current||busy||!props.onRetryCompany)return;
     const controller=new AbortController();current.current=controller;setBusy(true);setNotice('');
@@ -197,15 +198,17 @@ function Fields(props:RegistrationScreenProps){
     {(props.stage==='company'||props.stage==='company-correction')&&<>
       <Text style={s.body}>A solicitação não ativa a empresa nem confirma seus poderes de representação.</Text>
       {props.stage==='company'&&companies.some(company=>company.state==='rejected')&&<Text style={s.body}>Para reapresentar um CNPJ anterior, volte ao andamento e abra o histórico de solicitações encerradas.</Text>}
-      {!props.onCompanyPreview&&field('name','Nome da empresa',name,v=>editCompany('name',v),'cnpj')}
-      {field('cnpj','CNPJ',cnpj,v=>editCompany('cnpj',v),props.onCompanyPreview?'name':'address',{autoCapitalize:'characters',autoComplete:'off',selection:cnpjInput.selection,onPressIn:cnpjInput.beginSelection,onSelectionChange:event=>cnpjInput.select(event.nativeEvent.selection)})}
+      {!props.onCompanyPreview&&field('name','Razão social',name,v=>editCompany('name',v),'cnpj')}
+      {field('cnpj','CNPJ',cnpj,v=>editCompany('cnpj',v),props.onCompanyPreview?'name':'tradeName',{autoCapitalize:'characters',autoComplete:'off',selection:cnpjInput.selection,onPressIn:cnpjInput.beginSelection,onSelectionChange:event=>cnpjInput.select(event.nativeEvent.selection)})}
       {props.onCompanyPreview&&<>
         {button('Buscar dados do CNPJ',()=>{void previewCompany();},true,false,previewBusy||!canonicalRegistryCnpj(cnpj))}
         {previewBusy&&<View accessibilityRole="progressbar" accessibilityLabel="Buscando dados do CNPJ" accessibilityState={{busy:true}}><ActivityIndicator color="#185C45"/></View>}
         {!!previewNotice&&<Text testID="company-preview-notice" accessibilityLiveRegion="polite" style={s.notice}>{previewNotice}</Text>}
-        {field('name','Nome da empresa',name,v=>editCompany('name',v),'address')}
+        {field('name','Razão social',name,v=>editCompany('name',v),'tradeName')}
         <Text style={s.body}>Revise os campos antes de confirmar. A busca não envia uma solicitação. Os dados serão enviados somente ao tocar em Enviar solicitação.</Text>
       </>}
+      {field('tradeName','Nome fantasia (opcional)',tradeName,setTradeName,'address',{maxLength:160})}
+      <Text style={s.body}>É o nome que aparece nas conversas e na busca. Se ficar vazio, usamos a razão social.</Text>
       {field('address','Endereço (opcional)',address,v=>editCompany('address',v),'phone')}{field('phone','Telefone (opcional)',phone,v=>editCompany('phone',v),null,{keyboardType:'phone-pad'})}
       {button(props.stage==='company-correction'?'Reenviar solicitação':'Enviar solicitação',()=>{void submit();},false,false,recoveryNeeded||previewBusy)}
       {button('Voltar sem enviar',()=>props.onStage('status'),true)}

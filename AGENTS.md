@@ -33,4 +33,10 @@
 - Builders: `npm run mobile:build:android:qa` e `npm run mobile:build:android:phone`, entry protegido/PrivacyActivity. Conferir Phone, assinatura, SHA-256 e limites; QA nao prova Phone ou aparelho fisico. Preservar Phone23/historicos. Nao commitar binarios gerados.
 - Candidato0.0.33: adapters opt-in mobile:prepare:33, mobile:build:33:unsigned e mobile:inspect:33, sempre com CandidateRoot proprio, conforme apps/mobile/candidates/messaging33/README.md. Historicos23/32 ficam intactos; build/assinatura/deploy exigem gate conjunto. Nao usar builder23 para33.
 - Aceite, proxima acao e evidencia no board; `done` demonstra apenas aquele criterio. R01-R48 estao no board; `docs/research/` e historico, nao fila paralela. Entrega inclui versao, SHA-256, instrucoes e evidencias. Drive privado e apoio, nunca fonte de verdade ou banco do chat.
-- Modelos: GPT-6.2 Sol medio/alto no cotidiano; Astra 6.2 alto apenas quando a complexidade justificar, com testes proporcionais.
+- Modelos: GPT-6.2 Sol medio/alto no cotidiano; Astra 6.3 alto apenas quando a complexidade justificar, com testes proporcionais. Nomes de modelos sem versão usam a versão mais recente disponível.
+
+## Publicação manual do Connect
+
+- Usar [Connect Web manual](.github/workflows/connect-web.yml) em Actions → Run workflow na `main` de `Spinon/Resicheck_Connect`, com a versão e o SHA completo da fonte do lote. Começar por `validar`. Push não publica. Ver [procedimento e reversão](docs/delivery/CONNECT-WEB.md).
+- Com o par aprovado, conferir o ambiente `connect-web` limitado à `main`, preparar o ZIP privado via `ops/connect-web/stage.py` e exigir sucesso de `conferir` antes de `publicar`. FTPS exclusivo de `public_html/connect/`. Nunca usar a raiz, conta principal ou VPS. Em falha parcial, conferir o estado e usar `reverter` com o mesmo manifesto.
+- Promover Web e APK da mesma revisão e build juntos. Preservar configuração, ativos e índice anterior. Conferir HTTPS, versão no login, assinatura, hashes, acesso ao APK e notas e SHA remoto. Em falha parcial, suspender a entrega e restaurar o índice anterior verificado conforme o procedimento.

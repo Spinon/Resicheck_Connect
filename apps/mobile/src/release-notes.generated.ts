@@ -1,6 +1,24 @@
 // Gerado por scripts/release-notes.mjs a partir de avisos publicados.
 export const releaseNotes = [
   {
+    "version": "0.0.43",
+    "changes": [
+      {
+        "title": "Encontre a empresa pelo nome que você conhece.",
+        "description": "Em Empresas e Vincular empresa, busque pelo nome fantasia ou pela razão social."
+      },
+      {
+        "title": "Confira com quem está falando.",
+        "description": "Quando houver nome fantasia, ele aparece na lista e no chat. Toque no nome no alto da conversa para conferir a razão social."
+      },
+      {
+        "title": "Escolha como sua empresa aparece.",
+        "description": "O nome fantasia é opcional no cadastro. Se você é gestor, pode alterá-lo ou apagá-lo em Minha conta. Sem ele, o Connect usa a razão social."
+      }
+    ],
+    "availability": "A versão 0.0.43 está disponível na Web e no Android."
+  },
+  {
     "version": "0.0.42",
     "changes": [
       {

@@ -48,7 +48,7 @@ export function createOnboardingAdapter(lease:OnboardingLease,createRequestId:()
     if(companyRequest&&companyInput&&JSON.stringify(value)!==JSON.stringify(companyInput))throw failure();
     const previouslyUncertain=companyRequest!==null&&!companyConfirmed;
     companyRequest??=requestId();companyInput=Object.freeze({...value});companyRejected=false;
-    const reply=await lease.onboarding({name:'request_company',params:{p_request:companyRequest,p_name:value.name,p_cnpj:value.cnpj,p_address:value.address,p_phone:value.phone}},signal);
+    const reply=await lease.onboarding({name:'request_company',params:{p_request:companyRequest,p_name:value.name,...(value.tradeName?{p_trade_name:value.tradeName}:{}),p_cnpj:value.cnpj,p_address:value.address,p_phone:value.phone}},signal);
     if(signal.aborted||!record(reply))throw failure();
     if(reply.error!==null){
       // Only a definitive denial of the first dispatch can release this intent.
@@ -124,7 +124,7 @@ export function createOnboardingAdapter(lease:OnboardingLease,createRequestId:()
     async resubmitCompany(previous:string,input:CompanyForm,signal:AbortSignal){
       const checked=validateCompany(input);if(!uuid(previous)||!checked.ok)throw failure();
       let intent=companyCorrections.get(previous);if(!intent){intent=Object.freeze({request:requestId(),confirmed:false});companyCorrections.set(previous,intent);}
-      const raw=await call({name:'resubmit_company',params:{p_previous:previous,p_request:intent.request,p_name:checked.value.name,p_cnpj:checked.value.cnpj,p_address:checked.value.address,p_phone:checked.value.phone}},signal);
+      const raw=await call({name:'resubmit_company',params:{p_previous:previous,p_request:intent.request,p_name:checked.value.name,...(checked.value.tradeName?{p_trade_name:checked.value.tradeName}:{}),p_cnpj:checked.value.cnpj,p_address:checked.value.address,p_phone:checked.value.phone}},signal);
       const status=projectCompanyStatus(raw,intent.request);if(!status)throw failure();companyCorrections.set(previous,Object.freeze({...intent,confirmed:true}));return Object.freeze({requestId:intent.request,status});
     },
   });

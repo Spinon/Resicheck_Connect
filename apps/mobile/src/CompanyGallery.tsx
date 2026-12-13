@@ -82,6 +82,7 @@ function CompanyPanel({info:{company,gallery},dismiss}:{info:ChatCompany;dismiss
             <Text style={s.muted}>{messageCalendar(opened.acceptedAt)?.accessible}</Text>
             <PrivateImageMessage key={opened.id} factory={page.reader} messageId={opened.id} visible/>
           </View>:<>
+            <Field label="Razão social" value={company.legalName??company.name}/>
             {company.address.trim()?<Field label="Endereço" value={company.address}/>:null}
             {company.phone.trim()?<Field label="Telefone" value={company.phone}/>:null}
             <Text accessibilityRole="header" style={s.heading}>Imagens da conversa</Text>

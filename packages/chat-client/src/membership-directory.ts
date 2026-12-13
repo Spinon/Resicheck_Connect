@@ -7,7 +7,7 @@ export type MemberRole='manager'|'patient'|'staff';export type MemberState='pend
 type Command=Readonly<{name:string;params:Readonly<Record<string,string|null>>}>;
 export type MembershipRpc=(command:Command,signal:AbortSignal)=>Promise<Readonly<{data:unknown;error:null}|{data:null;error:Readonly<{code:string}>}>>;
 type Result<T>=Readonly<{ok:true;value:T}|{ok:false;code:'UNAVAILABLE'|'INVALID_INPUT'|'UNCERTAIN'}>;
-export type CompanyPublic=Readonly<{companyId:string;name:string;address:string;phone:string}>;
+export type CompanyPublic=Readonly<{companyId:string;name:string;legalName?:string;tradeName?:string;address:string;phone:string}>;
 export type OwnMembership=CompanyPublic&Readonly<{role:MemberRole;state:MemberState;conversationId:string|null}>;
 export type ManagedStaff=Readonly<{companyId:string;userId:string;displayName:string;state:MemberState}>;
 export type StaffConversation=Readonly<{companyId:string;conversationId:string;patientId:string;displayName:string;latestMessage?:InboxMessage|null;staffSummary?:StaffInboxSummary;unreadCount?:number}>;
@@ -28,13 +28,23 @@ export function membershipPayload(command:Command):Command{
   case 'connect_staff_inbox_search':params=inboxSearchParams(p);break;
   case 'connect_staff_inbox_recent':params=recentInboxParams(p);break;
   case 'managed_connect_staff':case 'connect_staff_inbox':if(!uuid(p.p_company)||p.p_after!==null&&!uuid(p.p_after))return invalid();params={p_company:p.p_company,p_after:p.p_after};break;
+  case 'set_connect_company_trade_name':{
+   const {p_company,p_trade_name}=p;
+   if(!uuid(p_company)||p_trade_name!==null&&!text(p_trade_name,160,true))return invalid();
+   params={p_company,p_trade_name};break;
+  }
   case 'link_patient':case 'request_staff':if(!uuid(p.p_company))return invalid();params={p_company:p.p_company};break;
   case 'approve_staff':case 'revoke_staff':if(!uuid(p.p_company)||!uuid(p.p_user))return invalid();params={p_company:p.p_company,p_user:p.p_user};break;
   case 'accept_staff_invite':if(!uuid(p.p_invite)||typeof p.p_token!=='string'||!/^[A-Za-z0-9_-]{32,256}$/.test(p.p_token))return invalid();params={p_invite:p.p_invite,p_token:p.p_token};break;
   default:return invalid();
  }return Object.freeze({name:command.name,params:Object.freeze(params)});
 }
-function company(v:Record<string,unknown>):CompanyPublic{if(!uuid(v.company_id)||!text(v.name,160,true)||!text(v.address,500)||!text(v.phone,80))return invalid();return Object.freeze({companyId:v.company_id,name:v.name,address:v.address,phone:v.phone});}
+function company(v:Record<string,unknown>):CompanyPublic{if(!uuid(v.company_id)||!text(v.name,160,true)||!text(v.address,500)||!text(v.phone,80))return invalid();
+ const trade=v.trade_name;
+ if(trade!=null&&!text(trade,160,true))return invalid();
+ return Object.freeze({companyId:v.company_id,name:trade??v.name,
+   ...(trade?{tradeName:trade,legalName:v.name}:{}),address:v.address,phone:v.phone});
+}
 function page<T,C>(raw:unknown,decode:(v:Record<string,unknown>)=>T,key:(v:T)=>string,cursor:(v:T)=>C,wireCursor:(v:unknown)=>C,after:string|null):Page<T,C>{
  if(!record(raw)||!Array.isArray(raw.items)||raw.items.length>10||typeof raw.has_more!=='boolean')return invalid();let last=after??'';const items:T[]=[];
  for(const item of raw.items){if(!record(item))return invalid();const value=decode(item),next=key(value);if(next<=last)return invalid();last=next;items.push(value);}
@@ -67,6 +77,7 @@ export function createMembershipDirectory(deps:{rpc:MembershipRpc;current:()=>bo
   markInboxRead:(co:string,cv:string,message:string,through:number,signal?:AbortSignal)=>call({name:'mark_connect_conversation_read',params:{p_company:co,p_conversation:cv,p_message:message,p_through:String(through)}},true,v=>decodeMarkedRead(v,co,cv,through),signal),
   searchInbox:(co:string,query:string,after:InboxCursor|null=null,signal?:AbortSignal)=>{let command:Command;try{command=inboxSearchCommand(co,query,after);}catch{return Promise.resolve(failure('INVALID_INPUT'));}return read(command,v=>decodeInboxSearch(v,co,query,after),signal);},
   recentInbox:(co:string,after:InboxCursor|null=null,signal?:AbortSignal)=>{let command:Command;try{command=recentInboxCommand(co,after);}catch{return Promise.resolve(failure('INVALID_INPUT'));}return read(command,v=>decodeRecentInbox(v,co,after),signal);},
+  setTradeName:(co:string,name:string,signal?:AbortSignal)=>mutate({name:'set_connect_company_trade_name',params:{p_company:co,p_trade_name:name.trim()||null}},signal),
   linkPatient:(co:string,signal?:AbortSignal)=>call({name:'link_patient',params:{p_company:co}},true,stringCursor,signal),
   requestStaff:(co:string,signal?:AbortSignal)=>mutate({name:'request_staff',params:{p_company:co}},signal),
   acceptStaffInvite:(invite:string,token:string,signal?:AbortSignal)=>mutate({name:'accept_staff_invite',params:{p_invite:invite,p_token:token}},signal),

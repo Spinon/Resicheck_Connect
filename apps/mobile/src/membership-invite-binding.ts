@@ -64,9 +64,11 @@ export function createMembershipInviteBinding(d:Readonly<{app:App;options:Member
    const result=await l.membershipLinkCompany(id,ac.signal);
    if(epoch!==generation||ac.signal.aborted||!owns())return;
    if(!Array.isArray(result)||result.length!==1)throw Error();const row=result[0];
-   if(!row||typeof row!=='object'||Reflect.ownKeys(row).length!==4||!['id','name','address','phone'].every(k=>Object.hasOwn(row,k))||row.id!==id||typeof row.name!=='string'||!row.name.trim()||[...row.name].length>160||/[\u0000-\u001f\u007f]/.test(row.name))throw Error();
+   if(!row||typeof row!=='object'||Reflect.ownKeys(row).length!==(Object.hasOwn(row,'trade_name')?5:4)||!['id','name','address','phone'].every(k=>Object.hasOwn(row,k))||row.id!==id||typeof row.name!=='string'||!row.name.trim()||[...row.name].length>160||/[\u0000-\u001f\u007f]/.test(row.name))throw Error();
    if(blockedStaffInvite())return;
-   emit('review',{companyName:row.name,accountName:accountName()});
+   const trade=row.trade_name;
+   if(trade!=null&&(typeof trade!=='string'||!trade.trim()||[...trade].length>160||/[\u0000-\u001f\u007f]/.test(trade)))throw Error();
+   emit('review',{companyName:trade??row.name,accountName:accountName()});
   }catch{if(epoch===generation){drop();emit('unavailable',{...empty,notice:'operation-failed'});}}
   finally{if(read===ac)read=null;ac.abort();}
  }
