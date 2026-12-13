@@ -1,21 +1,21 @@
 {
-  "version": "0.0.42",
-  "build": 42,
-  "commit": "fbed7cfbc1415cdc20c3171125a35f012ae9640e",
+  "version": "0.0.43",
+  "build": 43,
+  "commit": "d4b064e9da2643524b8b004e053113f8d231699d",
   "domain": "connect.resicheck.com.br",
   "directory": "public_html/connect/",
-  "web_sha256": "ec0c4a52c063012511545e3b25f3d6f20b48161c5e6a103ad44cb60359339d49",
-  "apk_sha256": "14a438bc98b38135ed0f84ff966183668bafa862e5f791ade3ceb1f4406202ed",
-  "notes_sha256": "74548cd8516806fab59b8aca6b14f1ba312908ae16396671331ae5b77a63146b",
-  "previous_index": "ed07909eeb1563f22a87bb5804a24cfdab0a356fb53bed1c5f9b6f9312320618",
+  "web_sha256": "9158c8f50677f74c9424b892c07e9d558022a2175320eff134f40c8af162fc24",
+  "apk_sha256": "a1e11bfe9bdb523cd35555a37df3a915df74fd7e1975686f9999d2a54fa0333f",
+  "notes_sha256": "184f6ea225210b28ccd0889af7a0cd70ef89486cd11b9ca787b9bb07eb434123",
+  "previous_index": "f06b8c51fc733c3866f638f17f4cb07fd34eb1783c66c63ea4ce855e11159f88",
   "files": {
     "connect-public-config.json": "dfbb5152a2fdc42fa55a2b9f73644518981044f4e6ec2f1f73fa37cc4957aa43",
-    "index.html": "f06b8c51fc733c3866f638f17f4cb07fd34eb1783c66c63ea4ce855e11159f88",
+    "index.html": "5a814307d466c2d8bde4f6d9a95b155e670d526aaaee434b7ce57721fca34af2",
     "metadata.json": "aa5f19cc84d41c0f8c70ececb2bc82e863227ea1e121632aca879eb616056991",
     "third-party/unicode-data-V3.txt": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
     "third-party/unicode-segmenter-MIT.txt": "c6870e61278ca4af52f28b3ed644780d460bcd4ed927ebeb2a9555cb353b7aaa",
     "_expo/static/css/connect-web-897ec75ac37587f2a6e7a50367c30fe0.css": "70204b8c63e9f94d9f9ce26bd04577c1bffeb640c051fa25c2885b33adb0d4a8",
-    "_expo/static/js/web/index-01cbe422a4203b8fa8605c499e8aa42f.js": "a631c5d48db2ae28db012ada791e4eb9436c3b4f20dc88d9aecdf9dc6c5d431d",
+    "_expo/static/js/web/index-7865600170c4b661731383fcbdfbefde.js": "7b60a435996bd4ce011ec8799c4dc9d83d7a61e583c4e4884031a2deb252cde6",
     "assets/assets/resicheck-icon-round.76924ea279aaaaaa999d97242bb7b8d8.png": "b4ff03d7ce4a11009a1eff9107abf3cb6c31ca10483bc9945a1b44948bbee4ec"
   }
 }
