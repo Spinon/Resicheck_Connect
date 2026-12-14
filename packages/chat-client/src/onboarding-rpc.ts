@@ -40,7 +40,7 @@ export function onboardingPayload(command:OnboardingCommand):Readonly<{name:Onbo
     case 'register_profile':case 'resubmit_profile':{
       const p=command.params;if(!p)return fail();const {p_request,p_name,p_cpf}=p;
       const p_previous=name==='resubmit_profile'?(p as Extract<OnboardingCommand,{name:'resubmit_profile'}>['params']).p_previous:undefined;
-      if(!uuid(p_request)||!text(p_name,120)||typeof p_cpf!=='string'||!/^\d{11}$/.test(p_cpf)||name==='resubmit_profile'&&!uuid(p_previous))return fail();
+      if(!uuid(p_request)||!text(p_name,120)||typeof p_cpf!=='string'||(!/^\d{11}$/.test(p_cpf)&&!(name==='register_profile'&&p_cpf===''))||name==='resubmit_profile'&&!uuid(p_previous))return fail();
       return Object.freeze({name,body:JSON.stringify({p_request,p_name,p_cpf,...(name==='resubmit_profile'?{p_previous}:{})})});
     }
     case 'request_company':case 'resubmit_company':{

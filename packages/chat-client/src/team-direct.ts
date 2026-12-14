@@ -3,7 +3,7 @@ export type TeamQuery = Readonly<{
   action:TeamAction; company:string; peer?:string; cursor?:string;
   client?:string; body?:string; conversation?:string; ids?:string;
 }>;
-export type Person = Readonly<{id:string;name:string;manager:boolean}>;
+export type Person = Readonly<{id:string;name:string;manager:boolean;verified?:true}>;
 export type Direct = Readonly<{seq:string;body:string;at:string;mine:boolean}>;
 const invalid=():never=>{throw Error('Conversa indisponível');};
 const uuid=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(x);
@@ -32,18 +32,18 @@ export function decodeTeam(query:TeamQuery,v:unknown){
  function once(key:string){if(seen.has(key))invalid();seen.add(key);}
  if(query.action==='authors'){
    if(v.conversation!==query.conversation||v.items.length>100)return invalid();
-   const ids=new Set(query.ids?.split(',')),names=new Map<string,string>();
+   const ids=new Set(query.ids?.split(',')),names=new Map<string,string>(),verified=new Set<string>();
    for(const item of v.items){
     if(!record(item)||!uuid(item.id)||!ids.has(item.id)||!text(item.name))return invalid();
-    once(item.id);names.set(item.id,item.name);
+    once(item.id);names.set(item.id,item.name);if(item.verified===true)verified.add(item.id);
    }
-   return {type:'authors' as const,names};
+   return {type:'authors' as const,names,verified};
  }
  if(query.action==='people'){
    if(v.items.length>40)return invalid();
    const people:Person[]=v.items.map(item=>{
     if(!record(item)||!uuid(item.id)||!text(item.name)||typeof item.manager!=='boolean')return invalid();
-    once(item.id);return {id:item.id,name:item.name,manager:item.manager};
+    once(item.id);return {id:item.id,name:item.name,manager:item.manager,...(item.verified===true?{verified:true as const}:{})};
    });
    return {type:'people' as const,people};
  }

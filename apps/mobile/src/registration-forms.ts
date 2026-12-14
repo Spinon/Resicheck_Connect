@@ -18,6 +18,10 @@ export function validateCredentials(input:CredentialsForm):Result<CredentialsFor
   if(typeof input.password!=='string'||!input.password||input.password.length>1024)return fail('password','Informe sua senha, com até 1.024 caracteres.');
   return pass({email,password:input.password});
 }
+export function validateEmailProfile(name:string): Result<ProfileForm> {
+  name=trim(name);
+  return text(name,120)?pass({name,cpf:''}):fail('name','Informe seu nome em uma linha, com até 120 caracteres.');
+}
 export function validateProfile(input: ProfileForm): Result<ProfileForm> {
   const name=trim(input.name), raw=typeof input.cpf==='string'?input.cpf:'';
   const cpf=normalizeRegistrationIdentifier('cpf',raw)??raw;
@@ -43,7 +47,7 @@ export function validateCompany(input: CompanyForm): Result<CompanyForm> {
   return pass({name,cnpj,address,phone,...(tradeName?{tradeName}:{})});
 }
 export type RegistrationState = 'pending' | 'approved' | 'rejected';
-export type ProfileStatus = Readonly<{ kind:'not_started'; chatAllowed:false } | { kind:'profile'; name:string; state:RegistrationState; identity:'unconfirmed'|'confirmed'|'disputed'; chatAllowed:false }>;
+export type ProfileStatus = Readonly<{ kind:'not_started'; chatAllowed:false } | { kind:'profile'; name:string; verified?:true; state:RegistrationState; identity:'unconfirmed'|'confirmed'|'disputed'; chatAllowed:false }>;
 export type CompanyStatus = Readonly<{ cnpj?:string; name:string; address:string; phone:string; state:RegistrationState; representation:'unconfirmed'|'confirmed'|'disputed'; chatAllowed:false }>;
 const state=(v:unknown):v is RegistrationState=>v==='pending'||v==='approved'||v==='rejected';
 const verification=(v:unknown):v is 'unconfirmed'|'confirmed'|'disputed'=>v==='unconfirmed'||v==='confirmed'||v==='disputed';
@@ -53,7 +57,8 @@ export function projectProfileStatus(raw:unknown, expectedUserId:string):Profile
   if(!uuid(expectedUserId)||!record(raw))return null;
   if(raw.registration_state==='not_started')return Object.keys(raw).length===1?Object.freeze({kind:'not_started',chatAllowed:false}):null;
   if(raw.profile_id!==expectedUserId||!text(raw.display_name,120)||!state(raw.registration_state)||!verification(raw.identity_state))return null;
-  return Object.freeze({kind:'profile',name:raw.display_name,state:raw.registration_state,identity:raw.identity_state,chatAllowed:false});
+  return Object.freeze({kind:'profile',name:raw.display_name,state:raw.registration_state,identity:raw.identity_state,chatAllowed:false,
+    ...(raw.registration_state==='approved'&&raw.identity_state==='confirmed'&&raw.identity_verified===true?{verified:true as const}:{})});
 }
 export function projectCompanyStatus(raw:unknown, expectedRequestId:string):CompanyStatus|null {
   if(!uuid(expectedRequestId)||!record(raw)||raw.request_id!==expectedRequestId||!uuid(raw.company_id)||!text(raw.name,160)||!text(raw.address,500,false)||!text(raw.phone,80,false)||!state(raw.registration_state)||!verification(raw.representation_state))return null;

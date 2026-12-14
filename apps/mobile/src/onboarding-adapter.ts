@@ -1,5 +1,5 @@
 import type { SubjectBoundOnboardingRpc, OnboardingCommand } from '../../../packages/chat-client/src/onboarding-rpc.ts';
-import { validateProfile,validateCompany,projectProfileStatus,projectCompanyStatus,type ProfileForm,type CompanyForm,type ProfileStatus,type CompanyStatus } from './registration-forms.ts';
+import { validateEmailProfile,validateProfile,validateCompany,projectProfileStatus,projectCompanyStatus,type ProfileForm,type CompanyForm,type ProfileStatus,type CompanyStatus } from './registration-forms.ts';
 export type OnboardingLease=Readonly<{userId:string;sessionKey:string;onboarding:SubjectBoundOnboardingRpc;close:()=>void}>;
 export type CompanyRecoveryPage=Readonly<{companies:readonly CompanyStatus[];requestIds:readonly string[];nextCursor:string|null}>;
 export type RegistrationRecovery=Readonly<{profile:ProfileStatus;profileRequestId:string|null;companies:readonly CompanyStatus[];companyRequestIds:readonly string[];nextCompanyCursor:string|null}>;
@@ -105,7 +105,7 @@ export function createOnboardingAdapter(lease:OnboardingLease,createRequestId:()
       const status=projectProfileStatus(await call({name:'resubmit_profile',params:{p_previous:correction.previous,p_request:correction.request,p_name:checked.value.name,p_cpf:checked.value.cpf}},signal),lease.userId);if(!status||status.kind==='not_started')throw failure();correction=Object.freeze({...correction,confirmed:true});profileRequest=correction.request;withdrawal=null;return status;
     },
     async registerProfile(input:ProfileForm,signal:AbortSignal){
-      const checked=validateProfile(input);if(!checked.ok)throw failure();
+      const checked=input.cpf===''?validateEmailProfile(input.name):validateProfile(input);if(!checked.ok)throw failure();
       profileRequest??=requestId();
       const raw=await call({name:'register_profile',params:{p_request:profileRequest,p_name:checked.value.name,p_cpf:checked.value.cpf}},signal);
       const status=projectProfileStatus(raw,lease.userId);if(!status||status.kind==='not_started')throw failure();return status;

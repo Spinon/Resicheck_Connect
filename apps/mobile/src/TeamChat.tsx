@@ -1,3 +1,4 @@
+import {IdentityBadge} from './IdentityBadge.tsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {BackHandler,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import type {createMembershipHost} from './membership-host.ts';
@@ -81,7 +82,7 @@ function Body({host,company,peer,select}:Context&{peer:Person|null;select:(p:Per
   <Text style={s.sub}>Somente você e a pessoa escolhida podem ler as mensagens.</Text>
   {people.map(person=><Pressable key={person.id} accessibilityRole="button" onPress={()=>select(person)} style={s.person}>
     <ConversationIdentity kind="person" name={person.name} size={44}/>
-    <View style={s.grow}><Text style={s.name}>{person.name}</Text><Text style={s.sub}>{person.manager?'Gestor':'Funcionário'}</Text></View>
+    <View style={s.grow}><Text style={s.name}>{person.name}</Text>{person.verified&&<IdentityBadge/>}<Text style={s.sub}>{person.manager?'Gestor':'Funcionário'}</Text></View>
   </Pressable>)}
   {!people.length&&<Text>{busy?'Carregando equipe…':'Nenhum colega disponível.'}</Text>}
   {more&&<Action label="Mais colegas" disabled={busy} onPress={()=>void load('more')}/>}

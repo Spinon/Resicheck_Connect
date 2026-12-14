@@ -6,7 +6,8 @@ import {publicAuthError} from '../../../packages/session/src/public-auth-error.t
 import {registrationAuthNotice} from './registration-auth-notice.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Keyboard,KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { validateCompany, validateProfile,validateCredentials, type CompanyForm, type CompanyStatus, type ProfileForm, type ProfileStatus,type RegistrationField } from './registration-forms.ts';
+import { IdentityBadge } from './IdentityBadge.tsx';
+import { validateCompany, validateEmailProfile, validateProfile,validateCredentials, type CompanyForm, type CompanyStatus, type ProfileForm, type ProfileStatus,type RegistrationField } from './registration-forms.ts';
 import {createIdentifierEditor,editRegistrationIdentifier,selectRegistrationIdentifier,beginRegistrationIdentifierSelection,type RegistrationIdentifier,type IdentifierSelection,type IdentifierEditor} from './registration-identifiers.ts';
 
 type Stage='login'|'signup'|'profile'|'company'|'status'|'profile-correction'|'company-correction'|'withdraw-profile'|'withdraw-company';
@@ -122,7 +123,7 @@ function Fields(props:RegistrationScreenProps){
       const checked=validateCredentials({email,password});if(!checked.ok){invalid(checked);return;}const credentials=checked.value;
       action=s=>props.stage==='login'?props.onSignIn(credentials,s):props.onSignUp(credentials,s);
     }else if(props.stage==='profile'||props.stage==='profile-correction'){
-      const result=validateProfile({name,cpf});if(!result.ok){invalid(result);return;}const handler=props.stage==='profile-correction'?props.onResubmitProfile:props.onProfile;action=s=>handler?handler(result.value,s):Promise.reject(Error('Registration unavailable'));
+      const result=props.stage==='profile'?validateEmailProfile(name):validateProfile({name,cpf});if(!result.ok){invalid(result);return;}const handler=props.stage==='profile-correction'?props.onResubmitProfile:props.onProfile;action=s=>handler?handler(result.value,s):Promise.reject(Error('Registration unavailable'));
     }else if(props.stage==='company'||props.stage==='company-correction'){
       const result=validateCompany({name,tradeName,cnpj,address,phone});if(!result.ok){invalid(result);return;}const handler=props.stage==='company-correction'?props.onResubmitCompany:props.onCompany;action=s=>handler?handler(result.value,s):Promise.reject(Error('Registration unavailable'));
     }else if(props.stage==='withdraw-profile')action=s=>props.onWithdrawProfile?props.onWithdrawProfile(s):Promise.reject(Error('Registration unavailable'));
@@ -132,7 +133,7 @@ function Fields(props:RegistrationScreenProps){
     try{
       await action(controller.signal);if(current.current!==controller||controller.signal.aborted)return;
       setPassword('');setPasswordVisible(false);cpfInput.clear();cnpjInput.clear();
-      setNotice(props.stage==='signup'?'Solicitação recebida. Se for necessário, confirme seu e-mail e depois entre.':props.stage==='status'?'Andamento atualizado.':props.connectedPending?'Solicitação pendente recebida. Consulte o andamento.':'Etapa recebida no teste. Confira o andamento.');
+      setNotice(props.stage==='signup'?'Confirme seu e-mail e entre para escolher seu nome.':props.stage==='status'?'Andamento atualizado.':props.connectedPending?'Solicitação pendente recebida. Consulte o andamento.':'Etapa recebida no teste. Confira o andamento.');
     }catch{if(current.current===controller&&!controller.signal.aborted){setNotice(props.stage==='login'?'Não foi possível entrar. Confira e-mail, senha e confirmação do e-mail.':props.stage==='signup'?'Não foi possível solicitar sua conta. Tente novamente mais tarde.':'Não foi possível confirmar esta etapa. Consulte o andamento antes de tentar enviar novamente.');setRecoveryNeeded(props.stage==='profile'||props.stage==='company'||props.stage==='profile-correction'||props.stage==='company-correction'||props.stage==='withdraw-profile'||props.stage==='withdraw-company');}}
     finally{if(current.current===controller){current.current=null;setBusy(false);}}
   }
@@ -190,9 +191,10 @@ function Fields(props:RegistrationScreenProps){
     </>}
     {props.stage==='login'&&<ConnectVersionFooter/>}
     {(props.stage==='profile'||props.stage==='profile-correction')&&<>
-      <Text style={s.body}>A checagem dos dígitos do CPF confere apenas o formato. A identidade ainda precisa ser confirmada.</Text>
-      {field('name','Nome',name,setName,'cpf',{autoComplete:'name'})}{field('cpf','CPF',cpf,cpfInput.change,null,{keyboardType:'number-pad',autoComplete:'off',selection:cpfInput.selection,onPressIn:cpfInput.beginSelection,onSelectionChange:event=>cpfInput.select(event.nativeEvent.selection)})}
-      {button(props.stage==='profile-correction'?'Reenviar dados':'Enviar dados',()=>{void submit();},false,false,recoveryNeeded)}
+      <Text style={s.body}>{props.stage==='profile'?'E-mail confirmado. Escolha o nome que as pessoas verão nas conversas.':'A checagem dos dígitos do CPF confere apenas o formato.'}</Text>
+      {field('name','Nome',name,setName,props.stage==='profile'?null:'cpf',{autoComplete:'name'})}
+      {props.stage==='profile-correction'&&field('cpf','CPF',cpf,cpfInput.change,null,{keyboardType:'number-pad',autoComplete:'off',selection:cpfInput.selection,onPressIn:cpfInput.beginSelection,onSelectionChange:event=>cpfInput.select(event.nativeEvent.selection)})}
+      {button(props.stage==='profile-correction'?'Reenviar dados':'Salvar nome',()=>{void submit();},false,false,recoveryNeeded)}
       {props.stage==='profile-correction'&&button('Voltar sem enviar',()=>props.onStage('status'),true)}
     </>}
     {(props.stage==='company'||props.stage==='company-correction')&&<>
@@ -224,7 +226,7 @@ function Fields(props:RegistrationScreenProps){
         <Text style={s.body}>Você ainda não enviou seus dados.</Text>{button('Preencher meus dados',()=>props.onStage('profile'),true)}
       </>:<>
         <Text style={s.body}>{props.profile.name}</Text><Text style={s.body}>Cadastro: {states[props.profile.state]}</Text>
-        <Text style={s.body}>Identidade: {props.profile.identity==='confirmed'?'Confirmada':props.profile.identity==='disputed'?'Requer análise':'Ainda não confirmada'}</Text>
+        {props.profile.verified?<IdentityBadge/>:<Text style={s.body}>{props.profile.identity==='disputed'?'Identidade em análise':'Identidade sem verificação'}</Text>}
         {props.profile.state==='rejected'&&props.profile.identity!=='disputed'&&props.onResubmitProfile&&button('Corrigir meus dados',()=>props.onStage('profile-correction'),true)}
         {props.profile.state==='pending'&&props.profile.identity!=='disputed'&&props.onWithdrawProfile&&button('Desistir deste cadastro',()=>props.onStage('withdraw-profile'),true)}
         {props.profile.state!=='rejected'&&props.profile.identity!=='disputed'&&!props.companySubmissionUncertain&&button(hasCurrentCompany?'Cadastrar outra empresa':'Cadastrar uma empresa',()=>props.onStage('company'),true,false,!!props.loading)}

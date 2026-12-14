@@ -26,6 +26,12 @@ test('attribution only for requested messages in the same conversation',()=>{
  assert.equal(result.type,'authors');
  assert.equal(result.names.get(id(7)),'Ana');
  assert.equal(result.names.get(id(8)),undefined);
+ assert.equal(result.verified.size,0);
+ for(const flag of [true,false,1,'true']){
+   const tagged=decodeTeam(query,{...reply,items:[{...reply.items[0],verified:flag}]});
+   assert.equal(tagged.type,'authors');
+   assert.equal(tagged.verified.has(id(7)),flag===true);
+ }
  assert.throws(()=>decodeTeam({...query,conversation:id(5)},reply));
  assert.throws(()=>decodeTeam({...query,ids:id(8)},reply));
 });
