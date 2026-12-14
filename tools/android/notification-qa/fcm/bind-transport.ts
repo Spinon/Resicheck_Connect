@@ -9,7 +9,7 @@ export function bindQaPushToTransport<T extends {status: number}>(
   return async (url: string, init: RequestInit) => {
     if (!url.startsWith(exactOrigin + '/')) throw Error('Unexpected QA origin');
     const route = url.slice(exactOrigin.length);
-    if (route.startsWith('/auth/v1/token?') || route.startsWith('/auth/v1/logout') || route === '/auth/v1/signup') {
+    if (route.startsWith('/auth/v1/token?') || route.startsWith('/auth/v1/logout') || route === '/auth/v1/signup' || route.startsWith('/auth/v1/signup?')) {
       ++epoch;
       NativeModules.ConnectQaPush.bind(null);
     }

@@ -1,5 +1,9 @@
 import type { AuthSession } from './auth-controller.ts';
 
+// Both Connect clients return to the exact HTTPS root allowed by Auth.
+// Never derive this from form data, location, or downloadable configuration.
+export const signupEndpoint = `/signup?redirect_to=${encodeURIComponent('https://connect.resicheck.com.br/')}` as const;
+
 type Credentials = Readonly<{ email: string; password: string }>;
 type Options = { projectUrl: string; publishableKey: string; fetch: typeof globalThis.fetch; now: () => number;
   schedule: (callback: () => void, ms: number) => () => void; timeoutMs: number; factorFetch?: typeof globalThis.fetch; maxPending?: number };
@@ -23,7 +27,7 @@ export function createSupabaseAuthProvider({ projectUrl, publishableKey, fetch: 
     || typeof fetchRequest !== 'function' || (factorFetch !== undefined && typeof factorFetch !== 'function') || typeof now !== 'function' || typeof schedule !== 'function'
     || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000 || !Number.isSafeInteger(maxPending) || maxPending < 1 || maxPending > 16) throw failure();
   const pending = new Set<() => void>(); let disposed = false;
-  async function request(endpoint: '/signup' | '/token?grant_type=password' | '/token?grant_type=refresh_token' | '/logout?scope=local' | '/user' | `/factors/${string}/challenge` | `/factors/${string}/verify`, body: object | undefined, signal: AbortSignal, bearer?: string) {
+  async function request(endpoint: typeof signupEndpoint | '/token?grant_type=password' | '/token?grant_type=refresh_token' | '/logout?scope=local' | '/user' | `/factors/${string}/challenge` | `/factors/${string}/verify`, body: object | undefined, signal: AbortSignal, bearer?: string) {
     if (disposed || signal.aborted || pending.size >= maxPending) throw failure();
     const controller = new AbortController(); let reject!: (e: unknown) => void, done = false, workStarted = false, cancel = () => {};
     const interrupted = new Promise<never>((_, r) => { reject = r; }); void interrupted.catch(() => {});
@@ -170,7 +174,7 @@ export function createSupabaseAuthProvider({ projectUrl, publishableKey, fetch: 
     })} : {}),
     refresh: async (refreshToken: string, signal: AbortSignal) => { if (!opaque(refreshToken)) throw failure(); const r = await request('/token?grant_type=refresh_token', { refresh_token: refreshToken }, signal); if (disposed || signal.aborted) throw failure(); return decode(r.body, r.started); },
     signUp: async (input: Credentials, signal: AbortSignal) => {
-      const r = await request('/signup', credentials(input), signal);
+      const r = await request(signupEndpoint, credentials(input), signal);
       if (disposed || signal.aborted) throw failure();
       const user = record(r.body) && record(r.body.user) ? r.body.user : r.body;
       if (!record(user) || !uuid(user.id)) throw failure();

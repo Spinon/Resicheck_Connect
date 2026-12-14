@@ -1,8 +1,9 @@
 import {membershipPayload} from '../../../packages/chat-client/src/membership-directory.ts';
+import {signupEndpoint} from '../../../packages/session/src/supabase-auth-provider.ts';
 import {AUTH_DIAGNOSTIC_ORIGIN as origin} from './auth-diagnostic-http.ts';
 import {createPendingRegistrationFetch} from './pending-registration-http.ts';
 
-const pendingRoutes=new Set(['/auth/v1/signup','/auth/v1/token?grant_type=password','/auth/v1/token?grant_type=refresh_token','/auth/v1/user','/auth/v1/logout?scope=local',
+const pendingRoutes=new Set(['/auth/v1'+signupEndpoint,'/auth/v1/token?grant_type=password','/auth/v1/token?grant_type=refresh_token','/auth/v1/user','/auth/v1/logout?scope=local',
  ...['register_profile','request_company','my_profile_registration','my_profile_registration_request','my_company_registration_page','my_company_registration'].map(name=>'/rest/v1/rpc/'+name)]);
 const readRpcs=new Set(['connect_unread_counts','connect_staff_inbox_search','connect_staff_inbox_recent','my_connect_memberships','my_connect_staff_employer','connect_staff_inbox']);
 const messageFields='id,company_id,conversation_id,sender_id,sender_role,sequence,accepted_at,kind,body,important';

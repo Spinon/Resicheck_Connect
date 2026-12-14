@@ -1,8 +1,9 @@
 import {onboardingPayload,type OnboardingCommand} from '../../../packages/chat-client/src/onboarding-rpc.ts';
+import {signupEndpoint} from '../../../packages/session/src/supabase-auth-provider.ts';
 import {AUTH_DIAGNOSTIC_ORIGIN} from './auth-diagnostic-http.ts';
 
 const rpcNames=new Set(['register_profile','request_company','my_profile_registration','my_profile_registration_request','my_company_registration_page','my_company_registration']);
-const authRoutes=new Set(['/auth/v1/signup','/auth/v1/token?grant_type=password','/auth/v1/token?grant_type=refresh_token','/auth/v1/user','/auth/v1/logout?scope=local']);
+const authRoutes=new Set(['/auth/v1'+signupEndpoint,'/auth/v1/token?grant_type=password','/auth/v1/token?grant_type=refresh_token','/auth/v1/user','/auth/v1/logout?scope=local']);
 const unavailable=()=>Error('Registration connection unavailable');
 const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const keys=(value:object)=>Object.keys(value).sort().join(',');
