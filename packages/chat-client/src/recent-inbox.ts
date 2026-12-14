@@ -1,8 +1,8 @@
 import {parseHistoryTimestamp} from './history-timestamp.ts';
 export type InboxMessage=Readonly<{id:string;sequence:number;acceptedAt:string;senderRole:'staff'|'patient';preview:string;truncated:boolean}>;
 export type InboxCursor=Readonly<{companyId:string;conversationId:string;acceptedAt:string|null;queryKey?:string}>;
-export type StaffInboxSummary=Readonly<{last:string;principal:string|null;count:number}>;
-export type RecentInboxRow=Readonly<{companyId:string;conversationId:string;patientId:string;displayName:string;latestMessage:InboxMessage|null;staffSummary?:StaffInboxSummary}>;
+export type StaffInboxSummary=Readonly<{last:string;principal:string|null;count:number;leaders?:readonly string[];tied?:number}>;
+export type RecentInboxRow=Readonly<{companyId:string;conversationId:string;patientId:string;displayName:string;latestMessage:InboxMessage|null;staffNoReply?:boolean;staffSummary?:StaffInboxSummary}>;
 const uuid=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x);
 const obj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const timestamp=(x:unknown):x is string=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(x)&&parseHistoryTimestamp(x)!==null;
@@ -11,7 +11,10 @@ const invalid=()=>{throw Error('Inbox unavailable');};
 function decodeStaffSummary(raw:unknown):StaffInboxSummary|undefined {
  if(!obj(raw)||!text(raw.last,120)||(raw.principal!==null&&!text(raw.principal,120))
     ||!Number.isSafeInteger(raw.count)||(raw.count as number)<1)return undefined;
- return Object.freeze({last:raw.last as string,principal:raw.principal as string|null,count:raw.count as number});
+ return Object.freeze({last:raw.last as string,principal:raw.principal as string|null,count:raw.count as number,
+   ...(raw.principal===null&&Array.isArray(raw.leaders)&&raw.leaders.length>1&&raw.leaders.length<=3
+     &&raw.leaders.every(v=>text(v,120))&&Number.isSafeInteger(raw.tied)&&(raw.tied as number)>=raw.leaders.length
+     ?{leaders:raw.leaders as string[],tied:raw.tied as number}:{})});
 }
 export function recentInboxParams(p:Record<string,unknown>){
  if(!uuid(p.p_company)||(p.p_after_id!==null&&!uuid(p.p_after_id))||(p.p_after_at!==null&&!timestamp(p.p_after_at))||(p.p_after_id===null&&p.p_after_at!==null))return invalid();
@@ -38,7 +41,7 @@ export function decodeRecentInbox(raw:unknown,companyId:string,after:InboxCursor
   if(v.last_message!==null){const m=v.last_message;if(!obj(m))return invalid();const imagePlaceholder=m.preview===null&&m.truncated===null;const preview=imagePlaceholder?'Imagem':m.preview,truncated=imagePlaceholder?false:m.truncated;if(!uuid(m.id)||!Number.isSafeInteger(m.sequence)||(m.sequence as number)<1||!timestamp(m.accepted_at)||!['staff','patient'].includes(m.sender_role as string)||!text(preview,240)||typeof truncated!=='boolean')return invalid();latestMessage=Object.freeze({id:m.id,sequence:m.sequence as number,acceptedAt:m.accepted_at,senderRole:m.sender_role as 'staff'|'patient',preview,truncated});}
   const staffSummary=decodeStaffSummary(v.staff_summary);
   const row=Object.freeze({companyId,conversationId:v.conversation_id,patientId:v.patient_id,displayName:v.display_name,latestMessage,
-   ...(staffSummary?{staffSummary}:{})}),cursor=inboxCursor(row);
+   ...(staffSummary?{staffSummary}:v.staff_no_reply===true?{staffNoReply:true}:{})}),cursor=inboxCursor(row);
   if(previous&&compareInboxCursor(previous,cursor)>=0)return invalid();previous=cursor;items.push(row);
  }
  let nextCursor:InboxCursor|null=null;

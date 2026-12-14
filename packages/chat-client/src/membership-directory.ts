@@ -1,3 +1,4 @@
+import {teamParams,checkTeam,decodeTeam,type TeamQuery} from './team-direct.ts';
 import {unreadCountsParams,unreadCountsCommand,decodeUnreadCounts,markInboxReadParams,decodeMarkedRead} from './unread-counts.ts';
 import {inboxSearchParams,inboxSearchCommand,decodeInboxSearch} from './inbox-search.ts';
 import {recentInboxParams,recentInboxCommand,decodeRecentInbox,type InboxCursor,type InboxMessage,type StaffInboxSummary} from './recent-inbox.ts';
@@ -10,7 +11,7 @@ type Result<T>=Readonly<{ok:true;value:T}|{ok:false;code:'UNAVAILABLE'|'INVALID_
 export type CompanyPublic=Readonly<{companyId:string;name:string;legalName?:string;tradeName?:string;address:string;phone:string}>;
 export type OwnMembership=CompanyPublic&Readonly<{role:MemberRole;state:MemberState;conversationId:string|null}>;
 export type ManagedStaff=Readonly<{companyId:string;userId:string;displayName:string;state:MemberState}>;
-export type StaffConversation=Readonly<{companyId:string;conversationId:string;patientId:string;displayName:string;latestMessage?:InboxMessage|null;staffSummary?:StaffInboxSummary;unreadCount?:number}>;
+export type StaffConversation=Readonly<{companyId:string;conversationId:string;patientId:string;displayName:string;latestMessage?:InboxMessage|null;staffNoReply?:boolean;staffSummary?:StaffInboxSummary;unreadCount?:number}>;
 export type MemberCursor=Readonly<{companyId:string;role:MemberRole}>;
 type Page<T,C>=Readonly<{items:readonly T[];hasMore:boolean;nextCursor:C|null}>;
 const uuid=(s:unknown):s is string=>typeof s==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s),record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v),role=(s:unknown):s is MemberRole=>s==='manager'||s==='patient'||s==='staff',state=(s:unknown):s is MemberState=>s==='pending'||s==='active'||s==='revoked';
@@ -28,6 +29,7 @@ export function membershipPayload(command:Command):Command{
   case 'connect_staff_inbox_search':params=inboxSearchParams(p);break;
   case 'connect_staff_inbox_recent':params=recentInboxParams(p);break;
   case 'managed_connect_staff':case 'connect_staff_inbox':if(!uuid(p.p_company)||p.p_after!==null&&!uuid(p.p_after))return invalid();params={p_company:p.p_company,p_after:p.p_after};break;
+  case 'connect_team_v1':params=checkTeam(p);break;
   case 'set_connect_company_trade_name':{
    const {p_company,p_trade_name}=p;
    if(!uuid(p_company)||p_trade_name!==null&&!text(p_trade_name,160,true))return invalid();
@@ -69,6 +71,7 @@ export function createMembershipDirectory(deps:{rpc:MembershipRpc;current:()=>bo
  const read=<T>(command:Command,decode:(v:unknown)=>T,signal?:AbortSignal)=>call(command,false,decode,signal);
  const mutate=(command:Command,signal?:AbortSignal)=>call(command,true,v=>v===null?Object.freeze({acknowledged:true}):invalid(),signal);
  return Object.freeze({
+  team:(query:TeamQuery,signal?:AbortSignal)=>call({name:'connect_team_v1',params:teamParams(query)},query.action==='send',v=>decodeTeam(query,v),signal),
   searchCompanies:(query:string,after:string|null=null,signal?:AbortSignal)=>read({name:'search_connect_companies',params:{p_query:query,p_after:after}},v=>page(v,company,c=>c.companyId,c=>c.companyId,stringCursor,after),signal),
   myMemberships:(after:MemberCursor|null=null,signal?:AbortSignal)=>{if(after!==null&&(!record(after)||!uuid(after.companyId)||!role(after.role)))return Promise.resolve(failure('INVALID_INPUT'));const companyAfter=after?.companyId??null,roleAfter=after?.role??null;return read({name:'my_connect_memberships',params:{p_after_company:companyAfter,p_after_role:roleAfter}},v=>page(v,(item):OwnMembership=>{const c=company(item);if(!role(item.role)||!state(item.state)||(item.conversation_id!==null&&!uuid(item.conversation_id))||item.conversation_id!==null&&(item.role!=='patient'||item.state!=='active'))return invalid();return Object.freeze({...c,role:item.role,state:item.state,conversationId:item.conversation_id});},m=>m.companyId+':'+m.role,m=>Object.freeze({companyId:m.companyId,role:m.role}),memberCursor,companyAfter?companyAfter+':'+roleAfter:null),signal);},
   managedStaff:(co:string,after:string|null=null,signal?:AbortSignal)=>read({name:'managed_connect_staff',params:{p_company:co,p_after:after}},v=>page(v,(r):ManagedStaff=>{if(r.company_id!==co||!uuid(r.user_id)||!text(r.display_name,120,true)||!state(r.state))return invalid();return Object.freeze({companyId:co,userId:r.user_id,displayName:r.display_name,state:r.state});},r=>r.userId,r=>r.userId,stringCursor,after),signal),

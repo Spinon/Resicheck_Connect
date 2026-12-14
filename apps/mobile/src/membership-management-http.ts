@@ -2,7 +2,7 @@ import {membershipPayload} from '../../../packages/chat-client/src/membership-di
 import {AUTH_DIAGNOSTIC_ORIGIN as origin} from './auth-diagnostic-http.ts';
 import {createMembershipReadFetch} from './membership-read-http.ts';
 
-const managedRoutes=new Map(['set_connect_company_trade_name','mark_connect_conversation_read','search_connect_companies','managed_connect_staff','link_patient','request_staff','approve_staff','revoke_staff'].map(name=>['/rest/v1/rpc/'+name,name]));
+const managedRoutes=new Map(['connect_team_v1','set_connect_company_trade_name','mark_connect_conversation_read','search_connect_companies','managed_connect_staff','link_patient','request_staff','approve_staff','revoke_staff'].map(name=>['/rest/v1/rpc/'+name,name]));
 const unavailable=()=>Error('Membership management connection unavailable');
 const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const bearer=(value:string|null)=>value!==null&&/^Bearer [A-Za-z0-9_.-]{1,8192}$/.test(value)&&!value.startsWith('Bearer sb_');

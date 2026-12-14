@@ -19,7 +19,7 @@ const unknownEmployer=Object.freeze({state:'unknown' as const});
 const empty=Object.freeze([]),base={directoryLoaded:false,patientDefault:null,busy:false,query:'',searchState:'idle',results:empty,searchCursor:null,members:empty,memberCursor:null,staffEmployer:undefined,managedCompany:null,staff:empty,staffCursor:null,inboxCompany:null,inboxUnreadEnabled:false,inboxOnlyUnread:false,inboxQuery:'',inboxSearchEnabled:false,inboxSearchState:'idle',inbox:empty,inboxCursor:null,context:null,notice:null} as const;
 // Memory-only foreground host. No auth creation/activation, raw credentials,
 // invitation journal, HTTP or automatic retries. Backend remains authoritative.
-export function createMembershipHost(deps:{staffCompanies?:'directory-v1';patientStore?:CompanyPreferenceStore;auth:AuthPort;gate:Gate;schedule:(cb:()=>void,ms:number)=>()=>void;timeoutMs:number;maxRows?:number;recentInbox?:boolean;inboxSearch?:boolean;inboxUnread?:boolean}){
+export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:'directory-v1';patientStore?:CompanyPreferenceStore;auth:AuthPort;gate:Gate;schedule:(cb:()=>void,ms:number)=>()=>void;timeoutMs:number;maxRows?:number;recentInbox?:boolean;inboxSearch?:boolean;inboxUnread?:boolean}){
  if(deps.recentInbox!==undefined&&typeof deps.recentInbox!=='boolean')throw Error('Membership host unavailable');
  if(deps.inboxSearch!==undefined&&typeof deps.inboxSearch!=='boolean'||deps.inboxSearch===true&&deps.recentInbox!==true)throw Error('Membership host unavailable');
  if(deps.inboxUnread!==undefined&&typeof deps.inboxUnread!=='boolean'||deps.inboxUnread===true&&deps.recentInbox!==true)throw Error('Membership host unavailable');
@@ -340,6 +340,19 @@ export function createMembershipHost(deps:{staffCompanies?:'directory-v1';patien
    const safe=protectInbox(view.inbox);if(safe!==view.inbox)publish({inbox:safe});return true;
   },
 snapshot:()=>view,subscribe:(f:()=>void)=>{observers.add(f);return()=>{observers.delete(f);};},updateConversationUnread,setInboxUnreadFilter,bindInboxActivityProbe,bindInboxReadIntent,bindSearchCancellation,bindInboxSearchCancellation,bindRevokeConfirmation,leaveConversation,retireConversation,restoreConversation,reload:()=>reload(),moreMemberships:()=>reload(true),search:(q:string)=>search(q),moreSearch:()=>search(view.query,true),loadTeam:(co:string)=>team(co),moreTeam:()=>view.managedCompany?team(view.managedCompany,true):Promise.resolve(false),loadInbox:(co:string,query='',onlyUnread?:boolean)=>inbox(co,false,query,onlyUnread),searchInbox:(query:string)=>view.inboxCompany?inbox(view.inboxCompany,false,query):Promise.resolve(false),moreInbox:()=>view.inboxCompany?inbox(view.inboxCompany,true):Promise.resolve(false),
+  teamMessageId:()=>deps.createId?.(),
+  team:async(query:import('../../../packages/chat-client/src/team-direct.ts').TeamQuery,signal:AbortSignal)=>{
+   const bound=lease,captured=api,epoch=version;
+   if(!bound||!captured)return null;
+   const valid=()=>current(epoch,captured,bound)&&view.stage==='ready'&&!signal.aborted&&
+     (query.action==='authors'
+       ? view.context?.companyId===query.company&&view.context.conversationId===query.conversation
+       : (view.inboxCompany===query.company&&hasRole(query.company,'staff')
+          ||view.managedCompany===query.company&&hasRole(query.company,'manager')));
+   if(!valid())return null;
+   const result=await captured.team(query,signal);
+   return result.ok&&valid()?result.value:null;
+  },
   setTradeName:(co:string,name:string)=>hasRole(co,'manager')&&!view.context&&!view.busy
    ?mutate((a,s)=>a.setTradeName(co,name,s)):Promise.resolve(false),
   linkPatient:(co:string)=>view.results.some(c=>c.companyId===co)?mutate((a,s)=>a.linkPatient(co,s)):Promise.resolve(false),

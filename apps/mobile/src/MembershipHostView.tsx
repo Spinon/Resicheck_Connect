@@ -1,3 +1,4 @@
+import {TeamChat} from './TeamChat.tsx';
 import {InviteEntryAction} from './MembershipInviteSurface.tsx';
 import {companySearchKey} from '../../../packages/chat-client/src/company-search-key.ts';
 import {ownChatMembership} from './own-chat-membership.ts';
@@ -52,6 +53,13 @@ function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenS
  function confirm(captured:Confirmation|null){if(readOnly||!captured||owned.current!==captured)return;owned.current=null;setConfirmation(null);void changed(captured.intent.confirm());}
  useLayoutEffect(()=>{if(confirmation&&!live)close(confirmation);},[confirmation,live]);
  useEffect(()=>()=>{owned.current?.intent.cancel();owned.current=null;},[]);
+ const workspace=screen==='team'?manager:screen==='inbox'&&v.stage==='ready'?
+  v.members.find(m=>m.companyId===v.inboxCompany&&m.role==='staff'&&m.state==='active'):undefined;
+ const [internal,openInternal]=useState<string|null>(null);
+ const area=connected&&!readOnly&&workspace?v.scopeKey+':'+workspace.companyId:null;
+ useEffect(()=>{if(area!==internal)openInternal(null);},[area]);
+ if(area&&workspace&&area===internal)return <TeamChat key={area} host={host} company={workspace.companyId}
+   title={workspace.name} onClose={()=>openInternal(null)}/>;
  return <><KeyboardAvoidingView style={s.page} behavior={Platform.OS==='web'?'height':'padding'}>
  {screen&&!listScreen&&!(screen==='inbox'&&Platform.OS==='web')&&<View style={s.header}>{onBack&&<Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={onBack} style={s.iconButton}><ConnectIcon name="back" color="#006B52"/></Pressable>}<View style={s.headerLabels}>
    <Text accessibilityRole="header" style={s.headerTitle}>{screen==='search'?'Vincular empresa':screen==='team'?'Equipe':'Conversas'}</Text>
@@ -63,6 +71,9 @@ function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenS
        <Text style={s.caption}>Gestor</Text>
      </View>
    </View>}
+ {area&&<Pressable accessibilityRole="button" accessibilityLabel="Interno" onPress={()=>openInternal(area)}
+   style={{minHeight:46,alignItems:'center',justifyContent:'center',backgroundColor:'#e7f4ef'}}>
+   <Text style={{color:'#006348',fontWeight:'700',fontSize:16}}>Interno</Text></Pressable>}
  {screen==='inbox'?<InboxPanel backToCompanies={Platform.OS==='web'?onBack:undefined} host={host} readOnly={readOnly} connected={connected} showSessionAction={showSessionAction} requestNavigation={requestNavigation}/>:<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
  {companies&&<View style={s.intro}><View style={s.titleRow}><Text accessibilityRole="header" style={[screen==='conversations'?s.choiceTitle:s.title,{flex:1}]}>{screen==='conversations'?'Conversas':screen==='teams'?'Sua equipe':'Empresas'}</Text><Pressable accessibilityRole="button" accessibilityLabel={screen==='conversations'?'Atualizar conversas':'Atualizar meus vínculos'} accessibilityState={{disabled:v.busy}} disabled={v.busy} onPress={()=>{void host.reload();}} style={[s.iconButton,v.busy&&s.disabled]}><ConnectIcon name="refresh" color="#006B52"/></Pressable></View><Text style={s.body}>{screen==='conversations'?'Selecione a empresa.':screen==='teams'?'Selecione a empresa que deseja gerenciar':readOnly?'Seus vínculos com as empresas.':'Escolha uma empresa para ver seus acessos.'}</Text></View>}
  {v.notice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{notices[v.notice]}</Text>}
@@ -183,8 +194,9 @@ export function InboxConversationRow({row,disabled,selected=false,onPress,onMark
  const summary=inboxRowSummary(row),count=Number.isSafeInteger(row.unreadCount)&&row.unreadCount!>0?row.unreadCount!:0;
  const unreadLabel=count===1?'1 mensagem não lida':count>1?count+' mensagens não lidas':'';
  const team=row.staffSummary;
- const principal=team ? (team.principal===null?'Principal: empate':`Principal: ${team.principal} · ${team.count} ${team.count===1?'mensagem':'mensagens'}`) : '';
- const last=team ? 'Último atendente: '+team.last : '';
+ const tie=team?.leaders?'Empate entre '+team.leaders.join(', ')+(team.tied!>team.leaders.length?' e mais '+(team.tied!-team.leaders.length):''):'Empate';
+ const principal=team?'Mais respostas · '+(team.principal??tie)+' ('+team.count+')':row.staffNoReply?'Sem resposta da equipe':'';
+ const last=team?'Última resposta · '+team.last:'';
  const [markAction,setMarkAction]=useState<(()=>void)|null>(null);
  const options=()=>{if(!disabled&&onMarkRead)setMarkAction(()=>onMarkRead);};
  return <View><Pressable accessibilityRole="button" accessibilityLabel={['Selecionar atendimento de '+row.displayName,unreadLabel].filter(Boolean).join(', ')} accessibilityHint={[summary.preview,summary.time,principal,last,onMarkRead?'Mantenha pressionado para opções':''].filter(Boolean).join('. ')} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} onLongPress={onMarkRead?options:undefined} accessibilityActions={onMarkRead?[{name:'longpress',label:'Opções da conversa'}]:undefined} onAccessibilityAction={onMarkRead?event=>{if(event.nativeEvent.actionName==='longpress')options();}:undefined} style={[inboxRowStyles.row,selected&&inboxRowStyles.selected,disabled&&inboxRowStyles.disabled]}>
@@ -192,7 +204,7 @@ export function InboxConversationRow({row,disabled,selected=false,onPress,onMark
   <View style={inboxRowStyles.content}>
     <Text numberOfLines={1} accessibilityLabel={row.displayName} style={[inboxRowStyles.name,count>0&&inboxRowStyles.unreadName]}>{row.displayName}</Text>
     {summary.preview!==''&&<Text numberOfLines={1} ellipsizeMode="tail" style={inboxRowStyles.preview}>{summary.preview}</Text>}
-    {team&&<><Text style={s.caption}>{principal}</Text><Text style={s.caption}>{last}</Text></>}
+    {!!principal&&<Text style={s.caption}>{principal}</Text>}{!!last&&<Text style={s.caption}>{last}</Text>}
   </View>
   <View style={inboxRowStyles.meta}>
     {summary.time!==''&&<Text style={inboxRowStyles.time}>{summary.time}</Text>}

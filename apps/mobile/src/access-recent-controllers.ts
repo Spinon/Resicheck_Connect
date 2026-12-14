@@ -82,7 +82,7 @@ export function createAccessRecentControllers(deps:AccessRecentControllerDepende
   const result=await reviewMembershipRead.api.myMemberships(null,signal);return result.ok&&current()&&!signal.aborted;
  }}}:{}),signUp:(input,signal)=>{if(disposed)throw unavailable();return provider.signUp(input,signal);},createRequestId:createId,schedule,timeoutMs});
  const gate=createRegistrationMembershipGate(auth,registration);
- members=createMembershipHost({staffCompanies:deps.staffCompanies,patientStore:deps.patientStore,auth,gate,schedule,timeoutMs,recentInbox:inboxFeatures.recent,inboxSearch:inboxFeatures.search,inboxUnread:inboxFeatures.unread});const directory=members;
+ members=createMembershipHost({createId,staffCompanies:deps.staffCompanies,patientStore:deps.patientStore,auth,gate,schedule,timeoutMs,recentInbox:inboxFeatures.recent,inboxSearch:inboxFeatures.search,inboxUnread:inboxFeatures.unread});const directory=members;
  recent=createMembershipRecentBridge({cache:deps.cache,...(deps.imageHistory?{imageHistory:deps.imageHistory}:{}),...(deps.audioHistory?{audioHistory:deps.audioHistory}:{}),messageReceipts:deps.messageReceipts,messageRemoval:deps.messageRemoval,auth,members:directory,gate,createId,schedule,timeoutMs,...(deps.audioPlayback?{audioPlayback:deps.audioPlayback}:{}),...(deps.conversationAccess?{conversationAccess:{...deps.conversationAccess,now}}:{})});const chat=recent;
  // Existing optional capability remains fail-closed when absent from the lease.
  // Constructing this host adds no patient-company endpoint or invitation UI.
