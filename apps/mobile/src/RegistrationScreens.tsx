@@ -8,7 +8,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Keyboard,KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { IdentityBadge } from './IdentityBadge.tsx';
 import { validateCompany, validateEmailProfile, validateProfile,validateCredentials, type CompanyForm, type CompanyStatus, type ProfileForm, type ProfileStatus,type RegistrationField } from './registration-forms.ts';
-import {createIdentifierEditor,editRegistrationIdentifier,selectRegistrationIdentifier,beginRegistrationIdentifierSelection,type RegistrationIdentifier,type IdentifierSelection,type IdentifierEditor} from './registration-identifiers.ts';
+import {createIdentifierEditor,editRegistrationInput,formatRegistrationIdentifier,selectRegistrationIdentifier,beginRegistrationIdentifierSelection,type RegistrationIdentifier,type IdentifierSelection,type IdentifierEditor} from './registration-identifiers.ts';
 
 type Stage='login'|'signup'|'profile'|'company'|'status'|'profile-correction'|'company-correction'|'withdraw-profile'|'withdraw-company';
 type Credentials=Readonly<{email:string;password:string}>;
@@ -46,22 +46,33 @@ export function RegistrationScreens(props:RegistrationScreenProps){return <Field
 function useIdentifierInput(kind:RegistrationIdentifier){
   const [editor,setEditor]=useState(createIdentifierEditor),current=useRef(editor);
   function publish(next:IdentifierEditor){if(next===current.current)return;current.current=next;setEditor(next);}
+  const android=Platform.OS==='android';
   return {text:editor.text,selection:editor.selection,
-    change:(text:string)=>publish(editRegistrationIdentifier(kind,current.current,text)),
+    change(text:string){
+      const edit=editRegistrationInput(kind,current.current,text,android);
+      publish(edit.editor);
+      return edit.formatted;
+    },
+    finish(){
+      if(!android||kind!=='cnpj')return;
+      const text=formatRegistrationIdentifier(kind,current.current.text);
+      if(text!==current.current.text)publish({...current.current,text});
+    },
     select:(range:IdentifierSelection)=>publish(selectRegistrationIdentifier(current.current,range)),
     beginSelection:()=>publish(beginRegistrationIdentifierSelection(current.current)),
     clear:()=>publish(createIdentifierEditor())};
 }
 function Fields(props:RegistrationScreenProps){
   const [tradeName,setTradeName]=useState('');
-  const cpfInput=useIdentifierInput('cpf'),cnpjInput=useIdentifierInput('cnpj'),cpf=cpfInput.text,cnpj=cnpjInput.text;
+  const cpfInput=useIdentifierInput('cpf'),cnpjInput=useIdentifierInput('cnpj'),cpf=cpfInput.text;
+  const cnpj=formatRegistrationIdentifier('cnpj',cnpjInput.text);
   const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState(props.stage==='profile-correction'&&props.profile?.kind==='profile'?props.profile.name:props.stage==='company-correction'?props.selectedCompany?.name??'':''),[address,setAddress]=useState(props.stage==='company-correction'?props.selectedCompany?.address??'':''),[phone,setPhone]=useState(props.stage==='company-correction'?props.selectedCompany?.phone??'':'');
   const previewDraft=useRef<ReturnType<typeof createCompanyPreviewDraft>|null>(null);
   if(!previewDraft.current)previewDraft.current=createCompanyPreviewDraft({cnpj,name,address,phone});
   const previewRequest=useRef<AbortController|null>(null),[previewBusy,setPreviewBusy]=useState(false),[previewNotice,setPreviewNotice]=useState('');
   function syncPreviewFields(){const value=previewDraft.current!.values();setName(value.name);setAddress(value.address);setPhone(value.phone);}
   function editCompany(field:'name'|'address'|'phone'|'cnpj',value:string){
-    if(field==='cnpj'){previewRequest.current?.abort();previewRequest.current=null;setPreviewBusy(false);setPreviewNotice('');cnpjInput.change(value);}
+    if(field==='cnpj'){previewRequest.current?.abort();previewRequest.current=null;setPreviewBusy(false);setPreviewNotice('');value=cnpjInput.change(value);}
     previewDraft.current!.edit(field,value);syncPreviewFields();
   }
   async function previewCompany(){
@@ -157,7 +168,7 @@ function Fields(props:RegistrationScreenProps){
     finally{if(current.current===controller){current.current=null;setBusy(false);}}
   }
   function button(title:string,onPress:()=>void,secondary=false,allowDuringBusy=false,blocked=false){const disabled=(busy&&!allowDuringBusy)||blocked;return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[s.button,secondary&&s.secondary,disabled&&s.disabled]}><Text style={[s.buttonText,secondary&&s.secondaryText]}>{title}</Text></Pressable>;}
-  function field(key:RegistrationField,label:string,value:string,onChange:(v:string)=>void,next:RegistrationField|null,options:React.ComponentProps<typeof TextInput>={},trailing?:React.ReactNode){const error=problem?.field===key?problem.error:null;return <View style={s.field}><Text style={s.label}>{label}</Text>{error&&<Text testID={'registration-error-'+key} accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.fieldError}>{error}</Text>}<View style={s.inputFrame}><TextInput ref={node=>{inputs.current[key]=node;}} onFocus={()=>{focusedInput.current=key;requestAnimationFrame(()=>reveal(key));}} onBlur={()=>{if(focusedInput.current===key)focusedInput.current=null;}} accessibilityLabel={label} accessibilityHint={error??undefined} aria-invalid={!!error} value={value} onChangeText={v=>{onChange(v);if(problem?.field===key)setProblem(null);setNotice('');}} editable={!busy} style={[s.input,key==='password'&&s.passwordInput,error&&s.invalidInput]} autoCorrect={false} returnKeyType={next?'next':'done'} submitBehavior="submit" onSubmitEditing={()=>{if(busy)return;if(next)inputs.current[next]?.focus();else void submit();}} {...options}/>{trailing}</View></View>;}
+  function field(key:RegistrationField,label:string,value:string,onChange:(v:string)=>void,next:RegistrationField|null,options:React.ComponentProps<typeof TextInput>={},trailing?:React.ReactNode){const error=problem?.field===key?problem.error:null;return <View style={s.field}><Text style={s.label}>{label}</Text>{error&&<Text testID={'registration-error-'+key} accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.fieldError}>{error}</Text>}<View style={s.inputFrame}><TextInput ref={node=>{inputs.current[key]=node;}} onFocus={()=>{focusedInput.current=key;requestAnimationFrame(()=>reveal(key));}} onBlur={()=>{if(focusedInput.current===key)focusedInput.current=null;if(key==='cnpj')cnpjInput.finish();}} accessibilityLabel={label} accessibilityHint={error??undefined} aria-invalid={!!error} value={value} onChangeText={v=>{onChange(v);if(problem?.field===key)setProblem(null);setNotice('');}} editable={!busy} style={[s.input,key==='password'&&s.passwordInput,error&&s.invalidInput]} autoCorrect={false} returnKeyType={next?'next':'done'} submitBehavior="submit" onSubmitEditing={()=>{if(busy)return;if(next)inputs.current[next]?.focus();else void submit();}} {...options}/>{trailing}</View></View>;}
   const [showHistory,setShowHistory]=useState(false);
   const hasCurrentCompany=companies.some(company=>company.state!=='rejected');
   const companyRow=(company:CompanyStatus,index:number)=><View key={props.companyRequestIds?.[index]??index} style={s.card}><Text style={s.label}>{company.name}</Text><Text style={s.body}>Solicitação da empresa: {states[company.state]}</Text><Text style={s.body}>Representação: {company.representation==='confirmed'?'Confirmada':company.representation==='disputed'?'Requer análise':'Ainda não confirmada'}</Text>
@@ -201,7 +212,8 @@ function Fields(props:RegistrationScreenProps){
       <Text style={s.body}>A solicitação não ativa a empresa nem confirma seus poderes de representação.</Text>
       {props.stage==='company'&&companies.some(company=>company.state==='rejected')&&<Text style={s.body}>Para reapresentar um CNPJ anterior, volte ao andamento e abra o histórico de solicitações encerradas.</Text>}
       {!props.onCompanyPreview&&field('name','Razão social',name,v=>editCompany('name',v),'cnpj')}
-      {field('cnpj','CNPJ',cnpj,v=>editCompany('cnpj',v),props.onCompanyPreview?'name':'tradeName',{autoCapitalize:'characters',autoComplete:'off',selection:cnpjInput.selection,onPressIn:cnpjInput.beginSelection,onSelectionChange:event=>cnpjInput.select(event.nativeEvent.selection)})}
+      {field('cnpj','CNPJ',cnpjInput.text,v=>editCompany('cnpj',v),props.onCompanyPreview?'name':'tradeName',{autoCapitalize:'characters',autoComplete:'off',
+        ...(Platform.OS==='android'?{}:{selection:cnpjInput.selection,onPressIn:cnpjInput.beginSelection,onSelectionChange:event=>cnpjInput.select(event.nativeEvent.selection)})})}
       {props.onCompanyPreview&&<>
         {button('Buscar dados do CNPJ',()=>{void previewCompany();},true,false,previewBusy||!canonicalRegistryCnpj(cnpj))}
         {previewBusy&&<View accessibilityRole="progressbar" accessibilityLabel="Buscando dados do CNPJ" accessibilityState={{busy:true}}><ActivityIndicator color="#185C45"/></View>}
