@@ -13,8 +13,10 @@ const failures:Record<string,string>={
  reason:'Informe o motivo em pelo menos oito caracteres.',
  transfer:'A gestão ainda está vinculada. Aguarde o aceite em todas as empresas e atualize.'
 };
+class SessionDenied extends Error {}
 async function call(rpc:Rpc,p:Record<string,string>):Promise<Answer>{
  const res=await rpc({name:'connect_account_exit_v1',params:{p}},new AbortController().signal);
+ if(res.error?.code==='42501')throw new SessionDenied();
  if(res.error||!res.data||typeof res.data!=='object')throw Error();
  return res.data as Answer;
 }
@@ -90,7 +92,11 @@ function Panel({rpc,admin,leave}:{rpc:Rpc;admin:boolean;leave?:()=>void}){
      if(epoch!==live.current)return;
      if(a.error)say(failures[a.error]??'Ação indisponível.');
      else done(a);
-   }catch{if(epoch===live.current)say('Não foi possível confirmar. Atualize a situação antes de tentar novamente.');}
+   }catch(error){
+     if(epoch!==live.current)return;
+     if(error instanceof SessionDenied&&leave){clear();show(false);leave();return;}
+     say('Não foi possível confirmar. Atualize a situação antes de tentar novamente.');
+   }
    finally{lock.current=false;if(epoch===live.current)wait(false);}
  }
  useEffect(()=>{
