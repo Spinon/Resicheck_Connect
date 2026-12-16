@@ -50,12 +50,17 @@ export function soleManagedCompany(state:{members:readonly ConversationMembershi
  const managers=state.members.filter(member=>member.role==='manager'&&member.state==='active');
  return managers.length===1&&uuid(managers[0].companyId)?managers[0].companyId:null;
 }
+export function soleTeamMember(state:{members:readonly ConversationMembership[];memberCursor:unknown;busy:boolean}){
+ if(state.busy||state.memberCursor!==null)return null;
+ const matches=state.members.filter(m=>m.state==='active'&&(m.role==='manager'||m.role==='staff'));
+ return matches.length===1&&uuid(matches[0].companyId)?matches[0]:null;
+}
 /** A shortcut chooses presentation context only; the host/backend still authorize it. */
 export function staffInboxShortcut(members:readonly ConversationMembership[],selectedCompanyId:string|null,complete:boolean):string|null{
  if(!complete||!Array.isArray(members))return null;
- const active=members.filter(m=>m.state==='active'&&(m.role==='staff'||m.role==='patient'&&uuid(m.conversationId)));
+ const active=members.filter(m=>m.state==='active'&&(m.role==='staff'||m.role==='manager'||m.role==='patient'&&uuid(m.conversationId)));
  const choices=selectedCompanyId===null?active:active.filter(m=>m.companyId===selectedCompanyId);
- return choices.length===1&&choices[0].role==='staff'&&uuid(choices[0].companyId)?choices[0].companyId:null;
+ return choices.length===1&&choices[0].role!=='patient'&&uuid(choices[0].companyId)?choices[0].companyId:null;
 }
 export function openConnectedConversations(navigation:Pick<ReturnType<typeof createConnectedNavigation>,'snapshot'|'bind'>,members:Readonly<{snapshot:()=>Readonly<{members:readonly ConversationMembership[];memberCursor:unknown;inboxCompany?:string|null}>;loadInbox:(companyId:string)=>Promise<boolean>}>):boolean{
  const owner=navigation.bind();if(!owner.current())return false;

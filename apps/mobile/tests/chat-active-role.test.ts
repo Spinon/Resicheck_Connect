@@ -40,7 +40,10 @@ test('chat heading follows the active role and company and clears on leaving',as
     select(staff);
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(bridge.snapshot().route,'chat');
-    assert.deepEqual(bridge.snapshot().heading,{identityKind:'person',title:'Pessoa de teste',subtitle:'Funcionário · Clínica Sul'});
+    assert.deepEqual(bridge.snapshot().heading,{identityKind:'person',title:'Pessoa de teste',subtitle:'Clientes · Funcionário · Clínica Sul'});
+    select({...staff,attendantRole:'manager',conversationId:id(6)});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(bridge.snapshot().heading,{identityKind:'person',title:'Pessoa de teste',subtitle:'Clientes · Gestor · Clínica Sul'});
     select(null);
     assert.equal(bridge.snapshot().heading,null);
     assert.equal(bridge.snapshot().host,null);

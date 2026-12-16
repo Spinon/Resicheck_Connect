@@ -22,7 +22,7 @@ export function createStaffInboxReturn(members: Members, scope: () => {
     // selection and filters until its fresh membership result arrives.
     if (directory.stage === 'paused' || (directory.stage === 'ready' && !directory.directoryLoaded)) return;
     if (directory.stage !== 'ready' || !directory.members.some(m =>
-      m.companyId === company && m.role === 'staff' && m.state === 'active')) {
+      m.companyId === company && (m.role === 'staff' || m.role === 'manager') && m.state === 'active')) {
       saved = null;
       return;
     }

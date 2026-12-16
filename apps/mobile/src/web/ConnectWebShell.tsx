@@ -24,11 +24,11 @@ export function activeWebDestination(screen:ConnectedScreen):WebDestination{
  return screen;
 }
 export function WebBrand(){return <div className="connect-brand"><Image source={logo} accessible={false} style={{width:44,height:44}}/><div><strong aria-label="ResiCheck Connect">Connect</strong><p>Empresas ao seu alcance.</p></div></div>;}
-export function ConnectWebShell({screen,canManage,canChat,name,companyName,companyRole,onNavigate,children}:{screen:ConnectedScreen;canManage:boolean;canChat:boolean;registryEnabled:boolean;name:string;companyName?:string;companyRole?:'manager'|'staff'|'patient';onNavigate:(screen:WebDestination)=>void;children:React.ReactNode}){
+export function ConnectWebShell({screen,canManage,canChat,clientsOnly,name,companyName,companyRole,onNavigate,children}:{screen:ConnectedScreen;canManage:boolean;canChat:boolean;clientsOnly?:boolean;registryEnabled:boolean;name:string;companyName?:string;companyRole?:'manager'|'staff'|'patient';onNavigate:(screen:WebDestination)=>void;children:React.ReactNode}){
  const active=activeWebDestination(screen);
  const [collapsed,setCollapsed]=useState(false);
  const toggleLabel=collapsed?'Expandir menu':'Recolher menu';
- const destinations=navigation.filter(item=>(item.id!=='teams'||canManage)&&(item.id!=='conversations'||canChat)&&item.id!=='company-registration');
+ const destinations=navigation.filter(item=>(item.id!=='teams'||canManage)&&(item.id!=='conversations'||canChat)&&item.id!=='company-registration').map(item=>clientsOnly&&item.id==='conversations'?{...item,label:'Clientes'}:item);
  return <div className={'connect-shell'+(collapsed?' is-rail-collapsed':'')}>
    <a className="connect-skip" href="#connect-main">Ir para o conteúdo</a>
    <aside className="connect-rail"><WebBrand/>

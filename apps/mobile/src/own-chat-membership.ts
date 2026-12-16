@@ -5,6 +5,6 @@ import type {MemberCursor, OwnMembership} from '../../../packages/chat-client/sr
 export function ownChatMembership(members: readonly OwnMembership[], companyId: string,
   cursor: MemberCursor | null): OwnMembership | undefined {
   if (cursor && cursor.companyId <= companyId) return undefined;
-  if (members.some(m => m.companyId === companyId && m.role === 'staff' && m.state === 'active')) return undefined;
+  if (members.some(m => m.companyId === companyId && (m.role === 'staff' || m.role === 'manager') && m.state === 'active')) return undefined;
   return members.find(m => m.companyId === companyId && m.role === 'patient' && m.state === 'active' && m.conversationId);
 }

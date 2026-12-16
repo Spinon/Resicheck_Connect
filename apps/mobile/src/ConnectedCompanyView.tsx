@@ -20,8 +20,8 @@ export function ConnectedCompanyView({members,memberCursor=null,patientDefault,o
     <Text accessibilityLiveRegion="polite" style={s.role}>Empresa padrão para conversas</Text>:
     <Action icon="company" title="Definir como empresa padrão" description="Abrir esta empresa ao entrar em Conversas" onPress={()=>setSaveFailed(!onSetDefault())}/>)}
   {saveFailed&&<Text accessibilityRole="alert">Não foi possível salvar a empresa padrão.</Text>}
-  {staffHere&&<Action icon="chat" title="Conversas" description="Atendimentos da sua empresa" onPress={onInbox}/>}
-  {live.some(m=>m.role==='manager')&&<Action icon="team" title="Equipe" description="Gerencie os vínculos dos funcionários" onPress={onTeam}/>}
+  {(staffHere||live.some(m=>m.role==='manager'))&&<Action icon="chat" title="Clientes" description="Atendimentos da sua empresa" onPress={onInbox}/>}
+  {(staffHere||live.some(m=>m.role==='manager'))&&<Action icon="team" title="Equipe" description={live.some(m=>m.role==='manager')?'Conversas internas e gestão de vínculos':'Converse com colegas e gestores'} onPress={onTeam}/>}
   {onInviteStaff&&live.some(m=>m.role==='manager')&&<Action icon="team" title="Convidar funcionário" description="Crie um link secreto de entrada para a equipe" onPress={onInviteStaff}/>}
   {onInviteClient&&live.some(m=>m.role==='staff')&&<Action icon="user" title="Convidar cliente" description="Crie um link secreto para a própria conversa do cliente" onPress={onInviteClient}/>}
   {onManageStaffInvites&&live.some(m=>m.role==='manager')&&<Action icon="team" title="Convites de funcionários" description="Consulte prazos e revogue links emitidos" onPress={onManageStaffInvites}/>}

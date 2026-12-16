@@ -24,7 +24,7 @@ import {webReadingAllowed} from './src/web-message-reading.ts';
 import{webConversationCache}from './src/web-conversation-cache.ts';
 import {AudioBusy} from './src/AudioControls.tsx';
 import {recordingBlocksNavigation} from './src/scoped-recording-host.ts';
-import {soleManagedCompany,createConnectedNavigation,leaveConnectedConversation,type ConnectedScreen} from './src/connected-navigation.ts';
+import {soleTeamMember,createConnectedNavigation,leaveConnectedConversation,type ConnectedScreen} from './src/connected-navigation.ts';
 import {ConnectWebShell,WebAccount,WebContentPanel,WebBrand,type WebDestination} from './src/web/ConnectWebShell.tsx';
 import {ConnectedCompanyView} from './src/ConnectedCompanyView.tsx';
 import './src/web/connect-web.css';
@@ -102,8 +102,8 @@ export function ConnectedWebJourney({app,navigation,recording=null,images=null,e
  const hasPrivateRoute=()=>['chat','opening','unavailable'].includes(app.recent.snapshot().route);
  const go=(next:ConnectedScreen)=>navigate(()=>{
   if(next==='teams'&&!hasPrivateRoute()){
-   const company=soleManagedCompany(app.members.snapshot());
-   if(company&&bound.company('team',company)){void app.members.loadTeam(company);return;}
+   const member=soleTeamMember(app.members.snapshot());
+   if(member&&bound.company('team',member.companyId)){if(member.role==='manager')void app.members.loadTeam(member.companyId);return;}
   }
   if(next==='conversations'&&!hasPrivateRoute()){
    const patientRoute=openPatientDefault(app.members);
@@ -118,7 +118,7 @@ export function ConnectedWebJourney({app,navigation,recording=null,images=null,e
  // loading/error/retry state; keep it while its current context is still valid.
  const loadInbox=(co:string,query='',unread?:boolean)=>app.members.loadInbox(co,query,unread).then(ok=>ok||app.members.snapshot().inboxCompany===co);
  const openInbox=(companyId:string)=>navigate(()=>{
-  if(!app.members.snapshot().members.some(m=>m.companyId===companyId&&m.role==='staff'&&m.state==='active'))return;
+  if(!app.members.snapshot().members.some(m=>m.companyId===companyId&&(m.role==='staff'||m.role==='manager')&&m.state==='active'))return;
   if(!bound.company('inbox',companyId))return;
   const destination=navigation.snapshot();
   const current=()=>bound.current()&&navigation.snapshot()===destination;
@@ -126,8 +126,8 @@ export function ConnectedWebJourney({app,navigation,recording=null,images=null,e
   if(hasPrivateRoute())void app.recent.back().then(ok=>{if(ok)load();else if(current())bound.company('company',companyId);});else load();
  });
  const openTeam=(companyId:string)=>navigate(()=>{
-  if(!app.members.snapshot().members.some(m=>m.companyId===companyId&&m.role==='manager'&&m.state==='active'))return;
-  if(bound.company('team',companyId))void app.members.loadTeam(companyId);
+  const member=app.members.snapshot().members.find(m=>m.companyId===companyId&&(m.role==='manager'||m.role==='staff')&&m.state==='active');
+  if(member&&bound.company('team',companyId)&&member.role==='manager')void app.members.loadTeam(companyId);
  });
  const openCompany=(companyId:string)=>navigate(()=>{
   if(app.members.snapshot().members.some(m=>m.companyId===companyId))bound.company('company',companyId);
@@ -181,12 +181,12 @@ export function ConnectedWebJourney({app,navigation,recording=null,images=null,e
  }
  const profile=registration.profile,name=profile?.kind==='profile'?profile.name:'Sua conta';
  const roles=[...new Set(members.members.filter(m=>m.state==='active').map(m=>m.role==='manager'?'Gestor':m.role==='staff'?'Funcionário':'Cliente'))].join(' · ');
- const canManage=members.members.some(m=>m.role==='manager'&&m.state==='active');
+ const hasTeam=members.members.some(m=>(m.role==='manager'||m.role==='staff')&&m.state==='active');
  const chatting=screen==='conversations'||screen==='inbox';
  const chat=chatting&&['chat','opening','unavailable'].includes(recent.route),currentHost=recent.host;
  const currentCompany = screen === 'inbox' ? members.inboxCompany
    : screen === 'conversations' ? members.context?.companyId : screen === 'company' || screen === 'team' ? route.companyId : null;
- const contextRole = screen === 'team' ? 'manager' : screen === 'inbox' ? 'staff'
+ const contextRole = screen === 'team'||screen === 'inbox' ? (members.members.some(m=>m.companyId===currentCompany&&m.role==='manager'&&m.state==='active')?'manager':'staff')
    : screen === 'conversations' ? 'patient' : undefined;
  const activeMember = members.stage === 'ready' && currentCompany
    ? members.members.find(member => member.state === 'active' && member.companyId === currentCompany
@@ -207,14 +207,14 @@ export function ConnectedWebJourney({app,navigation,recording=null,images=null,e
  else content=<section className="connect-content-panel"><MembershipHostView host={app.members} connected teamCompanyId={route.companyId}
     onRegisterCompany={app.companyRegistryEnabled?()=>go('company-registration'):undefined}
     onInviteStaff={app.invites ? id=>{if(bound.current()&&route.companyId===id)app.invites?.openIssuer(id,'staff');} : undefined}
-    screen={screen==='team'&&!canManage?'companies':screen==='teams'&&!canManage?'companies':screen as 'companies'|'search'|'team'|'teams'} showSessionAction={false} requestNavigation={navigate} onOpenCompany={openCompany} onOpenSearch={()=>go('search')} onOpenTeam={openTeam} onOpenInbox={openInbox} onBack={()=>go(screen==='team'?'teams':'companies')} onMembershipChanged={()=>go('companies')}/></section>;
+    screen={screen==='team'&&!hasTeam?'companies':screen==='teams'&&!hasTeam?'companies':screen as 'companies'|'search'|'team'|'teams'} showSessionAction={false} requestNavigation={navigate} onOpenCompany={openCompany} onOpenSearch={()=>go('search')} onOpenTeam={openTeam} onOpenInbox={openInbox} onBack={()=>go(screen==='team'?'teams':'companies')} onMembershipChanged={()=>go('companies')}/></section>;
  if (chatting || screen==='team') content=<>{switchAction}{experiencePreview && screen==='inbox' &&
    members.staffCompanies==='directory-v1' && members.members.filter(m=>m.role==='staff'&&m.state==='active').length>1 &&
    <View style={s.companyBar}><Button label="Trocar empresa de atendimento" quiet
      onPress={()=>navigate(()=>leaveRoleArea(app,navigation,bound,route),'staff-companies')}/></View>}{content}</>;
  if(width<760 && screen==='companies')content=<><ConnectedAppBar title="ResiCheck Connect" brand accountName={name} onSettings={()=>go('settings')}/>{content}</>;
  content=<MembershipInviteSurface host={app.invites} allowEntry={screen==='companies'?'inline':screen==='search'} onDone={()=>go('companies')}>{content}</MembershipInviteSurface>;
- return <ConnectWebShell screen={screen} canManage={canManage} canChat={members.members.some(m=>m.state==='active'&&(m.role==='staff'||m.role==='patient'&&!!m.conversationId))} registryEnabled={app.companyRegistryEnabled} name={name} companyName={activeMember?.name} companyRole={activeMember && contextRole} onNavigate={(next:WebDestination)=>go(next)}><View style={{flex:1,minHeight:0,minWidth:0}}>{navigationIssue==='text'&&recent.host&&<PendingNavigationNotice host={recent.host}/>}{navigationIssue==='image'&&<Text accessibilityRole="alert" style={[s.error,{padding:14}]}>Conclua ou descarte a imagem antes de sair desta conversa.</Text>}{navigationIssue==='audio'&&recent.host&&<Text accessibilityRole="alert" style={[s.error,{padding:14}]}>Conclua ou descarte o áudio antes de sair desta conversa.</Text>}{content}</View></ConnectWebShell>;
+ return <ConnectWebShell screen={screen} canManage={hasTeam} clientsOnly={hasTeam&&!members.members.some(m=>m.role==='patient'&&m.state==='active')} canChat={hasTeam||members.members.some(m=>m.state==='active'&&m.role==='patient'&&!!m.conversationId)} registryEnabled={app.companyRegistryEnabled} name={name} companyName={activeMember?.name} companyRole={activeMember && contextRole} onNavigate={(next:WebDestination)=>go(next)}><View style={{flex:1,minHeight:0,minWidth:0}}>{navigationIssue==='text'&&recent.host&&<PendingNavigationNotice host={recent.host}/>}{navigationIssue==='image'&&<Text accessibilityRole="alert" style={[s.error,{padding:14}]}>Conclua ou descarte a imagem antes de sair desta conversa.</Text>}{navigationIssue==='audio'&&recent.host&&<Text accessibilityRole="alert" style={[s.error,{padding:14}]}>Conclua ou descarte o áudio antes de sair desta conversa.</Text>}{content}</View></ConnectWebShell>;
 }
 /** Code-only candidate entry: default remains OFF; no URL/storage switch. */
 export function createConnectWebRoot(companyRegistryMode?:'candidate-worker-check'|'candidate-on-demand-check',audioMode?:'candidate-scoped-playback'|'candidate-scoped-chat',companyCorrections?:'candidate-own-company',messageRemovalMode:'candidate-selection-v1'|undefined='candidate-selection-v1',membershipLinkMode?:'candidate-secret-v1',companyPreviewMode?:'candidate-preview-v1',imageMode?:'candidate-private-v1',membershipAdmin?:'totp-v1',feedback?:'internal-v1',moderation?:'internal-v1',experiencePreview=false,staffCompanies?:'directory-v1'){

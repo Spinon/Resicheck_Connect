@@ -8,7 +8,7 @@ import {createStaffEmployerReader,type StaffEmployerRpc,type StaffEmployerHint} 
 export type MembershipLease=Readonly<{userId:string;sessionKey:string;close:()=>void;membership:MembershipRpc;staffEmployer?:StaffEmployerRpc}>;
 type AuthPort={snapshot:()=>AuthView;currentLease:()=>MembershipLease|null;subscribe:(fn:()=>void)=>()=>void;signOut:()=>Promise<unknown>};
 type Gate={matches:(lease:MembershipLease)=>boolean;subscribe:(fn:()=>void)=>()=>void};
-export type MemberContext=Readonly<{companyId:string;companyName:string;conversationId:string;kind:'patient'|'staff';clientName?:string}>;
+export type MemberContext=Readonly<{companyId:string;companyName:string;conversationId:string;kind:'patient'|'staff';clientName?:string;attendantRole?:'manager'|'staff'}>;
 type Notice='read-unavailable'|'read-uncertain'|'unavailable'|'uncertain'|'updated'|'invalid-query'|'capacity'|'staff-request-blocked'|null;
 type View=Readonly<{staffCompanies?:'directory-v1';directoryLoaded:boolean;patientDefault:string|null;scopeKey:number;stage:'signed-out'|'registration'|'ready'|'unavailable'|'paused';busy:boolean;query:string;searchState:'idle'|'loading'|'completed'|'failed';results:readonly CompanyPublic[];searchCursor:string|null;members:readonly OwnMembership[];memberCursor:MemberCursor|null;staffEmployer:StaffEmployerHint|undefined;managedCompany:string|null;staff:readonly ManagedStaff[];staffCursor:string|null;inboxUnreadEnabled:boolean;inboxOnlyUnread?:boolean;inboxQuery:string;inboxSearchEnabled:boolean;inboxSearchState:'idle'|'loading'|'completed'|'failed'|'invalid';inboxCompany:string|null;inbox:readonly StaffConversation[];inboxCursor:string|InboxCursor|null;context:MemberContext|null;notice:Notice}>;
 type Api=ReturnType<typeof createMembershipDirectory>;
@@ -63,6 +63,10 @@ export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:
   publish({busy:true,notice:null,...(employerReader&&view.staffEmployer===undefined?{staffEmployer:unknownEmployer}:{}),...(kind==='search'?{searchState:'loading' as const}:{})});return task;
  }
  function finish(task:AbortController){if(job===task){job=null;jobKind=null;publish({busy:false});}}
+ // The message wire uses staff for company replies. Authorization and UI
+ // restoration still depend on the actual active role in this company.
+ let teamArea:{company:string;scope:number;owner:MembershipLease}|null=null;
+ const serves=(company:string)=>hasRole(company,'manager')||hasRole(company,'staff');
  const hasRole=(co:string,role:'patient'|'staff'|'manager')=>view.members.some(m=>m.companyId===co&&m.role===role&&m.state==='active');
  function join<T>(before:readonly T[],rows:readonly T[],key:(row:T)=>string){const seen=new Set(before.map(key));if(before.length+rows.length>maxRows||rows.some(r=>seen.has(key(r))))return null;return Object.freeze([...before,...rows]);}
  async function memberPage(captured:Api,bound:MembershipLease,epoch:number,task:AbortController,more:boolean){
@@ -118,6 +122,7 @@ export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:
   const captured=api,bound=lease,epoch=version;
   const intent=()=>{try{return !signal.aborted&&allowed()===true;}catch{return false;}};
   if(!intent())return 'cancelled';if(!captured||!bound||!current(epoch,captured,bound)||view.context!==null)return 'cancelled';
+  if(expected.attendantRole!==undefined&&(expected.kind!=='staff'||!['staff','manager'].includes(expected.attendantRole)))return 'denied';
   if(!uuid(expected.companyId)||!uuid(expected.conversationId)||!['patient','staff'].includes(expected.kind))return 'cancelled';
   const task=begin('read');if(!task)return 'unavailable';const abort=()=>task.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();
   const scope=view.scopeKey+1;
@@ -130,14 +135,14 @@ export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:
    do{
     if(!live())return 'cancelled';const result=await captured.myMemberships(cursor,task.signal);if(!live())return 'cancelled';if(!result.ok)return failed();
     if(rows.length+result.value.items.length>maxRows)return failed();rows.push(...result.value.items);cursor=result.value.nextCursor;
-    member??=result.value.items.find(m=>m.companyId===expected.companyId&&m.role===expected.kind);
+    member??=result.value.items.find(m=>m.companyId===expected.companyId&&m.role===(expected.kind==='staff'?expected.attendantRole??'staff':'patient'));
    }while(cursor!==null&&(!member||deps.staffCompanies==='directory-v1'||expected.kind==='patient'&&cursor.companyId<=expected.companyId));
    if(!member||member.state!=='active'||expected.kind==='patient'&&ownChatMembership(rows,expected.companyId,cursor)?.conversationId!==expected.conversationId)return 'denied';
    let context:MemberContext=Object.freeze({companyId:member.companyId,companyName:member.name,conversationId:expected.conversationId,kind:expected.kind});
    if(expected.kind==='staff'){
     let after:string|null=null,seen=0,row:StaffConversation|undefined;
     do{if(!live())return 'cancelled';const result=await captured.inbox(member.companyId,after,task.signal);if(!live())return 'cancelled';if(!result.ok)return failed();seen+=result.value.items.length;if(seen>maxRows)return failed();row=result.value.items.find(item=>item.conversationId===expected.conversationId&&item.patientId!==bound.userId);after=result.value.nextCursor;}while(!row&&after!==null);
-    if(!row)return 'denied';context=Object.freeze({...context,clientName:row.displayName});
+    if(!row)return 'denied';context=Object.freeze({...context,attendantRole:expected.attendantRole??'staff',clientName:row.displayName});
    }
    if(!live())return 'cancelled';job=null;jobKind=null;
    publish({...base,scopeKey:scope,stage:'ready',directoryLoaded:true,patientDefault:deps.patientStore?patientCompanyPreference(deps.patientStore,bound.userId,rows,!cursor):null,members:Object.freeze(rows),memberCursor:cursor,staffEmployer:employerReader?unknownEmployer:undefined,context,busy:false});
@@ -171,7 +176,7 @@ export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:
  }
  async function inbox(co:string,more=false,query='',restoreOnlyUnread?:boolean){
   const captured=api,bound=lease,epoch=version;
-  if(!captured||!bound||!current(epoch,captured,bound)||view.stage!=='ready'||!hasRole(co,'staff')||typeof query!=='string'||restoreOnlyUnread!==undefined&&typeof restoreOnlyUnread!=='boolean')return false;
+  if(!captured||!bound||!current(epoch,captured,bound)||view.stage!=='ready'||!serves(co)||typeof query!=='string'||restoreOnlyUnread!==undefined&&typeof restoreOnlyUnread!=='boolean')return false;
   const cursor=more?view.inboxCursor:null,q=more?view.inboxQuery:query.trim();
   const onlyUnread=deps.inboxUnread===true&&(restoreOnlyUnread??(view.inboxCompany===co&&view.inboxQuery===q&&view.inboxOnlyUnread===true));
   if(more&&(view.inboxCompany!==co||!cursor)||q!==''&&deps.inboxSearch!==true)return false;
@@ -200,14 +205,14 @@ export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:
  // changing another company, query, ownership epoch or replacement session.
  function setInboxUnreadFilter(expected:View,next:boolean):boolean{
   const captured=api,bound=lease,epoch=version;
-  if(typeof next!=='boolean'||view!==expected||!captured||!bound||!current(epoch,captured,bound)||view.stage!=='ready'||view.busy||job||!view.inboxUnreadEnabled||!view.inboxCompany||!hasRole(view.inboxCompany,'staff'))return false;
+  if(typeof next!=='boolean'||view!==expected||!captured||!bound||!current(epoch,captured,bound)||view.stage!=='ready'||view.busy||job||!view.inboxUnreadEnabled||!view.inboxCompany||!serves(view.inboxCompany))return false;
   const scope=view.scopeKey,company=view.inboxCompany,query=view.inboxQuery;publish({inboxOnlyUnread:next});
   return current(epoch,captured,bound)&&view.scopeKey===scope&&view.inboxCompany===company&&view.inboxQuery===query&&view.inboxOnlyUnread===next;
  }
  // First-page order freshness plus rotating loaded-page personal badges: authoritative personal badges may change; previews/order/cursor and read state never do.
  function bindInboxActivityProbe(){
   const captured=api,bound=lease,epoch=version,scope=view.scopeKey,company=view.inboxCompany,query=view.inboxQuery,rows=view.inbox;
-  const valid=()=>!!captured&&!!bound&&!!company&&current(epoch,captured,bound)&&view.scopeKey===scope&&view.stage==='ready'&&!view.busy&&!view.context&&!job&&view.inboxCompany===company&&view.inboxQuery===query&&view.inbox===rows&&view.inboxSearchState==='completed'&&hasRole(company,'staff');
+  const valid=()=>!!captured&&!!bound&&!!company&&current(epoch,captured,bound)&&view.scopeKey===scope&&view.stage==='ready'&&!view.busy&&!view.context&&!job&&view.inboxCompany===company&&view.inboxQuery===query&&view.inbox===rows&&view.inboxSearchState==='completed'&&serves(company);
   if(deps.recentInbox!==true||!valid())return null;
   const fingerprint=(items:readonly StaffConversation[])=>JSON.stringify(items.slice(0,10).map(r=>[r.conversationId,r.displayName,r.latestMessage,r.staffSummary]));
   const baseline=fingerprint(rows),hadMore=rows.length>10||view.inboxCursor!==null;let running=false,failed=false;
@@ -235,7 +240,7 @@ export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:
  }
  function bindInboxReadIntent(target:StaffConversation){
   const captured=api,bound=lease,epoch=version,company=view.inboxCompany,scope=view.scopeKey,last=target.latestMessage;
-  const valid=()=>!!captured&&!!bound&&!!company&&current(epoch,captured,bound)&&view.scopeKey===scope&&view.inboxCompany===company&&view.stage==='ready'&&hasRole(company,'staff')&&view.inbox.some(row=>row===target);
+  const valid=()=>!!captured&&!!bound&&!!company&&current(epoch,captured,bound)&&view.scopeKey===scope&&view.inboxCompany===company&&view.stage==='ready'&&serves(company)&&view.inbox.some(row=>row===target);
   if(deps.inboxUnread!==true||!last||!target.unreadCount||!valid())return null;let consumed=false;
   return Object.freeze({confirm:async()=>{
    if(consumed||job||!valid())return false;consumed=true;const task=begin('write');if(!task)return false;
@@ -340,15 +345,21 @@ export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:
    const safe=protectInbox(view.inbox);if(safe!==view.inbox)publish({inbox:safe});return true;
   },
 snapshot:()=>view,subscribe:(f:()=>void)=>{observers.add(f);return()=>{observers.delete(f);};},updateConversationUnread,setInboxUnreadFilter,bindInboxActivityProbe,bindInboxReadIntent,bindSearchCancellation,bindInboxSearchCancellation,bindRevokeConfirmation,leaveConversation,retireConversation,restoreConversation,reload:()=>reload(),moreMemberships:()=>reload(true),search:(q:string)=>search(q),moreSearch:()=>search(view.query,true),loadTeam:(co:string)=>team(co),moreTeam:()=>view.managedCompany?team(view.managedCompany,true):Promise.resolve(false),loadInbox:(co:string,query='',onlyUnread?:boolean)=>inbox(co,false,query,onlyUnread),searchInbox:(query:string)=>view.inboxCompany?inbox(view.inboxCompany,false,query):Promise.resolve(false),moreInbox:()=>view.inboxCompany?inbox(view.inboxCompany,true):Promise.resolve(false),
+  bindTeamArea:(company:string)=>{
+   if(!lease||view.stage!=='ready'||!serves(company))return ()=>{};
+   const currentArea={company,scope:view.scopeKey,owner:lease};
+   teamArea=currentArea;
+   return ()=>{if(teamArea===currentArea)teamArea=null;};
+  },
   teamMessageId:()=>deps.createId?.(),
   team:async(query:import('../../../packages/chat-client/src/team-direct.ts').TeamQuery,signal:AbortSignal)=>{
    const bound=lease,captured=api,epoch=version;
    if(!bound||!captured)return null;
+   const area=teamArea;
    const valid=()=>current(epoch,captured,bound)&&view.stage==='ready'&&!signal.aborted&&
      (query.action==='authors'
        ? view.context?.companyId===query.company&&view.context.conversationId===query.conversation
-       : (view.inboxCompany===query.company&&hasRole(query.company,'staff')
-          ||view.managedCompany===query.company&&hasRole(query.company,'manager')));
+       : (area!==null&&teamArea===area&&area.owner===bound&&area.scope===view.scopeKey&&area.company===query.company&&serves(query.company)));
    if(!valid())return null;
    const result=await captured.team(query,signal);
    return result.ok&&valid()?result.value:null;
@@ -370,7 +381,7 @@ snapshot:()=>view,subscribe:(f:()=>void)=>{observers.add(f);return()=>{observers
    publish({patientDefault:selected});return true;
   },
   selectPatient:(co:string)=>{if(!api||!lease||!current(version,api,lease)||job)return false;const m=ownChatMembership(view.members,co,view.memberCursor);if(!m)return false;publish({searchState:'idle',context:Object.freeze({companyId:co,companyName:m.name,conversationId:m.conversationId!,kind:'patient'}),managedCompany:null,staff:empty,staffCursor:null,inboxCompany:null,inboxUnreadEnabled:false,inboxOnlyUnread:false,inboxQuery:'',inboxSearchEnabled:false,inboxSearchState:'idle',inbox:empty,inboxCursor:null});return true;},
-  selectConversation:(id:string)=>{if(!api||!lease||!current(version,api,lease)||job||!view.inboxCompany||!hasRole(view.inboxCompany,'staff'))return false;const row=view.inbox.find(c=>c.conversationId===id),m=view.members.find(m=>m.companyId===view.inboxCompany);if(!row||!m)return false;publish({searchState:'idle',context:Object.freeze({companyId:row.companyId,companyName:m.name,conversationId:row.conversationId,kind:'staff',clientName:row.displayName})});return true;},
+  selectConversation:(id:string)=>{if(!api||!lease||!current(version,api,lease)||job||!view.inboxCompany||!serves(view.inboxCompany))return false;const row=view.inbox.find(c=>c.conversationId===id),m=view.members.find(m=>m.companyId===view.inboxCompany&&m.state==='active'&&m.role===(hasRole(m.companyId,'manager')?'manager':'staff'));if(!row||!m||m.role==='patient'||row.patientId===lease.userId)return false;publish({searchState:'idle',context:Object.freeze({companyId:row.companyId,companyName:m.name,conversationId:row.conversationId,kind:'staff',attendantRole:m.role,clientName:row.displayName})});return true;},
   suspend:()=>{if(disposed)return;paused=true;reset('paused');},resume:()=>{if(disposed)return;paused=false;sync();},signOut:()=>deps.auth.signOut(),
   dispose:()=>{if(disposed)return;disposed=true;invalidate();unsubAuth();unsubGate();view=Object.freeze({...base,scopeKey:view.scopeKey+1,stage:'signed-out'});for(const f of [...observers])try{f();}catch{}observers.clear();},
  });

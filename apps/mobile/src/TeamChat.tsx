@@ -7,6 +7,7 @@ import {ConversationIdentity} from './ConversationIdentity.tsx';
 type Host=ReturnType<typeof createMembershipHost>;
 type Context={host:Host;company:string;title:string};
 export function TeamChat(props:Context&{onClose:()=>void}){
+ React.useLayoutEffect(()=>props.host.bindTeamArea(props.company),[props.host,props.company]);
  const [peer,select]=useState<Person|null>(null);
  const back=()=>peer?select(null):props.onClose();
  useEffect(()=>{

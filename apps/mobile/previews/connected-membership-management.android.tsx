@@ -49,7 +49,7 @@ import {ReleaseNotesScreen} from '../src/ReleaseNotesView.tsx';
 import {ConnectedBottomBar} from '../src/ConnectedBottomBar.tsx';
 import {ConnectedCompanyView} from '../src/ConnectedCompanyView.tsx';
 import {connectedTabs,activeConnectedTab,type ConnectedTabId} from '../src/connected-tabs.ts';
-import {soleManagedCompany,createConnectedNavigation,leaveConnectedConversation,openConnectedConversations} from '../src/connected-navigation.ts';
+import {soleTeamMember,createConnectedNavigation,leaveConnectedConversation,openConnectedConversations} from '../src/connected-navigation.ts';
 import {createStaffInboxReturn} from '../src/staff-inbox-return.ts';
 import {RecentConversationView} from '../src/RecentConversationView.tsx';
 import {createPrivacyAccessRecentRuntimeCore} from '../src/privacy-access-recent-core.ts';
@@ -178,15 +178,15 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
     if(patientRoute){navigation.go(patientRoute);return;}
     openConnectedConversations(runtime.navigation,app.members);return;}
    if(id==='teams'&&!privateRoute){
-    const company=soleManagedCompany(app.members.snapshot());
-    if(company&&navigation.company('team',company)){void app.members.loadTeam(company);return;}
+    const member=soleTeamMember(app.members.snapshot());
+    if(member&&navigation.company('team',member.companyId)){if(member.role==='manager')void app.members.loadTeam(member.companyId);return;}
    }
    navigation.go(id);
   };
   const shell=(children:React.ReactNode)=><MembershipInviteSurface host={app.invites} allowEntry={navigationView.screen==='companies'?'inline':navigationView.screen==='search'} onDone={()=>navigation.go('companies')}><View style={{flex:1,backgroundColor:'#F7FAF7'}}><View style={{flex:1}}>{children}</View><ConnectedBottomBar tabs={tabs} active={activeConnectedTab(navigationView.screen)} onSelect={selectTab}/></View></MembershipInviteSurface>;
   const backToCompanies=()=>{Keyboard.dismiss();navigation.go('companies');};
   const backFromChat=()=>{if(navigation.current()&&runtime.canLeaveConversation()){Keyboard.dismiss();runtime.draftExit.request(()=>leaveConnectedConversation(runtime.navigation,()=>app.recent.back(),(co,query,onlyUnread)=>app.members.loadInbox(co,query,onlyUnread),app.members.snapshot().inboxQuery,app.members.snapshot().inboxOnlyUnread===true));}};
-  const openTeam=(id:string)=>{if(navigation.company('team',id))void app.members.loadTeam(id);};
+  const openTeam=(id:string)=>{if(navigation.company('team',id)&&app.members.snapshot().members.some(m=>m.companyId===id&&m.role==='manager'&&m.state==='active'))void app.members.loadTeam(id);};
   const openInbox=(id:string)=>{if(navigation.company('inbox',id))void app.members.loadInbox(id);};
   const lease=app.auth.currentLease();
   const platformAdmin=!!lease && (admin.available || landing.adminMenu.confirmed);

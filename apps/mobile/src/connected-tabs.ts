@@ -9,13 +9,13 @@ const uuid=(v:unknown)=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{
 /** Presentation shortcuts only: this list never grants company or chat access.
  * Callers still use their session-bound controllers for every destination. */
 export function connectedTabs(members:readonly ConnectedTabMembership[]):readonly ConnectedTab[]{
- let chat=false,team=false;
+ let chat=false,team=false,patient=false;
  if(Array.isArray(members))for(const member of members){
   if(!member||typeof member!=='object'||member.state!=='active')continue;
-  if(member.role==='staff'||member.role==='patient'&&uuid(member.conversationId))chat=true;
-  if(member.role==='manager')team=true;
+  if(member.role==='manager'||member.role==='staff')team=chat=true;
+  if(member.role==='patient'&&uuid(member.conversationId))patient=chat=true;
  }
- return Object.freeze([companies,...(chat?[conversations]:[]),...(team?[teams]:[]),settings]);
+ return Object.freeze([companies,...(chat?[team&&!patient?{...conversations,label:'Clientes'}:conversations]:[]),...(team?[teams]:[]),settings]);
 }
 export function activeConnectedTab(screen:string):ConnectedTabId|null{
  switch(screen){

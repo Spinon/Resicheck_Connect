@@ -68,7 +68,7 @@ export function createMembershipRecentBridge(deps:{cache?:ConversationCache;audi
   // Presentation comes from the exact selected directory context, never from
   // the newest unrelated membership render or a name inferred from messages.
   const heading = !context ? null : context.kind === 'staff'
-   ? Object.freeze({identityKind: 'person' as const, title: context.clientName?.trim() || 'Cliente', subtitle: `Funcionário · ${context.companyName}`})
+   ? Object.freeze({identityKind: 'person' as const, title: context.clientName?.trim() || 'Cliente', subtitle: `Clientes · ${context.attendantRole==='manager'?'Gestor':'Funcionário'} · ${context.companyName}`})
    : Object.freeze({identityKind: 'company' as const, title: context.companyName, subtitle: 'Cliente · Conversa com a equipe'});
   if(disposed||!receiptChanged&&view.route===route&&view.host===next&&view.company?.name===(name??undefined)&&view.heading?.identityKind===heading?.identityKind&&view.heading?.title===heading?.title&&view.heading?.subtitle===heading?.subtitle&&view.hasNewMessages===hasNewMessages&&view.recovering===recovering)return;
   view=Object.freeze({revision:view.revision+1,route,host:next,company:name===null?null:Object.freeze({name}),heading,hasNewMessages,recovering});for(const f of [...listeners])try{f();}catch{}

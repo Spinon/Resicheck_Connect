@@ -39,7 +39,8 @@ function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenS
    ? ()=>{if(!v.busy&&host.snapshot().scopeKey===v.scopeKey)void host.loadTeam(teamCompanyId);} : undefined;
  const [filter,setFilter] = useState('');
  const query = screen === 'companies' ? companySearchKey(filter.trim()) : '';
- const visibleMembers=v.members.filter(m=>screen==='conversations'?m.state==='active'&&(m.role==='staff'||m.role==='patient'&&!!ownChatMembership(v.members,m.companyId,v.memberCursor)):screen==='teams'?m.role==='manager'&&m.state==='active':!query || [m.name,m.legalName].some(name=>name&&companySearchKey(name).includes(query)));
+ const onlyService=screen==='conversations'&&v.members.some(m=>m.state==='active'&&m.role!=='patient')&&!v.members.some(m=>m.state==='active'&&m.role==='patient');
+ const visibleMembers=v.members.filter(m=>screen==='conversations'?m.state==='active'&&(m.role==='manager'||m.role==='staff'||m.role==='patient'&&!!ownChatMembership(v.members,m.companyId,v.memberCursor)):screen==='teams'?(m.role==='staff'||m.role==='manager')&&m.state==='active':!query || [m.name,m.legalName].some(name=>name&&companySearchKey(name).includes(query)));
  const cancelSearch=readOnly?null:host.bindSearchCancellation(v);
  const [confirmation,setConfirmation]=useState<Confirmation|null>(null),owned=useRef<Confirmation|null>(null),heading=useRef<React.ComponentRef<typeof Text>>(null);
  const live=!readOnly&&confirmation!==null&&confirmation.host===host&&v.stage==='ready'&&!v.busy&&v.scopeKey===confirmation.scopeKey
@@ -56,16 +57,19 @@ function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenS
  function confirm(captured:Confirmation|null){if(readOnly||!captured||owned.current!==captured)return;owned.current=null;setConfirmation(null);void changed(captured.intent.confirm());}
  useLayoutEffect(()=>{if(confirmation&&!live)close(confirmation);},[confirmation,live]);
  useEffect(()=>()=>{owned.current?.intent.cancel();owned.current=null;},[]);
- const workspace=screen==='team'?manager:screen==='inbox'&&v.stage==='ready'?
-  v.members.find(m=>m.companyId===v.inboxCompany&&m.role==='staff'&&m.state==='active'):undefined;
+ const workspace=screen==='team'?manager:undefined;
+ const employee=screen==='team'&&!readOnly&&connected&&v.stage==='ready'&&!refreshTeam
+  ? v.members.find(m=>m.companyId===teamCompanyId&&m.role==='staff'&&m.state==='active'):undefined;
  const [internal,openInternal]=useState<string|null>(null);
  const area=connected&&!readOnly&&workspace?v.scopeKey+':'+workspace.companyId:null;
  useEffect(()=>{if(area!==internal)openInternal(null);},[area]);
+ if(employee)return <TeamChat key={v.scopeKey+':staff:'+employee.companyId} host={host} company={employee.companyId}
+   title={'Equipe · Funcionário · '+employee.name} onClose={()=>onBack?.()}/>;
  if(area&&workspace&&area===internal)return <TeamChat key={area} host={host} company={workspace.companyId}
-   title={workspace.name} onClose={()=>openInternal(null)}/>;
+   title={'Equipe · Gestor · '+workspace.name} onClose={()=>openInternal(null)}/>;
  return <><KeyboardAvoidingView style={s.page} behavior={Platform.OS==='web'?'height':'padding'}>
  {screen&&!listScreen&&!(screen==='inbox'&&Platform.OS==='web')&&<View style={s.header}>{onBack&&<Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={onBack} style={s.iconButton}><ConnectIcon name="back" color="#006B52"/></Pressable>}<View style={s.headerLabels}>
-   <Text accessibilityRole="header" style={s.headerTitle}>{screen==='search'?'Vincular empresa':screen==='team'?'Equipe':'Conversas'}</Text>
+   <Text accessibilityRole="header" style={s.headerTitle}>{screen==='search'?'Vincular empresa':screen==='team'?'Equipe':'Clientes'}</Text>
  </View>
  {refreshTeam&&manager&&<Pressable accessibilityRole="button" accessibilityLabel="Atualizar equipe" disabled={v.busy} onPress={refreshTeam} style={[s.iconButton,v.busy&&s.disabled]}><ConnectIcon name="refresh" color="#006B52"/></Pressable>}
  </View>}
@@ -76,12 +80,12 @@ function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenS
        <Text style={s.caption}>Gestor</Text>
      </View>
    </View>}
- {area&&<Pressable accessibilityRole="button" accessibilityLabel="Interno" onPress={()=>openInternal(area)}
+ {area&&<Pressable accessibilityRole="button" accessibilityLabel="Conversar com a equipe" onPress={()=>openInternal(area)}
    style={{minHeight:46,alignItems:'center',justifyContent:'center',backgroundColor:'#e7f4ef'}}>
-   <Text style={{color:'#006348',fontWeight:'700',fontSize:16}}>Interno</Text></Pressable>}
+   <Text style={{color:'#006348',fontWeight:'700',fontSize:16}}>Conversar com a equipe</Text></Pressable>}
  {screen==='inbox'?<InboxPanel backToCompanies={Platform.OS==='web'?onBack:undefined} host={host} readOnly={readOnly} connected={connected} showSessionAction={showSessionAction} requestNavigation={requestNavigation}/>:<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
  {screen==='team'&&manager&&onInviteStaff&&<Pressable accessibilityRole="button" accessibilityLabel="Convidar funcionário" disabled={v.busy} onPress={()=>onInviteStaff(manager.companyId)} style={[s.footer,v.busy&&s.disabled]}><ConnectIcon name="plus" color="#006B52"/><Text style={s.footerText}>Convidar funcionário</Text></Pressable>}
- {companies&&<View style={s.intro}><View style={s.titleRow}><Text accessibilityRole="header" style={[screen==='conversations'?s.choiceTitle:s.title,{flex:1}]}>{screen==='conversations'?'Conversas':screen==='teams'?'Sua equipe':'Empresas'}</Text><Pressable accessibilityRole="button" accessibilityLabel={screen==='conversations'?'Atualizar conversas':'Atualizar meus vínculos'} accessibilityState={{disabled:v.busy}} disabled={v.busy} onPress={()=>{void host.reload();}} style={[s.iconButton,v.busy&&s.disabled]}><ConnectIcon name="refresh" color="#006B52"/></Pressable></View><Text style={s.body}>{screen==='conversations'?'Selecione a empresa.':screen==='teams'?'Selecione a empresa que deseja gerenciar':readOnly?'Seus vínculos com as empresas.':'Escolha uma empresa para ver seus acessos.'}</Text></View>}
+ {companies&&<View style={s.intro}><View style={s.titleRow}><Text accessibilityRole="header" style={[screen==='conversations'?s.choiceTitle:s.title,{flex:1}]}>{screen==='conversations'?(onlyService?'Clientes':'Conversas'):screen==='teams'?'Sua equipe':'Empresas'}</Text><Pressable accessibilityRole="button" accessibilityLabel={screen==='conversations'?'Atualizar conversas':'Atualizar meus vínculos'} accessibilityState={{disabled:v.busy}} disabled={v.busy} onPress={()=>{void host.reload();}} style={[s.iconButton,v.busy&&s.disabled]}><ConnectIcon name="refresh" color="#006B52"/></Pressable></View><Text style={s.body}>{screen==='conversations'?(onlyService?'Escolha a empresa para atender seus clientes.':'Selecione a empresa.'):screen==='teams'?'Selecione a empresa para conversar com a equipe.':readOnly?'Seus vínculos com as empresas.':'Escolha uma empresa para ver seus acessos.'}</Text></View>}
  {v.notice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{notices[v.notice]}</Text>}
  {v.stage==='registration'?<Text style={s.body}>Conclua o cadastro antes de consultar vínculos. Sua conta não recebeu acesso a uma empresa.</Text>:v.stage==='paused'?<Text>Tela protegida</Text>:v.stage==='signed-out'?<Text>Entre para continuar.</Text>:<>
  {v.busy&&screen!=='search'&&<AudioBusy label={inbox&&v.inboxQuery?'Buscando clientes…':'Atualizando…'}/>}
@@ -105,8 +109,8 @@ function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenS
  const role=m.role==='patient'?'Cliente':m.role==='staff'?'Funcionário':'Gestor';
  const canOpen=m.state==='active'&&(m.role==='patient'?(screen==='companies'&&onOpenCompany?!!m.conversationId:!!ownChatMembership(v.members,m.companyId,v.memberCursor)):m.role==='staff'||!readOnly&&m.role==='manager');
  const duplicate=m.legalName&&v.members.some(other=>other.companyId!==m.companyId&&other.name===m.name);
- const label=screen==='conversations'?(m.role==='staff'?'Abrir conversas de ':'Abrir conversa com ')+m.name:screen==='companies'&&onOpenCompany?'Abrir empresa '+m.name:m.role==='patient'?'Selecionar meu contexto em '+m.name:m.role==='staff'?'Ver atendimentos de '+m.name:'Gerenciar equipe de '+m.name;
- const open=()=>{if(screen==='conversations'){const current=host.snapshot();if(current.stage!=='ready'||current.busy||current.scopeKey!==v.scopeKey||!current.members.includes(m))return;}if(screen==='companies'&&onOpenCompany){onOpenCompany(m.companyId);return;}if(m.role==='patient'){const action=()=>{host.selectPatient(m.companyId);};if(requestNavigation)requestNavigation(action);else action();}else if(m.role==='staff'){if(onOpenInbox)onOpenInbox(m.companyId);else void host.loadInbox(m.companyId);}else if(!readOnly){if(onOpenTeam)onOpenTeam(m.companyId);else void host.loadTeam(m.companyId);}};
+ const label=screen==='conversations'?(m.role!=='patient'?'Abrir conversas de ':'Abrir conversa com ')+m.name:screen==='companies'&&onOpenCompany?'Abrir empresa '+m.name:m.role==='patient'?'Selecionar meu contexto em '+m.name:screen==='teams'?'Abrir equipe de '+m.name+' como '+role:m.role==='staff'?'Ver atendimentos de '+m.name:'Gerenciar equipe de '+m.name;
+ const open=()=>{if(screen==='conversations'){const current=host.snapshot();if(current.stage!=='ready'||current.busy||current.scopeKey!==v.scopeKey||!current.members.includes(m))return;}if(screen==='companies'&&onOpenCompany){onOpenCompany(m.companyId);return;}if(m.role==='patient'){const action=()=>{host.selectPatient(m.companyId);};if(requestNavigation)requestNavigation(action);else action();}else if(screen==='conversations'||m.role==='staff'&&screen!=='teams'){if(onOpenInbox)onOpenInbox(m.companyId);else void host.loadInbox(m.companyId);}else if(!readOnly){if(onOpenTeam)onOpenTeam(m.companyId);else void host.loadTeam(m.companyId);}};
  const conversationChoice = screen === 'conversations';
  const selected = conversationChoice && m.role === 'patient' && v.context?.kind === 'patient'
    && v.context.companyId === m.companyId && v.context.conversationId === m.conversationId;
@@ -117,7 +121,7 @@ function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenS
    <View style={s.rowText}>
      <Text testID={screen==='companies'?'membership-company-name':undefined} numberOfLines={1} accessibilityLabel={m.name} style={s.choiceName}>{m.name}</Text>
      {duplicate&&<Text style={s.caption}>{m.legalName}</Text>}
-     <Text style={s.caption}>{conversationChoice ? (m.role === 'staff' ? 'Conversas dos clientes' : 'Conversa com a equipe') : role}{preferred ? ' · Empresa padrão' : ''}</Text>
+     <Text style={s.caption}>{conversationChoice ? (m.role !== 'patient' ? role+' · Clientes' : 'Conversa com a equipe') : role}{preferred ? ' · Empresa padrão' : ''}</Text>
    </View>
    {!conversationChoice && m.state!=='active' && <Text style={s.membershipState}>{stateLabel}</Text>}
    {canOpen && <ConnectIcon name={selected ? "check" : "arrow"} color="#476656" size={17}/>}
@@ -284,15 +288,15 @@ export function InboxPanel({host,readOnly=false,connected=false,showSessionActio
   const owns=()=>current()&&host.snapshot().inbox.includes(item);
   return <InboxConversationRow row={item} selected={v.context?.kind==='staff'&&v.context.companyId===item.companyId&&v.context.conversationId===item.conversationId} disabled={v.busy} onPress={()=>{if(!owns())return;const action=()=>{if(owns())host.selectConversation(item.conversationId);};if(requestNavigation)requestNavigation(action);else action();}} onMarkRead={intent?()=>{if(owns())void intent.confirm();}:undefined}/>;
  };
- const company=v.members.find(m=>m.companyId===v.inboxCompany&&m.role==='staff'&&m.state==='active');
+ const company=v.members.find(m=>m.companyId===v.inboxCompany&&(m.role==='manager'||m.role==='staff')&&m.state==='active');
  return <View style={s.inboxPage} onTouchStart={interrupt}>
   <View style={s.inboxTop}><View style={s.inboxCompanyHeading}>
     {backToCompanies&&<Pressable accessibilityRole="button" accessibilityLabel="Trocar empresa" onPress={backToCompanies} style={s.iconButton}><ConnectIcon name="back" color="#006B52"/></Pressable>}
-    {Platform.OS==='web' && <Text testID="inbox-wide-title" accessibilityRole="header" style={[s.headerTitle,{flex:1}]}>Conversas</Text>}
+    {Platform.OS==='web' && <Text testID="inbox-wide-title" accessibilityRole="header" style={[s.headerTitle,{flex:1}]}>Clientes</Text>}
     <View testID="inbox-context" style={s.inboxIdentity}>
     {company && <ConversationIdentity name={company.name} kind="company"/>}
     <View style={s.rowText}><Text accessibilityRole="header" numberOfLines={2} style={s.subtitle}>{company?.name??'Conversas da empresa'}</Text>
-      {company && <Text style={s.caption}>Funcionário</Text>}
+      {company && <Text style={s.caption}>{company.role==='manager'?'Gestor':'Funcionário'} · Clientes</Text>}
     </View></View><Pressable accessibilityRole="button" accessibilityLabel="Atualizar conversas" accessibilityHint={activityVisible?'Há atualizações nas conversas.':undefined} accessibilityState={{disabled:v.busy}} disabled={v.busy} onPress={retry} style={s.iconButton}><ConnectIcon name="refresh" color="#006B52"/>{activityVisible&&<View style={s.activityDot} accessible={false}/>}</Pressable></View>
    {v.inboxSearchEnabled&&<InboxSearch requestNavigation={requestNavigation} onFocusChange={focused=>{searchFocused.current=focused;if(focused)interrupt();}} key={v.scopeKey+':'+v.inboxCompany} host={host} scopeKey={v.scopeKey} companyId={v.inboxCompany} initialQuery={v.inboxQuery} blocked={v.busy&&v.inboxSearchState!=='loading'} cancel={host.bindInboxSearchCancellation?.(v)??null}/>}
 
