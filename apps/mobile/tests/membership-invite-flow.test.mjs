@@ -5,6 +5,7 @@ import{createMembershipInviteBinding}from'../src/membership-invite-binding.ts';
 import{createMembershipSecretLinkCodec,createMembershipSecretLinkClient}from'../../../packages/chat-client/src/membership-secret-link.ts';
 import{createTextSessionChannel}from'../../../packages/chat-client/src/text-session-channel.ts';
 import{createMembershipSecretLinkFetch}from'../src/membership-secret-link-http.ts';
+import{takeSignupReturn}from'../src/signup-return.ts';
 import{takeWebMembershipInvite,bindNativeMembershipInviteLinks}from'../src/membership-invite-links.ts';
 import{nativeMembershipInviteRandom}from'../src/native-membership-invite-random.ts';
 const require=createRequire(import.meta.url),ts=require('typescript'),id=n=>'20900000-0000-4000-8000-'+String(n).padStart(12,'0'),co=id(1),user=id(2),invite=id(3),origin='https://connect.resicheck.com.br',token='ab'.repeat(32),tick=()=>new Promise(r=>setImmediate(r));
@@ -117,6 +118,7 @@ test('actual web factory keeps invitation option OFF and scrubs a selected candi
    globalThis.window=fakeWindow;globalThis.document={title:'',visibilityState:'visible',hasFocus:()=>true};globalThis.fetch=async()=>{events.push('fetch');return{ok:true,json:async()=>({synthetic:true})};};
    const load=name=>{
     if(name==='react')return react;if(name==='react/jsx-runtime')return require(name);if(name==='react-native')return{StyleSheet:{create:v=>v}};
+    if(name.includes('signup-return'))return{takeSignupReturn};
     if(name.includes('membership-invite-links'))return{takeWebMembershipInvite};
     if(name.includes('connected-membership-management'))return{connectedMembershipManagementConfig:v=>v};
     if(name.includes('connected-company-registry'))return{createConnectedCompanyRegistry:v=>{options=v;return app;}};
@@ -180,5 +182,56 @@ test('duplicate invite intents do not restart metadata lookup or interrupt an ex
   const held=f.hold(),accept=f.host.accept();assert.equal(f.host.snapshot().stage,'busy');f.host.openUrl(url);
   held.resolve({data:{inviteId:invite,companyId:co,kind:'patient',state:'active',conversationId:id(4)},error:null});
   assert(await accept);assert.equal(f.calls.length,1);assert.equal(f.host.snapshot().stage,'accepted');
+ }finally{f.close();}
+});
+
+test('received invite survives mailbox switch and initial directory refresh without accepting',async()=>{
+ const f=fixture(false,false);
+ try{
+  let busy=false;
+  const snapshot=f.app.members.snapshot;
+  f.app.members.snapshot=()=>({...snapshot(),busy});
+  assert(f.host.openUrl(url));f.host.suspend();f.host.resume();
+  assert(!JSON.stringify(f.host.snapshot()).includes(token));
+  f.login();f.approve();busy=true;f.approve();await tick();
+  assert.equal(f.reads(),0);assert.equal(f.host.snapshot().stage,'waiting-profile');
+  busy=false;f.approve();f.approve();await until(()=>f.host.snapshot().stage==='review');
+  assert.equal(f.reads(),1);assert.equal(f.calls.length,0);assert.equal(f.host.snapshot().companyId,co);
+  assert(await f.host.accept());assert.equal(f.calls.length,1);
+ }finally{f.close();}
+});
+test('discard or logout before the deferred read prevents resuming a previous invitation',async()=>{
+ for(const cancel of ['discard','logout']){
+  const f=fixture(false,false);
+  try{
+   f.host.openUrl(url);f.login();f.approve();
+   if(cancel==='discard')f.host.clear();else f.logout();
+   f.login();f.approve();await tick();
+   assert.equal(f.reads(),0);assert.equal(f.calls.length,0);assert.equal(await f.host.accept(),false);
+  }finally{f.close();}
+ }
+});
+
+test('return from signup cannot override a server rejection or reopen a discarded review',async()=>{
+ const f=fixture(false,false);
+ try{
+  f.host.openUrl(url);f.host.suspend();f.host.resume();f.login();f.approve();
+  await until(()=>f.host.snapshot().stage==='review');
+  const held=f.hold(),pending=f.host.accept();
+  held.resolve({data:null,error:{code:'42501'}});
+  assert.equal(await pending,false);
+  assert.equal(f.host.snapshot().stage,'paused');
+  f.host.resume();await tick();
+  assert.equal(f.host.snapshot().stage,'idle');assert.equal(await f.host.accept(),false);
+  assert.equal(f.calls.length,1);assert.equal(f.reloads(),0);
+ }finally{f.close();}
+});
+test('suspension after binding never restores an invitation from a previous scope',async()=>{
+ const f=fixture(false,false);
+ try{
+  f.host.openUrl(url);f.login();f.approve();await until(()=>f.host.snapshot().stage==='review');
+  f.host.suspend();f.setRoles([]);f.host.resume();await tick();
+  assert.equal(f.host.snapshot().stage,'idle');assert.equal(await f.host.accept(),false);
+  assert.equal(f.calls.length,0);
  }finally{f.close();}
 });

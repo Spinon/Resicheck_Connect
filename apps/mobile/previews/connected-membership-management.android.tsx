@@ -258,7 +258,10 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
      accountName={profile?.kind==='profile'?profile.name:undefined}
      onSettings={()=>selectTab('settings')}/>}
    {recent.route==='unavailable'&&<View style={{padding:16,gap:12}}><Text accessibilityLiveRegion="polite" style={{fontSize:16,lineHeight:24,color:'#704B17'}}>Não foi possível abrir esta conversa. Atualize suas empresas e tente novamente.</Text><Pressable accessibilityRole="button" accessibilityLabel="Voltar aos vínculos" style={{minHeight:48,padding:12}} onPress={backFromChat}><Text style={{color:'#185C45',fontSize:16}}>Voltar</Text></Pressable></View>}
-   <MembershipHostView host={app.members} connected teamCompanyId={navigationView.companyId} screen={navigationView.screen} showSessionAction={false} onOpenCompany={id=>{navigation.company('company',id);}} onOpenSearch={()=>{navigation.go('search');}} onBack={()=>{Keyboard.dismiss();navigation.back();}} onMembershipChanged={backToCompanies} onOpenTeam={openTeam} onOpenInbox={openInbox}/>
+   <MembershipHostView host={app.members} connected teamCompanyId={navigationView.companyId}
+    onRegisterCompany={app.companyRegistryEnabled?()=> {if(navigation.current()){Keyboard.dismiss();navigation.go('company-registration');}}:undefined}
+    onInviteStaff={app.invites ? id=>{if(navigation.current()&&navigationView.companyId===id)app.invites?.openIssuer(id,'staff');} : undefined}
+    screen={navigationView.screen} showSessionAction={false} onOpenCompany={id=>{navigation.company('company',id);}} onOpenSearch={()=>{navigation.go('search');}} onBack={()=>{Keyboard.dismiss();navigation.back();}} onMembershipChanged={backToCompanies} onOpenTeam={openTeam} onOpenInbox={openInbox}/>
   </View>);
  }
  function Ready({runtime}:{runtime:ReturnType<typeof createRuntime>}){

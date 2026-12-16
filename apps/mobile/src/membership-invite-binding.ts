@@ -81,7 +81,14 @@ export function createMembershipInviteBinding(d:Readonly<{app:App;options:Member
   if(current)waitingLease=current;
   if(!current){if(view.stage!=='waiting-login')emit('waiting-login');return;}
   if(!ready()){if(view.stage!=='waiting-profile')emit('waiting-profile');return;}
-  void loadCompany();
+  // Login publishes "ready" just before starting the first directory refresh.
+  // Only bind a pending invitation after that transition has settled.
+  if(view.stage==='waiting-login'||view.stage==='waiting-profile'){
+   const epoch=generation;
+   void Promise.resolve().then(()=>{
+    if(epoch===generation&&url&&!client&&waitingLease===current&&ready()===current)void loadCompany();
+   });
+  }else void loadCompany();
  }
  const stops=[app.auth.subscribe(sync),app.gate.subscribe(sync),app.members.subscribe(sync)];
  async function operation(fn:(c:NonNullable<typeof client>)=>Promise<boolean>,success:Stage){
@@ -128,7 +135,14 @@ export function createMembershipInviteBinding(d:Readonly<{app:App;options:Member
   },
   accept:()=>view.mode==='receiver'&&url&&['review','uncertain'].includes(view.stage)&&!blockedStaffInvite()?operation(async c=>{const reply=await c.accept(url);if(reply){url=null;return true;}return false;},'accepted'):Promise.resolve(false),
   async complete(){if(!owns())return false;clear();return app.members.reload();},
-  clear:()=>clear(),suspend(){if(closed)return;paused=true;clear('paused');},resume(){if(closed)return;paused=false;if(url)sync();else if(view.stage==='paused')clear();},
+  clear:()=>clear(),suspend(){
+   if(closed)return;
+   paused=true;
+   // The user may switch to their mailbox. Keep only the unbound incoming
+   // intent in this process. Never retain an issuer, review or active lease.
+   if(view.stage==='waiting-login'&&url&&!client&&!waitingLease&&!app.auth.currentLease()&&app.auth.snapshot().status==='signed-out')return;
+   clear('paused');
+  },resume(){if(closed)return;paused=false;if(url)sync();else if(view.stage==='paused')clear();},
   close(){if(closed)return;closed=true;drop();view=Object.freeze({revision:view.revision+1,stage:'paused',...empty});for(const stop of stops)try{stop();}catch{}listeners.clear();},
  });
 }

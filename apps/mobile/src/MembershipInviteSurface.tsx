@@ -34,7 +34,7 @@ function InviteContent({host,allowEntry,onDone,children}:{host:MembershipInviteB
      </View>
    </InviteAction.Provider>;
  }
- if(v.stage==='waiting-login'||v.stage==='waiting-profile')return <View style={s.flex}><View style={s.notice}><Text accessibilityLiveRegion="polite" style={s.body}>{v.stage==='waiting-login'?'Convite recebido. Entre na conta que deseja usar.':'Convite recebido. Conclua seu cadastro para continuar.'}</Text><Button label="Descartar convite" icon="trash" quiet onPress={close}/></View>{children}</View>;
+ if(v.stage==='waiting-login'||v.stage==='waiting-profile')return <View style={s.flex}><View style={s.notice}><Text accessibilityLiveRegion="polite" style={s.body}>{v.stage==='waiting-login'?'Convite recebido. Entre na conta que deseja usar. Se criar uma conta, confirme o e-mail e volte aqui para entrar.':'Convite recebido. Conclua seu cadastro para continuar.'}</Text><Button label="Descartar convite" icon="trash" quiet onPress={close}/></View>{children}</View>;
  const busy=v.stage==='loading'||v.stage==='busy',role=v.kind==='staff'?'funcionário':'cliente';
  return <View style={s.flex}><ConnectedAppBar title={v.mode==='issuer'?'Convidar '+role:'Convite'} onBack={busy?undefined:close}/><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
   {v.mode==='management'?<>

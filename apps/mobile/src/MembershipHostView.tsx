@@ -16,14 +16,14 @@ import {staffRequestPolicy} from './staff-request-policy.ts';
 const notices={'read-unavailable':'Não foi possível atualizar as não lidas. Atualize a lista.','read-uncertain':'Não foi possível confirmar a marcação. Atualize a lista.',unavailable:'Não foi possível atualizar. Tente novamente.',uncertain:'A confirmação não chegou. Atualize seus vínculos antes de tentar novamente.',updated:'Vínculos atualizados.', 'invalid-query':'Digite pelo menos dois caracteres para buscar.',capacity:'Esta lista está cheia. Refine sua busca.','staff-request-blocked':'A solicitação de funcionário não foi enviada. Confira seus vínculos atuais e a orientação da empresa.'};
 function Button({label,text,onPress,disabled=false}:{label:string;text?:string;onPress:()=>void;disabled?:boolean}){return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[s.button,disabled&&{opacity:.5}]}><Text style={s.buttonText}>{text??label}</Text></Pressable>;}
 export type MembershipScreen='companies'|'search'|'team'|'inbox'|'conversations'|'teams';
-type Props={host:Host;readOnly?:boolean;connected?:boolean;screen?:MembershipScreen;teamCompanyId?:string|null;onOpenSearch?:()=>void;onOpenCompany?:(companyId:string)=>void;onOpenTeam?:(companyId:string)=>void;onOpenInbox?:(companyId:string)=>void;onMembershipChanged?:()=>void;onBack?:()=>void;showSessionAction?:boolean;requestNavigation?:(action:()=>void)=>void};
-export function MembershipHostView({host,readOnly=false,connected=false,screen,teamCompanyId,onOpenSearch,onOpenCompany,onOpenTeam,onOpenInbox,onMembershipChanged,onBack,showSessionAction=true,requestNavigation}:Props){
+type Props={host:Host;readOnly?:boolean;connected?:boolean;screen?:MembershipScreen;teamCompanyId?:string|null;onOpenSearch?:()=>void;onRegisterCompany?:()=>void;onInviteStaff?:(id:string)=>void;onOpenCompany?:(companyId:string)=>void;onOpenTeam?:(companyId:string)=>void;onOpenInbox?:(companyId:string)=>void;onMembershipChanged?:()=>void;onBack?:()=>void;showSessionAction?:boolean;requestNavigation?:(action:()=>void)=>void};
+export function MembershipHostView({host,readOnly=false,connected=false,screen,teamCompanyId,onOpenSearch,onRegisterCompany,onInviteStaff,onOpenCompany,onOpenTeam,onOpenInbox,onMembershipChanged,onBack,showSessionAction=true,requestNavigation}:Props){
  if(typeof readOnly!=='boolean'||typeof connected!=='boolean'||typeof showSessionAction!=='boolean'||screen!==undefined&&!['companies','search','team','inbox','conversations','teams'].includes(screen))throw Error('Membership view unavailable');
- return <MediaWindowHost><MembershipContent key={(readOnly?'read-only':'standard')+':'+(screen??'legacy')} {...{host,readOnly,connected,screen,teamCompanyId,onOpenSearch,onOpenCompany,onOpenTeam,onOpenInbox,onMembershipChanged,onBack,showSessionAction,requestNavigation}}/></MediaWindowHost>;
+ return <MediaWindowHost><MembershipContent key={(readOnly?'read-only':'standard')+':'+(screen??'legacy')} {...{host,readOnly,connected,screen,teamCompanyId,onOpenSearch,onRegisterCompany,onInviteStaff,onOpenCompany,onOpenTeam,onOpenInbox,onMembershipChanged,onBack,showSessionAction,requestNavigation}}/></MediaWindowHost>;
 }
 type Staff=ReturnType<Host['snapshot']>['staff'][number];
 type Confirmation=Readonly<{host:Host;scopeKey:number;company:string;companyName:string;target:Staff;intent:NonNullable<ReturnType<Host['bindRevokeConfirmation']>>}>;
-function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenSearch,onOpenCompany,onOpenTeam,onOpenInbox,onMembershipChanged,onBack,showSessionAction,requestNavigation}:Props&{readOnly:boolean;connected:boolean;showSessionAction:boolean}){
+function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenSearch,onRegisterCompany,onInviteStaff,onOpenCompany,onOpenTeam,onOpenInbox,onMembershipChanged,onBack,showSessionAction,requestNavigation}:Props&{readOnly:boolean;connected:boolean;showSessionAction:boolean}){
  const mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  async function changed(action:Promise<boolean>){if(await action&&mounted.current)onMembershipChanged?.();}
@@ -34,6 +34,9 @@ function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenS
    && (teamCompanyId === undefined || teamCompanyId === v.managedCompany)
    ? v.members.find(m => m.companyId === v.managedCompany && m.role === 'manager' && m.state === 'active')
    : undefined;
+ const refreshTeam=screen==='team'&&!readOnly&&teamCompanyId&&v.stage==='ready'&&
+   v.members.some(m=>m.companyId===teamCompanyId&&m.state==='active'&&m.role==='manager')
+   ? ()=>{if(!v.busy&&host.snapshot().scopeKey===v.scopeKey)void host.loadTeam(teamCompanyId);} : undefined;
  const [filter,setFilter] = useState('');
  const query = screen === 'companies' ? companySearchKey(filter.trim()) : '';
  const visibleMembers=v.members.filter(m=>screen==='conversations'?m.state==='active'&&(m.role==='staff'||m.role==='patient'&&!!ownChatMembership(v.members,m.companyId,v.memberCursor)):screen==='teams'?m.role==='manager'&&m.state==='active':!query || [m.name,m.legalName].some(name=>name&&companySearchKey(name).includes(query)));
@@ -63,7 +66,9 @@ function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenS
  return <><KeyboardAvoidingView style={s.page} behavior={Platform.OS==='web'?'height':'padding'}>
  {screen&&!listScreen&&!(screen==='inbox'&&Platform.OS==='web')&&<View style={s.header}>{onBack&&<Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={onBack} style={s.iconButton}><ConnectIcon name="back" color="#006B52"/></Pressable>}<View style={s.headerLabels}>
    <Text accessibilityRole="header" style={s.headerTitle}>{screen==='search'?'Vincular empresa':screen==='team'?'Equipe':'Conversas'}</Text>
- </View></View>}
+ </View>
+ {refreshTeam&&manager&&<Pressable accessibilityRole="button" accessibilityLabel="Atualizar equipe" disabled={v.busy} onPress={refreshTeam} style={[s.iconButton,v.busy&&s.disabled]}><ConnectIcon name="refresh" color="#006B52"/></Pressable>}
+ </View>}
    {screen==='team' && manager && <View style={staffStyles.workspace}>
      <ConversationIdentity kind="company" name={manager.name} size={54}/>
      <View style={s.rowText}>
@@ -75,6 +80,7 @@ function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenS
    style={{minHeight:46,alignItems:'center',justifyContent:'center',backgroundColor:'#e7f4ef'}}>
    <Text style={{color:'#006348',fontWeight:'700',fontSize:16}}>Interno</Text></Pressable>}
  {screen==='inbox'?<InboxPanel backToCompanies={Platform.OS==='web'?onBack:undefined} host={host} readOnly={readOnly} connected={connected} showSessionAction={showSessionAction} requestNavigation={requestNavigation}/>:<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
+ {screen==='team'&&manager&&onInviteStaff&&<Pressable accessibilityRole="button" accessibilityLabel="Convidar funcionário" disabled={v.busy} onPress={()=>onInviteStaff(manager.companyId)} style={[s.footer,v.busy&&s.disabled]}><ConnectIcon name="plus" color="#006B52"/><Text style={s.footerText}>Convidar funcionário</Text></Pressable>}
  {companies&&<View style={s.intro}><View style={s.titleRow}><Text accessibilityRole="header" style={[screen==='conversations'?s.choiceTitle:s.title,{flex:1}]}>{screen==='conversations'?'Conversas':screen==='teams'?'Sua equipe':'Empresas'}</Text><Pressable accessibilityRole="button" accessibilityLabel={screen==='conversations'?'Atualizar conversas':'Atualizar meus vínculos'} accessibilityState={{disabled:v.busy}} disabled={v.busy} onPress={()=>{void host.reload();}} style={[s.iconButton,v.busy&&s.disabled]}><ConnectIcon name="refresh" color="#006B52"/></Pressable></View><Text style={s.body}>{screen==='conversations'?'Selecione a empresa.':screen==='teams'?'Selecione a empresa que deseja gerenciar':readOnly?'Seus vínculos com as empresas.':'Escolha uma empresa para ver seus acessos.'}</Text></View>}
  {v.notice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{notices[v.notice]}</Text>}
  {v.stage==='registration'?<Text style={s.body}>Conclua o cadastro antes de consultar vínculos. Sua conta não recebeu acesso a uma empresa.</Text>:v.stage==='paused'?<Text>Tela protegida</Text>:v.stage==='signed-out'?<Text>Entre para continuar.</Text>:<>
@@ -126,6 +132,7 @@ function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenS
  {v.results.map(c=>{const staff=staffRequestPolicy(v.members,v.memberCursor!==null||(v.staffCompanies==='directory-v1'&&!v.directoryLoaded),c.companyId,v.staffEmployer,v.staffCompanies);return <View key={c.companyId} style={s.card}><Text style={s.subtitle}>{c.name}</Text>{c.legalName&&<Text style={s.body}>{c.legalName}</Text>}<Text style={s.body}>{c.address}{'\n'}{c.phone}</Text><Button text="Vincular como cliente" label={'Vincular como cliente a '+c.name+(c.legalName?', '+c.legalName:'')} disabled={v.busy} onPress={()=>{void changed(host.linkPatient(c.companyId));}}/>{staff.message&&<Text style={s.body}>{staff.message}</Text>}<Button text="Solicitar como funcionário" label={'Solicitar como funcionário a '+c.name+(c.legalName?', '+c.legalName:'')} disabled={v.busy||!staff.allowed} onPress={()=>{void changed(host.requestStaff(c.companyId));}}/></View>;})}
  {v.searchCursor&&<Button label="Mais empresas encontradas" disabled={v.busy} onPress={()=>{void host.moreSearch();}}/>}
  </>}
+ {refreshTeam&&!manager&&!v.busy&&<Button label="Atualizar equipe" onPress={refreshTeam}/>}
  {manager&&<>
    {screen==='team' && v.staff.length>0 && <Text accessibilityRole="header" style={s.subtitle}>Funcionários</Text>}
    {screen===undefined&&<Text accessibilityRole="header" style={s.subtitle}>{manager.name}</Text>}{v.staff.length===0&&!v.busy&&<Text style={s.body}>Nenhum vínculo de funcionário nesta página.</Text>}{v.staff.map(p=><View key={p.userId} style={staffStyles.row}>
@@ -146,9 +153,12 @@ function MembershipContent({host,readOnly,connected,screen,teamCompanyId,onOpenS
  {showSessionAction&&<Button label={connected?'Sair':'Encerrar sessão local'} onPress={()=>{Keyboard.dismiss();void host.signOut();}}/>}
  </>}
  </ScrollView>}
- {screen==='companies'&&!readOnly&&onOpenSearch&&v.stage==='ready'&&<View style={s.companyActions}>
-  <Pressable accessibilityRole="button" accessibilityLabel="Vincular empresa" accessibilityState={{disabled:v.busy}} disabled={v.busy} onPress={onOpenSearch} style={[s.footer,v.busy&&s.disabled]}><ConnectIcon name="plus" color="#006B52"/><Text style={s.footerText}>Vincular empresa</Text></Pressable>
-  <InviteEntryAction/>
+ {!readOnly&&v.stage==='ready'&&((screen==='companies'&&onOpenSearch)||(screen==='search'&&onRegisterCompany))&&<View style={s.companyActions}>
+  {screen==='companies'&&onOpenSearch&&<>
+   <Pressable accessibilityRole="button" accessibilityLabel="Vincular empresa" accessibilityState={{disabled:v.busy}} disabled={v.busy} onPress={onOpenSearch} style={[s.footer,v.busy&&s.disabled]}><ConnectIcon name="plus" color="#006B52"/><Text style={s.footerText}>Vincular empresa</Text></Pressable>
+   <InviteEntryAction/>
+  </>}
+  {onRegisterCompany&&<Pressable accessibilityRole="button" accessibilityLabel="Cadastrar empresa" disabled={v.busy} onPress={onRegisterCompany} style={[s.footer,v.busy&&s.disabled]}><ConnectIcon name="plus" color="#006B52"/><Text style={s.footerText}>Cadastrar empresa</Text></Pressable>}
  </View>}
  </KeyboardAvoidingView>
  {!readOnly&&<MediaWindow priority={30} visible={live} onClose={()=>close(confirmation)} onShow={()=>{if(heading.current&&Platform.OS!=='web')AccessibilityInfo.sendAccessibilityEvent(heading.current,'focus');}}>
