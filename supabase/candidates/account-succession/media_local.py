@@ -55,8 +55,9 @@ def prepare(q):
     return 'prepared'
 
 from uuid import UUID,uuid4
-def test_flow(q,rpc,current,post,complete,signup):
+def test_flow(q,rpc,current,post,complete,signup,storage=None):
     prepare(q)
+    if storage:storage.setup()
     def api(user,route,**args):
         return post(3000,'rpc/'+route,{'p_'+k:v for k,v in args.items()},current[user])
     def action(user,op,**args):return rpc(user,dict(action=op,**args))
@@ -67,6 +68,7 @@ def test_flow(q,rpc,current,post,complete,signup):
             co,cv,mid,kind=row.split('|')
             result=post(3000,'rpc/lab199_read',dict(p_company=co,p_conversation=cv,p_message=mid,p_kind=kind),current[person],deny)
             assert (result is None if deny else result['valid']==True)
+            if storage:storage.read(person,kind,deny)
     def request():
         req=str(uuid4())
         api('gestor','request_company',request=req,name='Empresa QA',address='Rua de Teste',phone='0000000000',cnpj='12ABC34501DE35')
@@ -101,6 +103,7 @@ def test_flow(q,rpc,current,post,complete,signup):
         verify('ana')
         verify('cliente')
         assert q('select count(*) from account_exit.qa_objects o join account_exit.closed c on o.owner_id=c.subject::text')=='2'
+    if storage:storage.preserved()
     signup('gestor')
     assert q("select count(*) from auth.users u left join account_exit.closed c on u.id=c.subject where u.email='gestor@example.invalid' and u.email_confirmed_at is not null and c.subject is null")=='1'
     assert loginstate('gestor')==[]
