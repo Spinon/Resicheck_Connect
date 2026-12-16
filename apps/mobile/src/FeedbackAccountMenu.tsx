@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {BackHandler,View} from 'react-native';
 import {MenuBack} from './MenuNavigation.tsx';
+import {AccountExit,useExitAccess} from './AccountExit.tsx';
 import {InternalAdminHome,type AdminSection} from '../previews/InternalAdminHome.tsx';
 import {AdminDirectory} from './AdminDirectory.tsx';
 import {PersonalPendingPanel} from './PersonalPendingPanel.tsx';
@@ -30,6 +31,7 @@ import type {MembershipAdminRpc,ModerationKind} from '../../../packages/chat-cli
 type Screen='account'|'form'|'admin'|'inbox';
 export function FeedbackAccountMenu({rpc,createId,children,membership,moderation,adminRpc,roleNavigation,pendingAccount=false}:{roleNavigation?:RoleMenuNavigation;pendingAccount?:boolean;adminRpc?:MembershipAdminRpc;membership?:MembershipAdminEntry|null;moderation?:ModerationMenu;rpc?:FeedbackRpc;createId:()=>string;
   children:(actions:FeedbackMenuActions, menuReady:boolean)=>React.ReactNode}){
+  const canDelete=useExitAccess(adminRpc,'admin');
   const [screen,setScreen]=useState<Screen>('account');
   const [adminSection,setAdminSection]=useState<AdminSection>('directory');
   const membershipState=useMembershipAdminEntry(membership);
@@ -87,7 +89,7 @@ export function FeedbackAccountMenu({rpc,createId,children,membership,moderation
     return ()=>{live=false;};
   },[screen,port,moderation,adminRpc]);
   const current=grant?.screen===screen?grant:null;
-  const available=current&&(!pendingAccount||membershipState.available||current.pending||current.directory)&&(current.directory||current.pending||current.unread!==null||current.kinds.length>0||current.targets.length>0||membershipState.available);
+  const available=current&&(!pendingAccount||membershipState.available||current.pending||current.directory)&&(canDelete||current.directory||current.pending||current.unread!==null||current.kinds.length>0||current.targets.length>0||membershipState.available);
   const onAdminStatus=roleNavigation?.onAdminStatus;
   React.useLayoutEffect(()=>{
     if(screen==='account'||screen==='admin') onAdminStatus?.(!!available);
@@ -107,7 +109,7 @@ export function FeedbackAccountMenu({rpc,createId,children,membership,moderation
     onPlatformAdmin:available?()=>setScreen('admin'):undefined},!!current&&!membershipState.checking)}</>;
   if(screen==='admin'&&membershipState.open&&membership)return <InternalAdminHome membership={membership} createId={createId}/>;
   if(screen==='admin')return current&&available?<InternalAdminHome createId={createId} membership={membership??undefined}
-    standalone={pendingAccount} section={adminSection} onSection={setAdminSection} onExit={back} exitLabel={exitRole?"Trocar papel":undefined}
+    deletion={canDelete?<AccountExit rpc={adminRpc} admin/>:undefined} standalone={pendingAccount} section={adminSection} onSection={setAdminSection} onExit={back} exitLabel={exitRole?"Trocar papel":undefined}
     directory={current.directory&&adminRpc?<AdminDirectory rpc={adminRpc}/>:undefined}
     pending={current.pending&&adminRpc?<PersonalPendingPanel rpc={adminRpc}/>:undefined}
     targets={current.targets} kinds={current.kinds} moderation={current.kinds.length?liveModeration:current.targets.length?moderation?.port:undefined}

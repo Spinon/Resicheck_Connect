@@ -10,18 +10,18 @@ export type AdminSection='directory'|'pending'|'operations';
 const sections=[
  {id:'directory',label:'Busca',icon:'search'},{id:'pending',label:'Pendências',icon:'clock'},{id:'operations',label:'Gestão',icon:'team'}
 ] as const;
-type Props={
+type Props={deletion?:React.ReactNode;
  membership?:MembershipAdminEntry;moderation?:ModerationPort;targets?:Target[];kinds?:Target['kind'][];createId:()=>string;
  feedback?:{unread:number;open:()=>void};directory?:React.ReactNode;pending?:React.ReactNode;standalone?:boolean;
  section?:AdminSection;onSection?:(section:AdminSection)=>void;onExit?:()=>void; exitLabel?:string;
 };
-export function InternalAdminHome({membership,moderation,targets=[],kinds,createId,feedback,pending,directory,standalone,section,onSection,onExit,exitLabel="Voltar à minha conta"}:Props){
+export function InternalAdminHome({deletion,membership,moderation,targets=[],kinds,createId,feedback,pending,directory,standalone,section,onSection,onExit,exitLabel="Voltar à minha conta"}:Props){
  const membershipState=useMembershipAdminEntry(membership);
  const [open,setOpen]=useState(false);
  const wide=useWideMenu(), rail=Boolean(wide&&standalone);
  if(membership&&membershipState.open)return <MembershipAdminSurface entry={membership}/>;
  if(open&&moderation)return <View style={s.body}><MenuBack label="Voltar à administração" onPress={()=>setOpen(false)}/><ModerationPanel enabled targets={targets} kinds={kinds} port={moderation} createId={createId}/></View>;
- const available=sections.filter(x=>x.id==='directory'?directory:x.id==='pending'?pending:membershipState.available||feedback||moderation);
+ const available=sections.filter(x=>x.id==='directory'?directory:x.id==='pending'?pending:membershipState.available||feedback||moderation||deletion);
  const active=available.find(x=>x.id===section)??available[0];
  if(!active)return null;
  const tabs=<View accessibilityRole="tablist" style={rail?s.railTabs:s.tabs}>{available.map(tab=>
@@ -39,6 +39,7 @@ export function InternalAdminHome({membership,moderation,targets=[],kinds,create
      {membership&&membershipState.available&&<MenuRow label="Administrar vínculos" icon="team" open={()=>membership.begin()}/>}
      {feedback&&<MenuRow label="Feedback recebido" count={feedback.unread} icon="chat" open={feedback.open}/>}
      {moderation&&<MenuRow label="Moderar conta ou empresa" icon="user" open={()=>setOpen(true)}/>}
+     {deletion}
     </ScrollView>}
    </View>
  </View>;

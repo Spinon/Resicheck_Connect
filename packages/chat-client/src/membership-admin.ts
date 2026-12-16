@@ -23,7 +23,8 @@ type PendingCommand={name:'admin_personal_pending_v1';params:{p_mode:'menu'}|{p_
 export type DirectoryKind='company'|'user';
 export type DirectoryField='name'|'email'|'cnpj';
 type DirectoryCommand={name:'admin_directory_lookup_v1';params:{p_kind:'menu'}|{p_kind:DirectoryKind;p_field:DirectoryField;p_query:string;p_after:string|null;p_id:string|null}};
-export type AdminCommand=DirectoryCommand|PendingCommand|ModerationCommand|StaffAuditCommand|Readonly<{name:'admin_membership_menu_v1';params:Readonly<Record<string,never>>}|{name:'admin_membership_company_v1';params:Readonly<{p_company:string}>}>|Readonly<{name:'admin_membership_companies_v1';params:Readonly<{p_after?:string}>}|{name:'admin_membership_preview_v1';params:Readonly<{p_company:string;p_email:string;p_action:AdminAction;p_role:AdminRole;p_from_role:AdminRole|null}>}|{name:'admin_membership_apply_v1';params:Readonly<{p_preview:string;p_operation:string;p_company:string;p_target:string;p_version:string;p_reason:string}>}>;
+export type ExitCommand={name:'connect_account_exit_v1';params:{p:Record<string,string>}};
+export type AdminCommand=ExitCommand|DirectoryCommand|PendingCommand|ModerationCommand|StaffAuditCommand|Readonly<{name:'admin_membership_menu_v1';params:Readonly<Record<string,never>>}|{name:'admin_membership_company_v1';params:Readonly<{p_company:string}>}>|Readonly<{name:'admin_membership_companies_v1';params:Readonly<{p_after?:string}>}|{name:'admin_membership_preview_v1';params:Readonly<{p_company:string;p_email:string;p_action:AdminAction;p_role:AdminRole;p_from_role:AdminRole|null}>}|{name:'admin_membership_apply_v1';params:Readonly<{p_preview:string;p_operation:string;p_company:string;p_target:string;p_version:string;p_reason:string}>}>;
 export type MembershipAdminRpc=(command:AdminCommand,signal:AbortSignal)=>Promise<Readonly<{data:unknown;error:null}|{data:null;error:Readonly<{code:string}>}>>;
 export type AdminResult<T>=Readonly<{ok:true;value:T}|{ok:false;uncertain:boolean}>;
 const fail=():never=>{throw Error('Membership administration unavailable');};export const adminUuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
@@ -87,6 +88,24 @@ export function membershipAdminCommand(v:AdminCommand):AdminCommand{obj(v,['name
   if(p.p_mode==='list'){obj(p,['p_mode','p_after']);if(p.p_after===null||adminUuid(p.p_after))return v;}
   if(p.p_mode==='detail'){obj(p,['p_mode','p_subject','p_request']);if(adminUuid(p.p_subject)&&adminUuid(p.p_request))return v;}
   return fail();
+ }
+ if(v.name==='connect_account_exit_v1'){
+   obj(v.params,['p']);
+   const p=v.params.p;
+   const fields:Record<string,string[]>={
+     menu:[],list:[],people:['company','name'],offer:['company','target','method'],withdraw:['id'],
+     accept:p?.token?['id','token']:['id'],decline:p?.token?['id','token']:['id'],link:['token'],
+     lookup:['name'],review:p?.target?['target','reason']:[],confirm:['review','phrase']
+   };
+   if(!p||typeof p.action!=='string'||!Object.prototype.hasOwnProperty.call(fields,p.action))return fail();
+   obj(p,['action',...fields[p.action]!]);
+   for(const [k,x] of Object.entries(p)){
+     if(typeof x!=='string'||x.length>300||/[\u0000-\u001f]/.test(x))return fail();
+     if(['company','target','review','id'].includes(k)&&!adminUuid(x))return fail();
+     if(k==='token'&&!/^[a-f0-9]{64}$/.test(x))return fail();
+     if(k==='method'&&!['link','list'].includes(x))return fail();
+   }
+   return {name:v.name,params:{p:{...p}}};
  }
  if(v.name==='connect_moderation_menu_v1'){obj(v.params,[]);return {name:v.name,params:{}};}
  if(v.name==='admin_membership_menu_v1'){obj(v.params,[]);return {name:v.name,params:{}};}
