@@ -1,5 +1,6 @@
 import fs from'node:fs/promises';import path from'node:path';import assert from'node:assert/strict';import{createHash}from'node:crypto';import{fileURLToPath}from'node:url';
 import{reviewedAdminModes,assertMessaging39CandidateRoot,snapshotMessaging39Source,readMessaging39Plan,readMessaging39PublicConfig}from'./prepare-source.mjs';
+import {preparePhoneInviteManifest} from '../../scripts/membership-invite-manifest.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 export async function prepareMessaging39Android(input,applyNative=false){
  const root=await assertMessaging39CandidateRoot(input),snapshot=await snapshotMessaging39Source(root),plan=await readMessaging39Plan(root),config=await readMessaging39PublicConfig(root),base=path.join(root,'output/messaging39-candidate/android'),mobile=path.join(root,'apps/mobile');
@@ -15,6 +16,7 @@ export async function prepareMessaging39Android(input,applyNative=false){
   cameraSlot,
  ].join('\n  '));
  manifest=manifest.replace('__APP_LABEL__',plan.android.label).replace('android.permission.RECORD_AUDIO" tools:node="remove"','android.permission.RECORD_AUDIO"');
+ manifest=preparePhoneInviteManifest(manifest,plan.android);
  const adminModes=reviewedAdminModes(plan);
  const adminSlot='/*REVIEWED_ADMIN_MODES*/';
  const template=await read('apps/mobile/candidates/messaging39/entry.android.tsx.template');

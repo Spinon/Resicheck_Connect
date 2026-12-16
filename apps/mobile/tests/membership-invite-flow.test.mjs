@@ -1,4 +1,4 @@
-import{prepareMembershipInviteManifest}from'../scripts/membership-invite-manifest.mjs';
+import{prepareMembershipInviteManifest,preparePhoneInviteManifest}from'../scripts/membership-invite-manifest.mjs';
 import test from'node:test';import assert from'node:assert/strict';import fs from'node:fs';import path from'node:path';import{createRequire}from'node:module';
 import React from'react';
 import{createMembershipInviteBinding}from'../src/membership-invite-binding.ts';
@@ -172,7 +172,7 @@ test('management RPC admits a bounded full metadata page larger than old mutatio
 test('Android manifest candidate is HTTPS-only, retains privacy flags and returns the original bytes when OFF',()=>{
  const source=fs.readFileSync('apps/mobile/candidates/connected-basic-text/AndroidManifest.xml','utf8');
  assert.equal(prepareMembershipInviteManifest(source),source);
- const prepared=prepareMembershipInviteManifest(source,true);assert(prepared.includes('android:autoVerify="true"'));assert(prepared.includes('android:scheme="https" android:host="connect.resicheck.com.br" android:pathPrefix="/v1/membership-invites/"'));
+ const prepared=prepareMembershipInviteManifest(source,true);assert(prepared.includes('android:autoVerify="true"'));assert(prepared.includes('android:scheme="https" android:host="connect.resicheck.com.br" android:pathPattern="/v1/membership-invites/staff/'));
  assert.equal((prepared.match(/android.intent.action.MAIN/g)||[]).length,1);assert(prepared.includes('android:allowBackup="false"'));assert(!prepared.includes('android:scheme="http"'));
  assert.throws(()=>prepareMembershipInviteManifest(prepared,true));assert.throws(()=>prepareMembershipInviteManifest(source.replace('PrivacyActivity','OtherActivity'),true));
 });
@@ -234,4 +234,31 @@ test('suspension after binding never restores an invitation from a previous scop
   assert.equal(f.host.snapshot().stage,'idle');assert.equal(await f.host.accept(),false);
   assert.equal(f.calls.length,0);
  }finally{f.close();}
+});
+
+test('Phone opt-in has two exact invitation shapes and keeps the browser fallback',()=>{
+ const source=fs.readFileSync('apps/mobile/candidates/connected-basic-text/AndroidManifest.xml','utf8');
+ const {android}=JSON.parse(fs.readFileSync('apps/mobile/candidates/messaging39/release-plan.PREPARED.json','utf8'));
+ assert.equal(preparePhoneInviteManifest(source,{...android,inviteAppLinks:false}),source);
+ const enabled={...android,inviteAppLinks:'membership-v1'};
+ assert.throws(()=>preparePhoneInviteManifest(source,{...enabled,package:'com.example.qa'}));
+ assert.throws(()=>preparePhoneInviteManifest(source,{...enabled,inviteAppLinks:true}));
+ const manifest=preparePhoneInviteManifest(source,enabled);
+ assert.equal(manifest.match(/android.intent.category.BROWSABLE/g)?.length,1);
+ assert.equal(manifest.match(/android:autoVerify="true"/g)?.length,1);
+ assert(!manifest.includes('android:pathPrefix'));
+ const patterns=[...manifest.matchAll(/<data android:scheme="https" android:host="connect\.resicheck\.com\.br" android:pathPattern="([^"]+)"\/>/g)].map(m=>new RegExp('^'+m[1]+'$'));
+ assert.equal(patterns.length,2);
+ const matches=path=>patterns.some(p=>p.test(path));
+ for(const kind of ['staff','patient']){
+  const href=codec.encode({companyId:co,inviteId:invite,kind,token});
+  const {pathname}=new URL(href);assert(matches(pathname));
+  for(const path of ['/',pathname+'/',pathname+'/more',pathname.slice(0,-1),pathname.replace(kind,'other'),'/primeiro-acesso-adm/'])assert(!matches(path));
+  let cleaned;
+  const browser={location:{href},history:{replaceState:(_a,_b,dest)=>{cleaned=dest;}}};
+  assert.equal(takeWebMembershipInvite(browser,origin),href);assert.equal(cleaned,'/');
+  for(const invalid of [href.replace(co,'x'.repeat(36)),href.replace(origin,'https://other.invalid'),href.split('#')[0],href+'?redirect=1']){
+   browser.location.href=invalid;assert.equal(takeWebMembershipInvite(browser,origin),null);
+  }
+ }
 });
