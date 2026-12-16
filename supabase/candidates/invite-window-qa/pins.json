@@ -1,0 +1,15 @@
+{
+  "private.accept_membership_secret_link_v1": "74a705b61c2b8c7965b6d2883dc00616",
+  "private.issue_membership_secret_link_v1": "65ebebfc193b94981cf6aca7dbd4d504",
+  "private.list_membership_secret_links_v1": "0dfe9d741799def9f88890d3347b12d5",
+  "private.membership_link_actor_live_v1": "61de782d513ac58b8b636b465bd380e3",
+  "private.membership_link_effect_v1": "ecdeaec5681579aa410c71995cf0f5e2",
+  "private.membership_link_issuer_live_v1": "12c46c821ee450b75e45998902bffb79",
+  "private.membership_link_receipt_v1": "b895efb5a0feea03c36ee1cd3ce36909",
+  "private.membership_link_subject_v1": "1da12e5dc84f3d8bd96160e2c518aed3",
+  "private.revoke_membership_secret_link_v1": "d046c95ddeec2246c1e785db172c69b1",
+  "public.accept_membership_secret_link_v1": "69347756268ac1a1c016880f0933a015",
+  "public.issue_membership_secret_link_v1": "4e1d0022ff6e671c05760ab6e44a4f57",
+  "public.list_membership_secret_links_v1": "101a60507639b0317b88370e5d618806",
+  "public.revoke_membership_secret_link_v1": "fb37d52af539597275b8682aaad063f2"
+}
