@@ -148,6 +148,23 @@ test('async native random adapter blocks overlapping issue and late completion a
  await assert.rejects(nativeMembershipInviteRandom({randomInviteBytes:async()=>'weak'})(new Uint8Array(32)),/Invitation unavailable/);
 });
 
+test('direct staff and patient entry replaces the current URL and reload cannot replay the link',()=>{
+ for(const kind of ['staff','patient']){
+  const href=codec.encode({companyId:co,inviteId:invite,kind,token});
+  const location=new URL(href);
+  const replaced=[];
+  const history={replaceState(state,title,path){
+   assert.equal(state,null);
+   replaced.push(path);
+   location.href=new URL(path,location).href;
+  }};
+  assert.equal(takeWebMembershipInvite({location,history},origin),href);
+  assert.equal(location.href,origin+'/');
+  assert.equal(takeWebMembershipInvite({location:new URL(location.href),history},origin),null);
+  assert.deepEqual(replaced,['/']);
+ }
+});
+
 test('actual web factory keeps invitation option OFF and scrubs a selected candidate link before configuration fetch',async()=>{
  const source=fs.readFileSync('apps/mobile/App.web.tsx','utf8'),code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
  for(const mode of[undefined,'candidate-secret-v1']){
