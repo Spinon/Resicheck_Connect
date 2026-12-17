@@ -140,8 +140,22 @@ export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:
    if(!member||member.state!=='active'||expected.kind==='patient'&&ownChatMembership(rows,expected.companyId,cursor)?.conversationId!==expected.conversationId)return 'denied';
    let context:MemberContext=Object.freeze({companyId:member.companyId,companyName:member.name,conversationId:expected.conversationId,kind:expected.kind});
    if(expected.kind==='staff'){
-    let after:string|null=null,seen=0,row:StaffConversation|undefined;
-    do{if(!live())return 'cancelled';const result=await captured.inbox(member.companyId,after,task.signal);if(!live())return 'cancelled';if(!result.ok)return failed();seen+=result.value.items.length;if(seen>maxRows)return failed();row=result.value.items.find(item=>item.conversationId===expected.conversationId&&item.patientId!==bound.userId);after=result.value.nextCursor;}while(!row&&after!==null);
+    // The legacy inbox is staff-only. Revalidate managers through the same
+    // scoped, paginated inbox as Clientes, never by trusting a cached row.
+    const companyId=member.companyId;
+    const page=(cursor:string|InboxCursor|null)=>expected.attendantRole==='manager'
+     ?captured.recentInbox(companyId,cursor as InboxCursor|null,task.signal)
+     :captured.inbox(companyId,cursor as string|null,task.signal);
+    let after:string|InboxCursor|null=null,seen=0,row:StaffConversation|undefined;
+    do{
+     if(!live())return 'cancelled';
+     const result=await page(after);
+     if(!live())return 'cancelled';
+     if(!result.ok)return failed();
+     seen+=result.value.items.length;if(seen>maxRows)return failed();
+     row=result.value.items.find(item=>item.conversationId===expected.conversationId&&item.patientId!==bound.userId);
+     after=result.value.nextCursor;
+    }while(!row&&after!==null);
     if(!row)return 'denied';context=Object.freeze({...context,attendantRole:expected.attendantRole??'staff',clientName:row.displayName});
    }
    if(!live())return 'cancelled';job=null;jobKind=null;

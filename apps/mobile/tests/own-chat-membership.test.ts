@@ -75,3 +75,50 @@ for (const plural of [false,true]) {
     } finally {host.dispose();}
   });
 }
+
+test('manager resumes through Clientes with the current role, company and paginated conversation',async()=>{
+  const calls:string[]=[];
+  let role='manager', active=true, visible=true, own=false;
+  const inboxRow=(n:number)=>({company_id:north,conversation_id:id(n),patient_id:own?user:id(88),display_name:'Cliente',last_message:null});
+  const lease:MembershipLease={userId:user,sessionKey:'local-manager',close:noop,
+    membership:async({name,params})=>{
+      calls.push(name);
+      if(name==='my_connect_memberships')return {error:null,data:{
+        items:[member(north,role,active?'active':'revoked')],has_more:false,next_cursor:null}};
+      assert.equal(name,'connect_staff_inbox_recent');
+      assert.equal(params.p_company,north);
+      if(params.p_after_id===null)return {error:null,data:{
+        items:Array.from({length:10},(_,i)=>inboxRow(32-i)),has_more:true,
+        next_cursor:{conversation_id:id(23),accepted_at:null}}};
+      assert.equal(params.p_after_id,id(23));
+      return {error:null,data:{items:visible?[inboxRow(22)]:[],has_more:false,next_cursor:null}};
+    }};
+  const state={status:'authenticated' as const,userId:user,companyId:null,companyLoading:false,error:null};
+  const host=createMembershipHost({recentInbox:true,
+    auth:{snapshot:()=>state,currentLease:()=>lease,subscribe:()=>noop,signOut:async()=>{}},
+    gate:{matches:l=>l===lease,subscribe:()=>noop},schedule:()=>noop,timeoutMs:3000});
+  const restore=(companyId=north)=>host.restoreConversation(
+    {...context(companyId,otherNorth,'staff'),attendantRole:'manager'},()=>true,new AbortController().signal);
+  try{
+    await new Promise(resolve=>setImmediate(resolve));
+    calls.length=0;
+    active=false;
+    assert.equal(await restore(),'denied');
+    active=true;role='staff';
+    assert.equal(await restore(),'denied');
+    role='manager';
+    assert.equal(await restore(south),'denied');
+    assert.deepEqual(calls,Array(3).fill('my_connect_memberships'));
+    visible=false;
+    assert.equal(await restore(),'denied');
+    visible=true;own=true;
+    assert.equal(await restore(),'denied');
+    assert.equal(host.snapshot().context,null);
+    own=false;calls.length=0;
+    assert.equal(await restore(),'restored');
+    assert.deepEqual(calls,['my_connect_memberships','connect_staff_inbox_recent','connect_staff_inbox_recent']);
+    assert.equal(host.snapshot().context?.attendantRole,'manager');
+    assert.equal(host.snapshot().context?.conversationId,otherNorth);
+    assert.equal(host.snapshot().context?.clientName,'Cliente');
+  }finally{host.dispose();}
+});
