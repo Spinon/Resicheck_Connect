@@ -1,6 +1,6 @@
 # APP-286 • janela hospedada de convites de QA, candidata para revisão
 
-**Pré-alfa em 16/12/2026.** Instalação fechada já registrada como `20261216234048`. Não reaplicar. Seguir o [procedimento por etapa](OPERACAO-QA.md) para a próxima prova autorizada. O adaptador privado não faz parte do produto. Executar `node --test qa-routes.test.mjs` neste diretório para conferir a seleção das duas rotas sem rede.
+**Pré-alfa em 16/12/2026.** Instalação fechada já registrada como `20261216234048`. Não reaplicar. Seguir o [procedimento por etapa](OPERACAO-QA.md) para a próxima prova autorizada. O adaptador privado não faz parte do produto. Apontar `CONNECT_QA_JS` para o app.js original e executar `node --test qa-routes.test.mjs` neste diretório para conferir a seleção das duas rotas sem rede. A montagem privada escolhe os nomes antes da chamada para preservar a conferência da URL de resposta.
 
 Não aplicar automaticamente. Os arquivos ficam fora de `supabase/migrations`. A instalação não inscreve usuários e não inicia uma janela. Os handlers de novembro, o perfil de acesso v1, as duas políticas globais e a experiência pública não são alterados. A prova de banco usa o mesmo SQL destinado à revisão.
 
