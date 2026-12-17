@@ -1,5 +1,6 @@
 import{canonicalRegistryCnpj}from'../../../packages/access/src/company-registry.ts';
 import{decodeCompanyPreview,type CompanyPreview}from'../../../packages/chat-client/src/company-preview.ts';
+export const manualPreviewNotice='A busca automática está indisponível. Preencha a razão social como aparece no cartão do CNPJ. Depois de enviar o pedido, use Consultar CNPJ para fazer a conferência.';
 export type PreviewFields=Readonly<{cnpj:string;name:string;address:string;phone:string}>;
 type Field='name'|'address'|'phone';type Capture=Readonly<{generation:number;cnpj:string}>;
 /** Local form only. No I/O, storage or authority. Explicit/manual edits always win. */

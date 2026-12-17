@@ -1,5 +1,5 @@
 import {ConnectVersionFooter} from './ConnectBuildInfo.tsx';
-import{createCompanyPreviewDraft}from'./company-preview-draft.ts';
+import{createCompanyPreviewDraft,manualPreviewNotice}from'./company-preview-draft.ts';
 import{canonicalRegistryCnpj}from'../../../packages/access/src/company-registry.ts';
 import type{CompanyPreview}from'../../../packages/chat-client/src/company-preview.ts';
 import {publicAuthError} from '../../../packages/session/src/public-auth-error.ts';
@@ -86,7 +86,7 @@ function Fields(props:RegistrationScreenProps){
       setPreviewNotice(response.state==='not-found'?'CNPJ não encontrado na fonte consultada. Você pode preencher os dados manualmente.':
         'Base de '+response.datasetMonth.slice(5)+'/'+response.datasetMonth.slice(0,4)+'. Os dados podem estar desatualizados. '+(applied.fields.length?'Os campos vazios foram preenchidos; suas edições foram mantidas. ':'Seus dados foram mantidos. ')+(response.registrationStatus===2?'':'A situação cadastral consultada não está ativa. ')+
         'Confira e ajuste antes de enviar. Esta busca não confirma seus poderes de representação.');
-    }catch{if(alive.current&&!ac.signal.aborted&&previewRequest.current===ac)setPreviewNotice('Não foi possível buscar os dados. Tente novamente ou preencha manualmente.');}
+    }catch{if(alive.current&&!ac.signal.aborted&&previewRequest.current===ac)setPreviewNotice(manualPreviewNotice);}
     finally{if(alive.current&&previewRequest.current===ac){previewRequest.current=null;setPreviewBusy(false);}}
   }
   const [working,setBusy]=useState(false),[notice,setNotice]=useState('');
@@ -218,6 +218,9 @@ function Fields(props:RegistrationScreenProps){
         {button('Buscar dados do CNPJ',()=>{void previewCompany();},true,false,previewBusy||!canonicalRegistryCnpj(cnpj))}
         {previewBusy&&<View accessibilityRole="progressbar" accessibilityLabel="Buscando dados do CNPJ" accessibilityState={{busy:true}}><ActivityIndicator color="#185C45"/></View>}
         {!!previewNotice&&<Text testID="company-preview-notice" accessibilityLiveRegion="polite" style={s.notice}>{previewNotice}</Text>}
+        {previewNotice===manualPreviewNotice&&button('Revisar razão social',()=>{
+          inputs.current.name?.focus();reveal('name');
+        },true)}
         {field('name','Razão social',name,v=>editCompany('name',v),'tradeName')}
         <Text style={s.body}>Revise os campos antes de confirmar. A busca não envia uma solicitação. Os dados serão enviados somente ao tocar em Enviar solicitação.</Text>
       </>}

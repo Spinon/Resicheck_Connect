@@ -1,5 +1,5 @@
 import test from'node:test';import assert from'node:assert/strict';
-import{createCompanyPreviewDraft}from'../src/company-preview-draft.ts';
+import{createCompanyPreviewDraft,manualPreviewNotice}from'../src/company-preview-draft.ts';
 import{decodeCompanyPreview}from'../../../packages/chat-client/src/company-preview.ts';
 import{decodeMinhaReceitaPreview,createMinhaReceitaPreviewSource}from'../../../supabase/workers/company-registry/minha-receita-preview.ts';
 import{createCompanyPreviewRuntime}from'../../../supabase/deployment/company-registry-managed-runtime/preview-runtime.ts';
@@ -12,6 +12,18 @@ const token=[{alg:'HS256'},{sub:user,session_id:id(2),role:'authenticated',aud:'
 const request=(body={p_cnpj:cnpj},bearer=token)=>new Request(base+'/functions/v1/connect-company-registry-preview',{method:'POST',headers:{apikey:key,authorization:'Bearer '+bearer,origin:'https://connect.resicheck.com.br','content-type':'application/json'},body:JSON.stringify(body)});
 function runtime(source,adjust={}){let approved=true;const calls=[];const fetch=async(url,init)=>{calls.push({path:new URL(url).pathname,method:init.method,body:init.body});assert.equal(new Headers(init.headers).get('apikey'),key);assert.equal(new Headers(init.headers).get('authorization'),'Bearer '+token);if(url.endsWith('/auth/v1/user'))return json({id:user,role:'authenticated'});if(url.endsWith('/my_profile_registration'))return json({profile_id:user,registration_state:approved?'approved':'rejected',identity_state:'unconfirmed'});if(url.endsWith('/my_connect_memberships'))return json({items:[],has_more:false,next_cursor:null});assert.fail('Unexpected I/O');};const r=createCompanyPreviewRuntime({enabled:true,gatewayJwtRequired:true,publishableKey:key,fetch,now:()=>at,schedule,createId:()=>id(9),source,...adjust});return{r,calls,revoke(){approved=false;}};}
 
+test('disabled preview leaves the manual form editable and does not run the registry check',async()=>{
+ const draft=createCompanyPreviewDraft({cnpj,name:'Nome informado',address:'Rua A',phone:''});
+ const before=draft.values();assert(draft.begin());
+ const r=createCompanyPreviewCandidate();
+ try{
+  const res=await r.fetch(request());assert.equal(res.status,503);
+  assert.deepEqual(await res.json(),{status:'disabled'});
+  assert.deepEqual(draft.values(),before);
+  draft.edit('name','Razão social correta');assert.equal(draft.values().name,'Razão social correta');
+  assert.match(manualPreviewNotice,/cartão do CNPJ/);assert.match(manualPreviewNotice,/Depois de enviar/);
+ }finally{r.dispose();}
+});
 test('draft preserves manual edits, clears only old suggestions and rejects late/cancelled responses',()=>{
  const d=createCompanyPreviewDraft({cnpj,name:'',address:'',phone:''});const first=d.begin();d.edit('phone','meu telefone');assert.deepEqual(d.apply(first,preview()).fields,['name','address']);assert.equal(d.values().phone,'meu telefone');
  d.edit('address','');const second=d.begin();d.apply(second,preview());assert.equal(d.values().address,'');assert.equal(d.values().name,'Empresa de Teste');
