@@ -56,6 +56,40 @@ class Checks(unittest.TestCase):
         self.plan["previous_index"] = sha(self.old)
         self.plan["files"] = {p: sha(v) for p, v in self.files.items()}
 
+    def test_scoped_invite_rules(self):
+        import publish as pub
+        from types import SimpleNamespace
+        plan = {**self.production, "previous_index":sha(self.old)}
+        site = self.site
+        base = b"existing rules"
+        merged = base + b"\n" + (ROOT / "invite-routes.htaccess").read_bytes()
+        site.data.update({dal.PATH:dal.declaration(plan), pub.RULE:base})
+        def rename(src, dest):
+            self.assertEqual(dest, pub.RULE)
+            site.data[dest] = site.data.pop(src)
+        site.ftp = SimpleNamespace(mlsd=lambda:{k:{"type":"file"} for k in site.data},
+                                   rename=rename, delete=site.data.pop)
+        initial = dict(site.data)
+        def web(path):
+            return self.old if path.startswith("v1/") else site.read(path)
+        def run(back=False, read=web):
+            pub.change_routes(plan, self.files, site, read, back)
+        with self.assertRaises(ValueError):
+            run()
+        with patch.object(pub, "PRIOR", sha(base)), patch.object(pub, "MERGED", sha(merged)):
+            with self.assertRaises(ValueError):
+                run(read=lambda k:b"404" if k.startswith("v1/") else web(k))
+            self.assertEqual(site.data, initial)
+            run()
+            self.assertEqual(site.data, {**initial, pub.RULE:merged})
+            with self.assertRaises(ValueError):
+                run()
+            run(True)
+            self.assertEqual(site.data, initial)
+            site.data[pub.RULE] += b"drift"
+            with self.assertRaises(ValueError):
+                run()
+
     def test_review(self):
         p = self.production
         review(p["version"], p["commit"])

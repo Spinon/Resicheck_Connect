@@ -12,7 +12,7 @@ on:
         type: string
         required: true
       mode:
-        description: Operação manual (validar, conferir, publicar ou reverter)
+        description: Operação manual do par ou das rotas de convite
         type: choice
         default: validar
         required: true
@@ -21,6 +21,8 @@ on:
           - conferir
           - publicar
           - reverter
+          - rotas
+          - desfazer-rotas
       apk_sha256:
         description: SHA-256 do APK conferido no destino privado (obrigatório para conferir, promover ou reverter)
         type: string
