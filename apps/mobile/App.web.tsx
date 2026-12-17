@@ -235,6 +235,12 @@ export function createConnectWebRoot(companyRegistryMode?:'candidate-worker-chec
  const [navigation,setNavigation]=useState<ReturnType<typeof createConnectedNavigation>|null>(null);
  const [images,setImages]=useState<NormalConversationImages|null>(null);
  const [recording,setRecording]=useState<ReturnType<typeof createWebRecordingHost>|null>(null);
+ useEffect(()=>{
+  const cleanReturn=()=>{try{if(takeSignupReturn(window))setSignupReturn(true);}catch{setFailed(true);}};
+  window.addEventListener('hashchange',cleanReturn);
+  window.addEventListener('pageshow',cleanReturn);
+  return ()=>{window.removeEventListener('hashchange',cleanReturn);window.removeEventListener('pageshow',cleanReturn);};
+ },[]);
  useEffect(()=>{document.title='ResiCheck Connect · Testes';let owned:App|null=null,alive=true,life:ReturnType<typeof bindBrowserLifecycle>|null=null;const abort=new AbortController();let teardown=()=>{};try{
  const invitation=membershipLinkMode&&/^https:\/\/connect\.resicheck\.com\.br\/#sucessao=([a-f0-9]{64})$/.exec(window.location.href);
  if(invitation){window.history.replaceState(null,'','/');setSuccession(invitation[1]!);}

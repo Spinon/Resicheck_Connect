@@ -62,15 +62,19 @@ export function createMembershipSecretLinkClient(input:Readonly<{
  let pending:Readonly<{intent:MembershipLinkIntent;command:MembershipLinkCommand}>|null=null;
  function retire(){closed=true;phase='paused';pending=null;receipt=null;ac?.abort();}
  function live(){try{const current=currentContext();if(!closed&&current===context&&current.userId===owner.userId&&current.companyId===owner.companyId&&current.sessionKey===owner.sessionKey)return true;}catch{}retire();return false;}
+ const declined=Symbol('declined');
  async function dispatch(command:MembershipLinkCommand){
   if(!live()||busy)return null;busy=true;const job=new AbortController();ac=job;
-  try{const reply=await rpc(command,job.signal);if(!live()||job.signal.aborted||!reply||reply.error!==null)return null;return reply.data;}
+  try{const reply=await rpc(command,job.signal);if(!live()||job.signal.aborted||!reply)return null;
+   if(reply.error!==null)return reply.error.code==='INVITE_DECLINED'?declined:null;
+   return reply.data;}
   catch{return null;}
   finally{busy=false;if(ac===job)ac=null;job.abort();}
  }
  async function issueAgain(){
-  if(!live()||busy||!pending)return false;const captured=pending;phase='issuing';
+  if(!live()||busy||!pending)return false;const captured=pending,reconciling=phase==='uncertain';phase='issuing';
   const raw=await dispatch(captured.command);if(!live()||pending!==captured)return false;
+  if(raw===declined&&!reconciling){pending=null;phase='declined';return false;}
   try{receipt=decode(raw,captured.intent);phase=receipt.state;if(phase!=='ready')pending=null;return phase==='ready';}
   catch{phase='uncertain';return false;}
  }
@@ -103,11 +107,13 @@ export function createMembershipSecretLinkClient(input:Readonly<{
    catch{phase='uncertain';return false;}
   },
   async accept(url:unknown){
-   if(!live()||busy||pending)return null;let intent:MembershipLinkIntent;
+   if(!live()||busy||pending||phase==='declined')return null;let intent:MembershipLinkIntent;
    try{intent=codec.parse(url);if(intent.companyId!==owner.companyId)throw fail();}catch{return null;}
-   phase='accepting';
+   const reconciling=phase==='uncertain';phase='accepting';
    const raw=await dispatch(Object.freeze({name:'accept_membership_secret_link_v1',params:Object.freeze({p_invite:intent.inviteId,p_token:intent.token,p_expected_company:owner.companyId,p_kind:intent.kind})}));
    if(!live())return null;
+   // A refusal on a later check cannot settle the original missing response.
+   if(raw===declined&&!reconciling){phase='declined';return null;}
    if(!record(raw)||!exact(raw,['inviteId','companyId','kind','state','conversationId'])||raw.inviteId!==intent.inviteId||raw.companyId!==owner.companyId||raw.kind!==intent.kind||raw.state!=='active'
     ||(intent.kind==='staff'?raw.conversationId!==null:!uuid(raw.conversationId))){phase='uncertain';return null;}
    phase='accepted';return Object.freeze({inviteId:intent.inviteId,companyId:owner.companyId,kind:intent.kind,conversationId:raw.conversationId as string|null});

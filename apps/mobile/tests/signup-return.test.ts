@@ -39,19 +39,27 @@ for(const boundary of [createPendingRegistrationFetch,createBasicTextFetch]){
  });
 }
 
-test('only a signup fragment at the root is discarded, never used to log in',()=>{
+test('login root discards session parameters without authenticating or claiming other flows are signup',()=>{
  const replacements:string[]=[];
- const take=(hash:string,pathname='/')=>takeSignupReturn({location:{pathname,hash},
+ const take=(hash:string,pathname='/',search='')=>takeSignupReturn({location:{pathname,hash,search},
    history:{replaceState:(_state,_unused,url)=>{replacements.push(url);}}});
- for(const type of ['recovery','invite','email_change','magiclink','reauthentication']){
-   assert.equal(take('#access_token=unused&type='+type),false);
+ for(const path of ['/v1/membership-invites/','/primeiro-acesso-adm/','/recovery/']){
+   assert.equal(take('#access_token=unused&type=signup',path),false);
  }
- assert.equal(take('#type=signup','/v1/membership-invites/'),false);
- assert.equal(take('#type=signup','/primeiro-acesso-adm/'),false);
- assert.equal(take(''),false);
+ for(const hash of ['', '#type=recovery','#sucessao=example','#menu'])assert.equal(take(hash),false);
  assert.deepEqual(replacements,[]);
+ for(const hash of ['#access_token=unused','#refresh_token=unused&type=other','#type=signup&error=denied']){
+   assert.equal(take(hash),false);
+ }
+ assert.equal(take('','/','?access_token=unused'),false);
  assert.equal(take('#access_token=unused&type=signup'),true);
- assert.deepEqual(replacements,['/']);
+ assert.deepEqual(replacements,Array(5).fill('/'));
+});
+test('when history is unavailable, replace the location and stop startup',()=>{
+ let next='';
+ assert.throws(()=>takeSignupReturn({location:{pathname:'/',hash:'#refresh_token=unused',replace:url=>{next=url;}},
+  history:{replaceState(){throw Error('history');}}}),/limpar/);
+ assert.equal(next,'/');
 });
 
 test('isolated signup returns only to the site reserved by local Auth',()=>{

@@ -273,7 +273,14 @@ export function createSessionRpcTransport({ receivedAudioCache, projectUrl, publ
       const membershipLinks:MembershipLinkRpc=async(raw,signal)=>{
         if(!enableMembershipLinks||!active(current)||signal.aborted)return denied();
         try{const command=membershipLinkCommand(raw);const response=await request(current,`/rest/v1/rpc/${command.name}`,JSON.stringify(command.params),signal,command.name==='list_membership_secret_links_v1'?32768:4096);
-          if(!active(current))return denied();return response.status===200?{data:response.value,error:null}:{data:null,error:{code:response.status===429?'RATE_LIMITED':'UNAVAILABLE'}};
+          if(!active(current))return denied();
+          // Only this exact PostgREST exception proves the current write was rolled back.
+          if((command.name==='accept_membership_secret_link_v1'||command.name==='issue_membership_secret_link_v1')
+            &&response.status===400&&record(response.value)&&response.value.code==='P0001'
+            &&response.value.message==='Operação indisponível'){
+            return {data:null,error:{code:'INVITE_DECLINED'}};
+          }
+          return response.status===200?{data:response.value,error:null}:{data:null,error:{code:response.status===429?'RATE_LIMITED':'UNAVAILABLE'}};
         }catch{return {data:null,error:{code:current.invalidation==='auth-denied'?'42501':'UNAVAILABLE'}};}
       };
       const membershipLinkCompany=async(id:string,signal:AbortSignal)=>{

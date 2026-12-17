@@ -5,7 +5,7 @@ import type{createConnectedMembershipManagement}from './connected-membership-man
 type App=ReturnType<typeof createConnectedMembershipManagement>;
 export type MembershipInviteOptions=Readonly<{protocol:'secret-v1';origin:string;randomFill?:(bytes:Uint8Array)=>void|Promise<void>;share:(url:string)=>Promise<void>}>;
 type Stage='idle'|'entry'|'waiting-login'|'waiting-profile'|'loading'|'issuer'|'review'|'busy'|'ready'|'accepted'|'revoked'|'uncertain'|'unavailable'|'paused'|'management';
-export type MembershipInviteView=Readonly<{revision:number;stage:Stage;mode:'issuer'|'receiver'|'management'|null;companyId:string|null;companyName:string|null;accountName:string;kind:MembershipLinkKind|null;expiresAt:string|null;items:readonly IssuedMembershipLink[];nextCursor:MembershipLinkCursor|null;notice:'share-failed'|'shared'|'operation-failed'|'unconfirmed'|'other-employer'|'check-employer'|'revoked-staff'|null}>;
+export type MembershipInviteView=Readonly<{revision:number;stage:Stage;mode:'issuer'|'receiver'|'management'|null;companyId:string|null;companyName:string|null;accountName:string;kind:MembershipLinkKind|null;expiresAt:string|null;items:readonly IssuedMembershipLink[];nextCursor:MembershipLinkCursor|null;notice:'declined'|'share-failed'|'shared'|'operation-failed'|'unconfirmed'|'other-employer'|'check-employer'|'revoked-staff'|null}>;
 const empty={items:Object.freeze([]) as readonly IssuedMembershipLink[],nextCursor:null,mode:null,companyId:null,companyName:null,accountName:'',kind:null,expiresAt:null,notice:null} as const;
 /** Presentation binding over one verified lease. No raw credentials or secret in snapshots.
  * Public company metadata is informational; only accept RPC validates/consumes the link. */
@@ -94,7 +94,9 @@ export function createMembershipInviteBinding(d:Readonly<{app:App;options:Member
  async function operation(fn:(c:NonNullable<typeof client>)=>Promise<boolean>,success:Stage){
   if(!client||!owns()||view.stage==='busy')return false;const c=client,epoch=generation;emit('busy',{notice:null});
   let ok=false;try{ok=await fn(c);}catch{}if(epoch!==generation||client!==c)return false;if(!owns()){clear('paused');return false;}
-  const s=c.snapshot();emit(ok?success:s.phase==='uncertain'?'uncertain':'unavailable',{expiresAt:s.expiresAt,notice:ok?null:s.phase==='uncertain'?'unconfirmed':'operation-failed'});return ok;
+  const s=c.snapshot();
+  if(!ok&&s.phase==='declined'){drop();emit('unavailable',{...empty,notice:'declined'});return false;}
+  emit(ok?success:s.phase==='uncertain'?'uncertain':'unavailable',{expiresAt:s.expiresAt,notice:ok?null:s.phase==='uncertain'?'unconfirmed':'operation-failed'});return ok;
  }
  return Object.freeze({
   snapshot:()=>view,subscribe:(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn);};},

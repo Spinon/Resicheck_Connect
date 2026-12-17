@@ -73,6 +73,47 @@ test('receiver waits for login/profile, reads company from the lease, and accept
   assert.equal(f.calls.length,1);assert.equal(f.calls[0].params.p_expected_company,co);assert(await f.host.complete());assert.equal(f.reloads(),1);
  }finally{f.close();}
 });
+test('a definitive refusal drops the link, a lost response stays uncertain even after a refused check',async()=>{
+ for(const lost of [false,true]){
+  const f=fixture(),r=renderer();
+  try{
+   assert(f.host.openUrl(url));await until(()=>f.host.snapshot().stage==='review');
+   const respond=async code=>{
+    const hold=f.hold(),answer=f.host.accept();
+    hold.resolve({data:null,error:{code}});assert.equal(await answer,false);f.unhold();
+   };
+   if(lost)await respond('UNAVAILABLE');
+   await respond('INVITE_DECLINED');
+   const screen=r.invite(f.host);
+   assert.equal(f.host.snapshot().stage,lost?'uncertain':'unavailable');
+   assert.equal(screen.text.includes('O servidor recusou'),!lost);
+   assert.equal(screen.buttons.has('Conferir aceite'),lost);
+   if(!lost){assert.equal(await f.host.accept(),false);assert.equal(f.calls.length,1);}
+  }finally{f.close();}
+ }
+});
+test('only the known 400 invitation exception signals a refused write',async()=>{
+ const key='sb_publishable_synthetic_only',projectUrl='https://ibdlvlwdzmsrbqadrudb.supabase.co';
+ let status=400,body;
+ const raw=async input=>String(input).endsWith('/auth/v1/user')?Response.json({id:user,role:'authenticated'}):Response.json(body,{status});
+ const channel=createTextSessionChannel({projectUrl,publishableKey:key,fetch:createMembershipSecretLinkFetch(raw,key,raw,true),
+  now:()=>1000,schedule:()=>()=>{},timeoutMs:100,enableMembershipLinks:true});
+ try{
+  const lease=await channel.bindSession({userId:user,sessionKey:'synthetic-bound',accessToken:'synthetic-invite-token',expiresAt:5000});
+  assert(lease.ok);
+  const refusal={code:'P0001',message:'Operação indisponível',details:null,hint:null};
+  for(const command of [
+   {name:'accept_membership_secret_link_v1',params:{p_invite:invite,p_token:token,p_expected_company:co,p_kind:'patient'}},
+   {name:'issue_membership_secret_link_v1',params:{p_request:invite,p_company:co,p_kind:'staff',p_token:token,p_ttl_seconds:604800}},
+  ]){
+   for(const [http,reply,known] of [[400,refusal,true],[400,{code:'P0001'},false],[400,{message:refusal.message},false],[503,refusal,false]]){
+    status=http;body=reply;
+    const result=await lease.value.membershipLinks(command,new AbortController().signal);
+    assert.equal(result.error?.code==='INVITE_DECLINED',known);
+   }
+  }
+ }finally{channel.signOut();}
+});
 test('role/context loss retires pending issuance and the UI never displays or shares the late secret',async()=>{
  const f=fixture(),r=renderer();try{
   f.setRoles(['patient']);assert.equal(f.host.openIssuer(co,'staff'),false);assert.equal(f.host.openIssuer(co,'patient'),false);assert.equal(f.calls.length,0);
@@ -113,7 +154,7 @@ test('actual web factory keeps invitation option OFF and scrubs a selected candi
   const events=[],effects=[],cleanup=[],timers=new Set(),react={...React,useState:v=>[typeof v==='function'?v():v,()=>{}],useEffect:f=>effects.push(f)},m={exports:{}};let options;
   const app={recent:{},auth:{},invites:{openUrl:()=>events.push('open')},suspend(){},resume(){},dispose:async()=>{}},media={tick(){},dispose(){},foregroundChanged(){},permissionGuard:{retainDomain:()=>false,subscribe:()=>()=>{}}};
   const before={fetch:globalThis.fetch,window:globalThis.window,document:globalThis.document};
-  const fakeWindow={location:{get href(){if(!mode)assert.fail('OFF must not read link');return url;}},history:{replaceState(){events.push('scrub');}}};
+  const fakeWindow={addEventListener(){},removeEventListener(){},location:{get href(){if(!mode)assert.fail('OFF must not read link');return url;}},history:{replaceState(){events.push('scrub');}}};
   try{
    globalThis.window=fakeWindow;globalThis.document={title:'',visibilityState:'visible',hasFocus:()=>true};globalThis.fetch=async()=>{events.push('fetch');return{ok:true,json:async()=>({synthetic:true})};};
    const load=name=>{
