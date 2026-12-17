@@ -7,6 +7,7 @@ function load(file,{platform='android',allowed=()=>true,append=''}={}){
  const code=ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,m={exports:{}};
  new Function('require','module','exports',code)(name=>{
   if(name==='react')return hooks;if(name==='react-native')return rn;if(name==='react/jsx-runtime')return require(name);
+  if(name==='./TeamAuthors.tsx')return{TeamAuthors:p=>p.children,useStaffName:()=>null};
   if(name.includes('MediaPrivacy'))return{useMediaPrivacy:()=>({allowed,view:{mediaVisible:true}}),MediaPrivacySurface:'MediaPrivacySurface'};
   if(name.includes('PrivateImageMessage'))return{PrivateImageMessage:'PrivateImageMessage'};
   if(name.includes('LocalImagePreviewView'))return{LocalImagePreviewView:'LocalImagePreviewView'};
