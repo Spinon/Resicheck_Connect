@@ -1,4 +1,5 @@
 """Connect-only release checks. No network for review or local package validation."""
+from app_links import declaration, verify_local
 import hashlib
 import io
 import json
@@ -31,7 +32,7 @@ def review(version, commit, plan=None):
     if plan is None:
         plan = json.loads((ROOT / "release.json").read_bytes())
     require(re.fullmatch(r"\d+\.\d+\.\d+", version) and version == plan["version"], "versão")
-    require(plan["build"] == int(version.split(".")[-1]) > 0, "build")
+    require(type(plan["build"]) is int and (plan["build"] == 49 if version == "0.1.0" else plan["build"] == int(version.split(".")[-1]) > 0), "build")
     require(re.fullmatch("[a-f0-9]{40}", commit) and commit == plan["commit"], "commit")
     require((plan["domain"], plan["directory"]) == (DOMAIN, DIRECTORY), "destino")
     files = plan["files"]
@@ -44,6 +45,13 @@ def review(version, commit, plan=None):
     digests += list(files.values())
     require(all(re.fullmatch("[0-9a-f]{64}", h) for h in digests), "SHA-256")
     require(len(set(digests)) == len(digests), "hash repetido")
+    if "invite_fallback_sha256" in plan:
+        require(plan["invite_fallback_sha256"] == sha((ROOT / "invite-routes.htaccess").read_bytes()),
+                "regra Web dos convites")
+    declaration(plan)
+    if version == "0.1.0":
+        require(plan.get("app_links", {}).get("previous") == "identical" and
+                "invite_fallback_sha256" in plan, "associação e rotas da 0.1.0")
     return plan
 
 
@@ -74,6 +82,7 @@ def local(plan, folder):
     for filename, key in [(prefix + "-Phone.apk", "apk_sha256"),
                           ("NOTAS-" + plan["version"] + ".md", "notes_sha256")]:
         require(sha((folder / filename).read_bytes()) == plan[key], key)
+    verify_local(plan, folder / (prefix + "-Phone.apk"))
 
 
 if __name__ == "__main__":

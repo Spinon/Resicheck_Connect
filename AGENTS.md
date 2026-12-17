@@ -32,6 +32,10 @@ Nome provisório: ResiCheck Connect. Exemplos v0.2 e verde como padrão aprovado
 - Entregas de teste precisam de versão, hash SHA-256, instruções curtas e evidência no mesmo lote. Drive serve para APK/assets sintéticos; não é o banco de chat.
 - Requisitos R01–R48 estão incorporados ao board com fontes, dependências e marcos. Snapshots em `docs/research/` são fontes históricas, não filas paralelas. Aplicar gates por função/marco; documentação não prova implementação nem conformidade.
 
+## Canais do Connect
+
+Usar banco, dados, contas, pacotes e links separados para produção e homologação. Restringir os testes às pessoas autorizadas e identificar **Homologação** no arquivo e na interface dos próximos builds internos. Conferir o ambiente no artefato final antes da entrega. Nunca publicar um binário de teste. Ver [procedimento de entrega](docs/delivery/CONNECT-WEB.md#canais-e-instalacao-limpa).
+
 ## Publicação manual do Connect
 
 - Usar [Connect Web manual](.github/workflows/connect-web.yml) em Actions → Run workflow na `main` de `Spinon/Resicheck_Connect`, com a versão e o SHA completo da fonte do lote. Começar por `validar`. Push não publica. Ver [procedimento e reversão](docs/delivery/CONNECT-WEB.md).

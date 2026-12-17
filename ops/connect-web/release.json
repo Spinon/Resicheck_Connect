@@ -1,21 +1,27 @@
 {
-  "version": "0.0.43",
-  "build": 43,
-  "commit": "d4b064e9da2643524b8b004e053113f8d231699d",
+  "version": "0.1.0",
+  "build": 49,
+  "commit": "be66cfeb0b1894354a9fa37ba2ceff1da9d772bd",
   "domain": "connect.resicheck.com.br",
   "directory": "public_html/connect/",
-  "web_sha256": "9158c8f50677f74c9424b892c07e9d558022a2175320eff134f40c8af162fc24",
-  "apk_sha256": "a1e11bfe9bdb523cd35555a37df3a915df74fd7e1975686f9999d2a54fa0333f",
-  "notes_sha256": "184f6ea225210b28ccd0889af7a0cd70ef89486cd11b9ca787b9bb07eb434123",
-  "previous_index": "f06b8c51fc733c3866f638f17f4cb07fd34eb1783c66c63ea4ce855e11159f88",
+  "web_sha256": "c0203099e91728ef3a54c1fa7ca7670abd0d1683590aca061f8cd8a945f9b35a",
+  "apk_sha256": "5fc94892e23a10c9a454a63de0ea150276bb39c28ce447b93124d2473dcb109a",
+  "notes_sha256": "61fe9510e676fded80d626726dfae6ff68ec40b84b842b391b39e4bb604a04ef",
+  "previous_index": "5a814307d466c2d8bde4f6d9a95b155e670d526aaaee434b7ce57721fca34af2",
   "files": {
-    "connect-public-config.json": "dfbb5152a2fdc42fa55a2b9f73644518981044f4e6ec2f1f73fa37cc4957aa43",
-    "index.html": "5a814307d466c2d8bde4f6d9a95b155e670d526aaaee434b7ce57721fca34af2",
+    "index.html": "8ff3ff7ef621d1bcdab291be014633ea4d6541d5d80d7291eb96453efd9ff136",
     "metadata.json": "aa5f19cc84d41c0f8c70ececb2bc82e863227ea1e121632aca879eb616056991",
+    "_expo/static/css/connect-web-897ec75ac37587f2a6e7a50367c30fe0.css": "70204b8c63e9f94d9f9ce26bd04577c1bffeb640c051fa25c2885b33adb0d4a8",
+    "_expo/static/js/web/index-f5475ad89d45ec22e7d4ee90d16cbcde.js": "e44d0ef5061939b415be2934ce8c992612ade36ba6567ca4fab19d8ce7949e61",
+    "assets/assets/resicheck-icon-round.76924ea279aaaaaa999d97242bb7b8d8.png": "b4ff03d7ce4a11009a1eff9107abf3cb6c31ca10483bc9945a1b44948bbee4ec",
     "third-party/unicode-data-V3.txt": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
     "third-party/unicode-segmenter-MIT.txt": "c6870e61278ca4af52f28b3ed644780d460bcd4ed927ebeb2a9555cb353b7aaa",
-    "_expo/static/css/connect-web-897ec75ac37587f2a6e7a50367c30fe0.css": "70204b8c63e9f94d9f9ce26bd04577c1bffeb640c051fa25c2885b33adb0d4a8",
-    "_expo/static/js/web/index-7865600170c4b661731383fcbdfbefde.js": "7b60a435996bd4ce011ec8799c4dc9d83d7a61e583c4e4884031a2deb252cde6",
-    "assets/assets/resicheck-icon-round.76924ea279aaaaaa999d97242bb7b8d8.png": "b4ff03d7ce4a11009a1eff9107abf3cb6c31ca10483bc9945a1b44948bbee4ec"
+    "connect-public-config.json": "dfbb5152a2fdc42fa55a2b9f73644518981044f4e6ec2f1f73fa37cc4957aa43"
+  },
+  "invite_fallback_sha256": "02befaad5b1a5c84c6dcf79286db7647bde8f30cd64a42959893d1c1477c7f0b",
+  "app_links": {
+    "previous": "identical",
+    "certificate_sha256": "a1f3d659d3e2731acd06b7f2daf47b09e44b47c46b810ce2531d3e99c2056102",
+    "sha256": "7348db2adf963153020f03d78a15676572e64c68c0ec321643a208886a9f8476"
   }
 }

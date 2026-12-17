@@ -1,0 +1,9 @@
+# BEGIN Connect APP-286 | merge only in public_html/connect/.htaccess
+RewriteEngine On
+RewriteCond %{HTTP_HOST} ^connect\.resicheck\.com\.br(?::443)?$ [NC]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteCond %{QUERY_STRING} ^$
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^v1/membership-invites/(?:staff|patient)/(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$ /index.html [L]
+# END Connect APP-286

@@ -1,5 +1,7 @@
 """Index last. Never change public configuration or access the parent site."""
 import ftplib
+from app_links import declaration, PATH, ROUTES
+from urllib.error import HTTPError
 import io
 import base64
 import os
@@ -32,8 +34,18 @@ class NoRedirect(HTTPRedirectHandler):
 
 def public(path):
     url = "https://" + DOMAIN + "/" + ("" if path == INDEX else path)
-    with build_opener(NoRedirect).open(url + "?check=" + secrets.token_hex(10), timeout=15) as response:
+    # Probe the exact path a recipient loads, including the normal CDN cache key.
+    invite = path.startswith("v1/membership-invites/")
+    if not invite:
+        url += "?check=" + secrets.token_hex(10)
+    with build_opener(NoRedirect).open(url, timeout=15) as response:
         require(response.status == 200, "HTTPS")
+        if invite:
+            require(response.headers.get_content_type() == "text/html", "MIME convite")
+            cache = response.headers.get("Cache-Control", "").lower().split(",")
+            require("no-store" in {item.strip() for item in cache}, "cache convite")
+        if path == PATH:
+            require(response.headers.get_content_type()=="application/json", "MIME associação")
         return response.read(8_000_000)
 
 
@@ -57,11 +69,36 @@ def verify_scope(ftp):
                     "escopo inesperado")
 
 
+def verify_invite_routes(read_public, index):
+    for route in ROUTES:
+        probe = route.lstrip("/").replace(".", "0")
+        require(read_public(probe) == index, "fallback Web do convite")
+
+
+def links_before(plan, site, read_public, index, mode):
+    data = declaration(plan)
+    # A missing Web fallback must not strand a Web-only rollback.
+    if data is not None or ("invite_fallback_sha256" in plan and mode != "reverter"):
+        verify_invite_routes(read_public, index)
+    if data is None:
+        return
+    expected = data if mode=="reverter" or plan["app_links"]["previous"]=="identical" else None
+    require(site.link_state() == expected, "associação anterior")
+    try:
+        actual = read_public(PATH)
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+        actual = None
+    require(actual == expected, "HTTPS associação anterior")
+
+
 def check_target(plan, files, site):
     stage("índice e configuração anteriores")
     before = site.read(INDEX)
     require(sha(before) == plan["previous_index"] and public(INDEX) == before, "anterior")
     require(site.read(CONFIG) == files[CONFIG] == public(CONFIG), "configuração")
+    links_before(plan, site, public, before, "conferir")
     stage("ensaio de troca e retorno em nomes descartáveis")
     a, b = (secrets.token_bytes(16).hex().encode() for _ in range(2))
     prefix = "connect-check-" + secrets.token_hex(16)
@@ -100,6 +137,22 @@ class Site:
         self.ftp.storbinary("STOR " + name, io.BytesIO(data))
         require(self.read(name) == data, "transferência")
 
+    def link_state(self):
+        folder, name = PATH.split("/")
+        # A hidden or absent folder is not assumed writable. Never create a
+        # directory or follow a link to another site.
+        require(dict(self.ftp.mlsd()).get(folder, {}).get("type") == "dir", "pasta .well-known")
+        entry = dict(self.ftp.mlsd(folder)).get(name)
+        if entry is None:
+            return None
+        require(entry["type"] == "file", "tipo associação")
+        return self.read(PATH)
+
+    def remove_link(self, data):
+        require(self.link_state()==data, "associação concorrente")
+        self.ftp.delete(PATH)
+        require(self.link_state() is None, "retorno associação")
+
     def replace(self, old, new):
         temp = "connect-index-" + secrets.token_hex(16) + ".html"
         self.create(temp, new)
@@ -115,6 +168,9 @@ def promote(plan, files, site, read_public, mode):
     before, after = (old, files[INDEX]) if mode == "publicar" else (files[INDEX], old)
     require(site.read(CONFIG) == files[CONFIG] == read_public(CONFIG), "configuração")
     require(site.read(INDEX) == before == read_public(INDEX), "índice atual")
+    data = declaration(plan)
+    links_before(plan, site, read_public, before, mode)
+    owned = data is not None and plan["app_links"]["previous"] == "absent"
     if mode == "publicar":
         site.create("connect-previous-" + plan["previous_index"] + ".html", old)
         for path in assets(plan):
@@ -122,11 +178,24 @@ def promote(plan, files, site, read_public, mode):
             site.create(path, files[path])
             require(read_public(path) == files[path], "ativo público")
     require(site.read(CONFIG) == files[CONFIG], "configuração alterada")
+    created = False
     try:
         stage("troca do índice")
         site.replace(before, after)
         require(read_public(INDEX) == after and read_public(CONFIG) == files[CONFIG], "verificação final")
+        if data is None and "invite_fallback_sha256" in plan and mode == "publicar":
+            verify_invite_routes(read_public, after)
+        if data is not None:
+            if owned and mode == "publicar":
+                require(site.link_state() is None, "colisão associação")
+                site.create(PATH, data)
+                created = True
+            elif owned:
+                site.remove_link(data)
+            links_before(plan, site, read_public, after, "reverter" if mode=="publicar" else "conferir")
     except Exception:
+        if created and site.link_state()==data:
+            site.remove_link(data)
         # An interrupted rename may already have succeeded. Never overwrite a third version.
         if mode == "publicar" and site.read(INDEX) == after:
             site.replace(after, old)
