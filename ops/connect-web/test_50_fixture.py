@@ -16,7 +16,7 @@ from publish import verify_invite_routes
 
 APACHE = os.environ.get("APACHE_BIN")
 MODULES = os.environ.get("APACHE_MODULES")
-WEB = os.environ.get('CONNECT_RELEASE_49')
+WEB = os.environ.get('CONNECT_RELEASE_50')
 LOCAL = "127.0.0.1"
 ID1 = "20900000-0000-4000-8000-000000000001"
 ID2 = "20900000-0000-4000-8000-000000000003"
@@ -35,7 +35,7 @@ class InviteRoutes(unittest.TestCase):
             import json
             plan=json.loads((ROOT/'release.json').read_bytes())
             folder=Path(WEB)
-            items=archive(plan,(folder / ('Connect-0.1.0-build49-'+plan['commit'][:12]+'-web.zip')).read_bytes())
+            items=archive(plan,(folder / ('Connect-0.1.0-build50-'+plan['commit'][:12]+'-web.zip')).read_bytes())
             items[PATH]=declaration(plan)
             for name,data in items.items():
                 (site/name).parent.mkdir(parents=True,exist_ok=True)

@@ -108,7 +108,7 @@ def verify_local(plan, apk):
     if declaration(plan) is not None:
         require(hashlib.sha256(apk.read_bytes()).hexdigest()==plan["apk_sha256"])
         require(inspect(apk, Path(os.environ["CONNECT_BUILD_TOOLS"]).resolve(strict=True),
-                        final=plan.get("version") == "0.1.0" and plan.get("build") == 49)
+                        final=plan.get("version") == "0.1.0" and plan.get("build") == 50)
                 ==plan["app_links"]["certificate_sha256"])
 
 

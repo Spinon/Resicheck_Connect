@@ -32,7 +32,7 @@ def review(version, commit, plan=None):
     if plan is None:
         plan = json.loads((ROOT / "release.json").read_bytes())
     require(re.fullmatch(r"\d+\.\d+\.\d+", version) and version == plan["version"], "versão")
-    require(type(plan["build"]) is int and (plan["build"] == 49 if version == "0.1.0" else plan["build"] == int(version.split(".")[-1]) > 0), "build")
+    require(type(plan["build"]) is int and (plan["build"] == 50 if version == "0.1.0" else plan["build"] == int(version.split(".")[-1]) > 0), "build")
     require(re.fullmatch("[a-f0-9]{40}", commit) and commit == plan["commit"], "commit")
     require((plan["domain"], plan["directory"]) == (DOMAIN, DIRECTORY), "destino")
     files = plan["files"]
