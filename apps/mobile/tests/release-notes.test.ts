@@ -6,7 +6,7 @@ import {activeConnectedTab} from '../src/connected-tabs.ts';
 import {createConnectedNavigation} from '../src/connected-navigation.ts';
 
 test('only the approved public notices are included, word for word', () => {
-  assert.deepEqual(releaseNotes.map(note => note.version), ['0.0.43', '0.0.42', '0.0.41']);
+  assert.deepEqual(releaseNotes.map(note => note.version), ['0.1.0', '0.0.43', '0.0.42', '0.0.41']);
   for (const {version, changes, availability} of releaseNotes) {
     const path = new URL('../../../docs/delivery/NOTAS-' + version + '.md', import.meta.url);
     const text = ['# O que mudou no Connect ' + version,

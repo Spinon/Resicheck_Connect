@@ -1,6 +1,32 @@
 // Gerado por scripts/release-notes.mjs a partir de avisos publicados.
 export const releaseNotes = [
   {
+    "version": "0.1.0",
+    "changes": [
+      {
+        "title": "Comece com seu e-mail.",
+        "description": "Confirme o endereço para criar sua conta. A estrela de identidade verificada é opcional e não muda seu acesso."
+      },
+      {
+        "title": "Encontre sua empresa.",
+        "description": "Você pode entrar como cliente ou pedir para trabalhar na equipe. O gestor aprova os pedidos de funcionários feitos pela busca."
+      },
+      {
+        "title": "Confira o convite antes de aceitar.",
+        "description": "O Connect mostra a empresa, sua conta e o papel oferecido. O convite do gestor permite entrar diretamente na equipe."
+      },
+      {
+        "title": "Separe as conversas.",
+        "description": "Em Equipe, fale com colegas. Em Clientes, gestores e funcionários respondem no mesmo atendimento."
+      },
+      {
+        "title": "Saiba quem respondeu.",
+        "description": "Quando há autoria registrada, o cliente vê o nome de quem respondeu. A equipe vê quem mais respondeu e quem enviou a última resposta."
+      }
+    ],
+    "availability": "A versão 0.1.0 usa uma nova assinatura no Android. Antes de desinstalar a versão anterior, termine os envios e confira se consegue entrar de novo. A desinstalação remove o login, os rascunhos e as cópias locais. Sua conta e as conversas já sincronizadas no mesmo ambiente oficial continuam disponíveis após entrar novamente."
+  },
+  {
     "version": "0.0.43",
     "changes": [
       {
