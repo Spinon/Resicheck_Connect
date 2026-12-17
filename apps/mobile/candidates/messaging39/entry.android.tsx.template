@@ -1,5 +1,6 @@
 // DRAFT ONLY. Admit images/backend and freeze sources before building.
 import React from'react';
+import {withPush} from './with-push';
 import{registerRootComponent}from'expo';
 import{ConnectBuildInfoProvider}from'../../src/ConnectBuildInfo.tsx';
 import{createCompanyPreviewLotAndroidRoot}from'../../previews/company-preview-lot.android.tsx';

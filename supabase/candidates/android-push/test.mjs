@@ -13,6 +13,9 @@ try {
     create schema moderation;
     create function moderation.restricted(text,uuid) returns boolean language sql stable as
       $$select $2::text=current_setting('fixture.restricted',true) is true$$;
+    create function moderation.exit_restricted(text,uuid) returns boolean language sql stable security definer
+      set search_path='' as $$select moderation.restricted($1,$2)$$;
+    revoke all on function moderation.restricted(text,uuid) from public;
     create table private.message_removals_all(message_id uuid);
     create table private.message_removals_self(message_id uuid,user_id uuid);`);
   await db.sql('registry',await read('registration.sql'));

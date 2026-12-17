@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "state": "candidate-preparation-no-publication",
   "release": "0.1.0",
-  "versionCode": 49,
+  "versionCode": 50,
   "previousRelease": "0.0.43",
   "previousVersionCode": 43,
   "projectRef": "ibdlvlwdzmsrbqadrudb",
@@ -19,12 +19,17 @@
     "permissions": [
       "android.permission.INTERNET",
       "android.permission.CAMERA",
-      "android.permission.RECORD_AUDIO"
+      "android.permission.RECORD_AUDIO",
+      "android.permission.ACCESS_NETWORK_STATE",
+      "android.permission.WAKE_LOCK",
+      "android.permission.POST_NOTIFICATIONS",
+      "com.google.android.c2dm.permission.RECEIVE"
     ],
     "allowBackup": false,
     "usesCleartextTraffic": false,
     "debuggable": false,
-    "inviteAppLinks": "membership-v1"
+    "inviteAppLinks": "membership-v1",
+    "firebaseConfigSha256": "b1a420f449d8aae224e1e951623a0c002e7d8390fd917dcb3161563982f62a23"
   },
   "web": {
     "origin": "https://connect.resicheck.com.br",
@@ -41,7 +46,7 @@
   "scope": [
     "APP-286: personal email, company registry, team, customer conversations, attribution and receipts",
     "Membership invitations and verified link routes",
-    "Existing authorized production services and scope only. No QA, remote push or new permissions."
+    "Android: consent-based private FCM notifications for the official Connect project only."
   ],
   "admissionBeforeBuild": [
     "Review integrated delta against public 0.0.43",

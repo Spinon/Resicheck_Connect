@@ -61,7 +61,7 @@ test('unit is opt-in and the deployed entry resumes a pending row after process 
       create role connect_push_dispatcher login;
       create schema connect_push;
       create table connect_push.outbox(kind text,id uuid,installation uuid,state text,queued_at timestamptz);
-      create function connect_push.destinations(uuid,uuid) returns table(registration_token text)
+      create function connect_push.resolve_pending(text,uuid,uuid) returns table(registration_token text)
         language sql as $$select 'synthetic-installation'::text$$;
       grant usage on schema connect_push to connect_push_dispatcher;
       grant select, update(state) on connect_push.outbox to connect_push_dispatcher;

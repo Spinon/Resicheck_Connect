@@ -47,7 +47,7 @@ async function main() {
   try {
     await runPushDispatcher({
       projectId: config.projectId, androidPackage: config.androidPackage,
-      signal: shutdown.signal, query: (sql, values) => pool.query(sql, values),
+      pendingOnly: true, signal: shutdown.signal, query: (sql, values) => pool.query(sql, values),
       onError: code => console.error(code),
       async getAccessToken(signal) {
         const token = JSON.parse(await readFile(config.oauthTokenFile, {encoding: 'utf8', signal}));

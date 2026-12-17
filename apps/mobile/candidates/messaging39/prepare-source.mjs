@@ -10,7 +10,7 @@ export function reviewedAdminModes(plan) {
  assert(enabled === undefined || typeof enabled === 'boolean', 'Invalid administration profile');
  return enabled === true ? ['totp-v1','internal-v1','internal-v1'] : [];
 }
-export async function readMessaging39Plan(root){const p=await json(path.join(root,'apps/mobile/candidates/messaging39/release-plan.PREPARED.json'));assert.equal(p.release,'0.1.0');assert.equal(p.versionCode,49);assert.equal(p.previousVersionCode,43);assert.equal(p.projectRef,uuidRoot);reviewedAdminModes(p);return p;}
+export async function readMessaging39Plan(root){const p=await json(path.join(root,'apps/mobile/candidates/messaging39/release-plan.PREPARED.json'));assert.equal(p.release,'0.1.0');assert.equal(p.versionCode,50);assert.equal(p.previousVersionCode,43);assert.equal(p.projectRef,uuidRoot);reviewedAdminModes(p);return p;}
 export async function readMessaging39PublicConfig(root){
  const p=await json(path.join(root,'apps/mobile/candidates/messaging39/connect-public-config.INPUT.json'));
  assert.equal(Object.keys(p).sort().join(','),'projectRef,projectUrl,publishableKey,schemaVersion');assert.equal(p.schemaVersion,1);assert.equal(p.projectRef,uuidRoot);assert.equal(p.projectUrl,'https://'+uuidRoot+'.supabase.co');assert(/^sb_publishable_[A-Za-z0-9_-]{20,200}$/.test(p.publishableKey));
@@ -23,6 +23,8 @@ export async function snapshotMessaging39Source(input){
  const sources=new Map(),todo=[],add=p=>{p=p.replaceAll('\\','/');assert(!p.startsWith('../')&&!path.isAbsolute(p));if(!sources.has(p)){sources.set(p,null);todo.push(p);}};
  for(const p of[plan.sourceRoots.web,'package.json','apps/mobile/App.tsx','apps/mobile/App.web.tsx','apps/mobile/candidates/messaging39/entry.android.tsx.template','apps/mobile/candidates/messaging39/entry.web.tsx.template','apps/mobile/candidates/messaging39/release-plan.PREPARED.json','apps/mobile/candidates/messaging39/prepare-source.mjs','apps/mobile/candidates/messaging39/prepare-android.mjs','apps/mobile/candidates/messaging39/prepare-web.mjs','apps/mobile/candidates/messaging39/expo-config.mjs','apps/mobile/candidates/messaging39/TEMPLATE.lock.json','apps/mobile/candidates/messaging39/messaging39-android.init.gradle','apps/mobile/candidates/connected-basic-text/AndroidManifest.xml','apps/mobile/candidates/connected-basic-text/res/xml/connect_basic_text_network.xml','apps/mobile/scripts/build-messaging39-android.ps1','apps/mobile/scripts/inspect-messaging39-apk.ps1','apps/mobile/package.json','apps/mobile/package-lock.json','apps/mobile/metro.config.cjs','apps/mobile/tsconfig.json','packages/text/package-lock.json','packages/text/UNICODE-SEGMENTER-LICENSE.txt','packages/text/tests/fixtures/UNICODE-LICENSE.txt'])add(p);
  add('apps/mobile/scripts/membership-invite-manifest.mjs');
+ add('apps/mobile/candidates/messaging39/prepare-push.mjs');
+ for(const dir of ['push','notifications'])for(const f of await fs.readdir(path.join(root,'apps/mobile/native',dir)))if(/\.(?:kt|java)$/.test(f))add('apps/mobile/native/'+dir+'/'+f);
  for(const name of ['index.html','first-access.css','first-access.js'])add('apps/mobile/candidates/messaging39/first-access/'+name);
  for(const d of await fs.readdir(path.join(root,'packages')))for(const p of['package.json','tsconfig.json']){const f='packages/'+d+'/'+p;try{await fs.access(path.join(root,f));add(f);}catch{}}
  for(const p of await fs.readdir(path.join(root,'apps/mobile/native/privacy')))if(/\.(?:kt|java|xml)$/.test(p))add('apps/mobile/native/privacy/'+p);

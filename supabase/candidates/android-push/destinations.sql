@@ -1,4 +1,5 @@
 -- Resolve a trusted, already-accepted message immediately before dispatch.
+-- The installed moderation facade delegates to restricted() without exposing its private tables.
 -- Only the owner can use this internal query; no caller supplies a recipient.
 begin;
 create function connect_push.destinations(p_message uuid, p_installation uuid default null)
@@ -14,14 +15,14 @@ language sql stable security invoker set search_path='' as $$
   where m.id=p_message and (p_installation is null or e.session_id=p_installation)
   and (not e.important_only or m.important)
   and (s.not_after is null or s.not_after>now())
-  and not moderation.restricted('account',e.user_id)
-  and not moderation.restricted('company',c.company_id)
+  and not moderation.exit_restricted('account',e.user_id)
+  and not moderation.exit_restricted('company',c.company_id)
   and not exists(select from private.message_removals_all d where d.message_id=m.id)
   and not exists(select from private.message_removals_self d where d.message_id=m.id and d.user_id=e.user_id)
   and exists(select from public.memberships v where v.company_id=c.company_id and v.user_id=e.user_id and v.state='active'
-    and ((e.user_id<>c.patient_id and v.role='staff') or (e.user_id=c.patient_id and v.role='patient')))
+    and ((e.user_id<>c.patient_id and v.role in ('staff','manager')) or (e.user_id=c.patient_id and v.role='patient')))
   and not (e.user_id=c.patient_id and exists(select from public.memberships v where v.company_id=c.company_id
-    and v.user_id=e.user_id and v.role='staff' and v.state='active'));
+    and v.user_id=e.user_id and v.role in ('staff','manager') and v.state='active'));
 $$;
 revoke all on function connect_push.destinations(uuid,uuid) from public, anon, authenticated;
 -- Resolve one private, current enrollment challenge for the server sender.
@@ -35,7 +36,7 @@ language sql stable security invoker set search_path='' as $$
   where e.session_id=p_installation and e.challenge=p_challenge
     and e.confirmed_at is null and e.requested_at>now()-interval '5 minutes'
     and (s.not_after is null or s.not_after>now())
-    and not moderation.restricted('account',e.user_id);
+    and not moderation.exit_restricted('account',e.user_id);
 $$;
 revoke all on function connect_push.pending_challenge(uuid,uuid) from public, anon, authenticated;
 commit;

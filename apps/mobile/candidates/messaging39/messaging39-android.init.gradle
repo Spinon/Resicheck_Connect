@@ -21,6 +21,7 @@ allprojects { p ->
   def generated = new File(p.rootProject.projectDir, 'messaging39-generated')
   p.layout.buildDirectory.set(new File(p.rootProject.projectDir, 'messaging39-build'))
   p.plugins.withId('com.android.application') {
+   p.dependencies.add('implementation','com.google.firebase:firebase-messaging:26.0.2')
    p.extensions.getByName('androidComponents').finalizeDsl { dsl ->
     dsl.namespace = 'com.resicheck.connect.demo'
     dsl.defaultConfig.applicationId = release.android.package
@@ -32,7 +33,9 @@ allprojects { p ->
     dsl.sourceSets.main.manifest.srcFile(new File(generated, 'AndroidManifest.xml'))
     dsl.sourceSets.main.res.srcDir(new File(mobile,'candidates/connected-basic-text/res'))
     dsl.sourceSets.main.res.srcDir(new File(generated,'res'))
-    dsl.sourceSets.main.java.srcDir(new File(mobile,'native/privacy'))
+    dsl.sourceSets.main.java.srcDir(new File(generated,'native'))
+    dsl.sourceSets.main.java.srcDir(new File(mobile,'native/push'))
+    dsl.sourceSets.main.java.srcDir(new File(mobile,'native/notifications'))
    }
   }
   p.plugins.withId('com.facebook.react') { p.afterEvaluate {

@@ -1,3 +1,4 @@
+import {preparePush} from './prepare-push.mjs';
 import fs from'node:fs/promises';import path from'node:path';import assert from'node:assert/strict';import{createHash}from'node:crypto';import{fileURLToPath}from'node:url';
 import{reviewedAdminModes,assertMessaging39CandidateRoot,snapshotMessaging39Source,readMessaging39Plan,readMessaging39PublicConfig}from'./prepare-source.mjs';
 import {preparePhoneInviteManifest} from '../../scripts/membership-invite-manifest.mjs';
@@ -17,6 +18,14 @@ export async function prepareMessaging39Android(input,applyNative=false){
  ].join('\n  '));
  manifest=manifest.replace('__APP_LABEL__',plan.android.label).replace('android.permission.RECORD_AUDIO" tools:node="remove"','android.permission.RECORD_AUDIO"');
  manifest=preparePhoneInviteManifest(manifest,plan.android);
+ manifest=manifest.replace(/(android.permission.(?:ACCESS_NETWORK_STATE|WAKE_LOCK)") tools:node="remove"/g,'$1')
+  .replace('  <application ', '  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n  <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE"/>\n  <application ')
+  .replace('    <activity ', `    <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false"/>
+    <meta-data android:name="firebase_analytics_collection_enabled" android:value="false"/>
+    <service android:name="com.resicheck.connect.notifications.ConnectMessagingService" android:exported="false">
+      <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>
+    </service>
+    <activity `);
  const adminModes=reviewedAdminModes(plan);
  const adminSlot='/*REVIEWED_ADMIN_MODES*/';
  const template=await read('apps/mobile/candidates/messaging39/entry.android.tsx.template');
@@ -24,7 +33,7 @@ export async function prepareMessaging39Android(input,applyNative=false){
  const versionSlot='__CONNECT_BUILD_INFO__';
  assert.equal(template.split(versionSlot).length,2);
  const buildInfo=JSON.stringify({versionName:plan.release,versionCode:plan.versionCode,internalQa:false});
- const entry=template.replace(versionSlot,buildInfo).replace(adminSlot,adminModes.map(mode=>','+JSON.stringify(mode)).join('')).replace(/createCompanyPreviewLotAndroidRoot\(\{[^\n]+?\},fetch,/, 'createCompanyPreviewLotAndroidRoot('+JSON.stringify(config)+',fetch,');
+ const entry=template.replace(versionSlot,buildInfo).replace(adminSlot,adminModes.map(mode=>','+JSON.stringify(mode)).join('')).replace(/createCompanyPreviewLotAndroidRoot\(\{[^\n]+?\},fetch,/, 'createCompanyPreviewLotAndroidRoot('+JSON.stringify(config)+',withPush(fetch),');
  assert(entry.includes('value={'+buildInfo+'}'));assert(manifest.includes('PrivacyActivity')&&manifest.includes('allowBackup="false"')&&manifest.includes('usesCleartextTraffic="false"'));
  const embedded={name:plan.android.label,slug:'connect-messaging39',version:plan.release,sdkVersion:'57.0.0',platforms:['android'],android:{package:plan.android.package,versionCode:plan.versionCode,permissions:plan.android.permissions,allowBackup:false},extra:{deliveryCandidate:true,realBackend:true,companyRegistryEnabled:true,normalImageAvailabilityRequired:true,buildProfile:'phone',sourceFingerprint:snapshot.fingerprint},updates:{enabled:false}};
  for(const[name,value]of[['entry.tsx',entry],['AndroidManifest.xml',manifest],['app.config',JSON.stringify(embedded)+'\n']])await fs.writeFile(path.join(base,name),value);
@@ -44,6 +53,8 @@ export async function prepareMessaging39Android(input,applyNative=false){
   for(const name of['entry.tsx','AndroidManifest.xml','app.config'])await fs.copyFile(path.join(base,name),path.join(generated,name));
   await fs.copyFile(path.join(root,'apps/mobile/candidates/messaging39/messaging39-android.init.gradle'),path.join(android,'messaging39-android.init.gradle'));
   const local=path.join(android,'local.properties');if(process.env.ANDROID_HOME)await fs.writeFile(local,'sdk.dir='+process.env.ANDROID_HOME.replaceAll('\\','/')+'\n');
+  await preparePush(mobile,generated,plan,config);
+  await fs.copyFile(path.join(mobile,'candidates/messaging39/with-push.ts'),path.join(generated,'with-push.ts'));
   const notices=path.join(android,'app/src/main/assets/third-party');await fs.mkdir(notices,{recursive:true});
   await fs.copyFile(path.join(root,'packages/text/UNICODE-SEGMENTER-LICENSE.txt'),path.join(notices,'unicode-segmenter-MIT.txt'));await fs.copyFile(path.join(root,'packages/text/tests/fixtures/UNICODE-LICENSE.txt'),path.join(notices,'unicode-data-V3.txt'));
   nativeReviewed=true;
