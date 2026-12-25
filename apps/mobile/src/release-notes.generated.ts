@@ -1,6 +1,32 @@
 // Gerado por scripts/release-notes.mjs a partir de avisos publicados.
 export const releaseNotes = [
   {
+    "version": "0.1.1",
+    "changes": [
+      {
+        "title": "Cadastre a empresa pelo CNPJ.",
+        "description": "Em Empresas, escolha Cadastrar empresa e digite ou cole o CNPJ para buscar a razão social e os dados disponíveis."
+      },
+      {
+        "title": "Pode escrever com acentos e cedilha.",
+        "description": "Se só a grafia mudar, o Connect usa a forma encontrada no cadastro do CNPJ e mantém o nome fantasia como você escreveu."
+      },
+      {
+        "title": "Confira os dados antes de concluir.",
+        "description": "Toque em Enviar e conferir CNPJ e, quando os dados conferirem, em Concluir cadastro da empresa."
+      },
+      {
+        "title": "Continue de onde parou.",
+        "description": "Em Empresas, escolha Retomar cadastro da empresa para corrigir a razão social no mesmo pedido, sem começar de novo."
+      },
+      {
+        "title": "Convide sua equipe.",
+        "description": "Depois de concluir, abra a empresa em Empresas. O gestor encontra Convidar funcionário logo abaixo do nome."
+      }
+    ],
+    "availability": "A versão 0.1.1 está disponível na Web e no Android. Se você já usa a 0.1.0 oficial, instale a atualização por cima dela, sem desinstalar."
+  },
+  {
     "version": "0.1.0",
     "changes": [
       {
