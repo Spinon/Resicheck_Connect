@@ -186,8 +186,13 @@ function Fields(props:RegistrationScreenProps){
   function field(key:RegistrationField,label:string,value:string,onChange:(v:string)=>void,next:RegistrationField|null,options:React.ComponentProps<typeof TextInput>={},trailing?:React.ReactNode){const error=problem?.field===key?problem.error:null;return <View style={s.field}><Text style={s.label}>{label}</Text>{error&&<Text testID={'registration-error-'+key} accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.fieldError}>{error}</Text>}<View style={s.inputFrame}><TextInput ref={node=>{inputs.current[key]=node;}} onFocus={()=>{focusedInput.current=key;requestAnimationFrame(()=>reveal(key));}} onBlur={()=>{if(focusedInput.current===key)focusedInput.current=null;if(key==='cnpj')cnpjInput.finish();}} accessibilityLabel={label} accessibilityHint={error??undefined} aria-invalid={!!error} value={value} onChangeText={v=>{onChange(v);if(problem?.field===key)setProblem(null);setNotice('');}} editable={!busy} style={[s.input,key==='password'&&s.passwordInput,error&&s.invalidInput]} autoCorrect={false} returnKeyType={next?'next':'done'} submitBehavior="submit" onSubmitEditing={()=>{if(busy)return;if(next)inputs.current[next]?.focus();else void submit();}} {...options}/>{trailing}</View></View>;}
   const [showHistory,setShowHistory]=useState(false);
   const hasCurrentCompany=companies.some(company=>company.state!=='rejected');
+  const canResume=(company:CompanyStatus,index:number)=>{
+    const id=props.companyRequestIds?.[index];
+    return !!id&&props.connectedPending&&!!props.onContinueCompany&&company.state==='pending'&&
+      company.representation==='unconfirmed'&&props.companyRegistryRequestIds?.includes(id);
+  };
   const companyRow=(company:CompanyStatus,index:number)=><View key={props.companyRequestIds?.[index]??index} style={s.card}><Text style={s.label}>{company.name}</Text><Text style={s.body}>Solicitação da empresa: {states[company.state]}</Text><Text style={s.body}>Representação: {company.representation==='confirmed'?'Confirmada':company.representation==='disputed'?'Requer análise':'Ainda não confirmada'}</Text>
-        {props.connectedPending&&company.state==='pending'&&<View testID="company-pending-next-step" accessibilityLiveRegion="polite" style={s.pendingNextStep}>{props.companyRequestIds?.[index]&&props.companyRegistryRequestIds?.includes(props.companyRequestIds[index]!)?<><Text style={s.body}>Pedido salvo. Continue a conferência sem cadastrar de novo.</Text>{props.onContinueCompany&&company.representation==='unconfirmed'&&button('Continuar cadastro de '+company.name,()=>props.onContinueCompany!(props.companyRequestIds![index]!),false)}</>:<><Text style={s.body}>A liberação de novos cadastros ainda não está disponível nesta versão de teste.</Text><Text style={s.body}>Para testar vínculos e chat, use a conta de teste disponibilizada.</Text><Text style={s.body}>Atualizar andamento consulta o estado salvo. Você pode sair e entrar depois para acompanhar esta mesma solicitação.</Text><Text style={s.body}>O chat depende de cadastro, empresa e vínculo autorizados. O recebimento desta solicitação ainda não libera esse acesso.</Text></>}</View>}
+        {props.connectedPending&&company.state==='pending'&&<View testID="company-pending-next-step" accessibilityLiveRegion="polite" style={s.pendingNextStep}>{props.companyRequestIds?.[index]&&props.companyRegistryRequestIds?.includes(props.companyRequestIds[index]!)?<><Text style={s.body}>Pedido salvo. Continue a conferência sem cadastrar de novo.</Text>{canResume(company,index)&&button('Continuar cadastro de '+company.name,()=>props.onContinueCompany!(props.companyRequestIds![index]!))}</>:<><Text style={s.body}>A liberação de novos cadastros ainda não está disponível nesta versão de teste.</Text><Text style={s.body}>Para testar vínculos e chat, use a conta de teste disponibilizada.</Text><Text style={s.body}>Atualizar andamento consulta o estado salvo. Você pode sair e entrar depois para acompanhar esta mesma solicitação.</Text><Text style={s.body}>O chat depende de cadastro, empresa e vínculo autorizados. O recebimento desta solicitação ainda não libera esse acesso.</Text></>}</View>}
         {company.state==='rejected'&&company.representation==='unconfirmed'&&props.onChooseCompanyCorrection&&props.companyRequestIds?.[index]&&props.profile?.kind==='profile'&&props.profile.state!=='rejected'&&props.profile.identity!=='disputed'&&button('Corrigir dados de '+company.name,()=>props.onChooseCompanyCorrection!(props.companyRequestIds![index]!),true)}
         {company.state==='pending'&&company.representation==='unconfirmed'&&props.onChooseCompanyWithdrawal&&props.companyRequestIds?.[index]&&props.profile?.kind==='profile'&&props.profile.state!=='rejected'&&props.profile.identity!=='disputed'&&button('Desistir da solicitação de '+company.name,()=>props.onChooseCompanyWithdrawal!(props.companyRequestIds![index]!),true)}
       </View>;
@@ -256,7 +261,8 @@ function Fields(props:RegistrationScreenProps){
       {button('Manter solicitação',()=>props.onStage('status'),true)}
     </>}
     {props.stage==='status'&&<>
-      {!props.profile?<Text style={s.body}>Andamento indisponível. Atualize para tentar novamente.</Text>:props.profile.kind==='not_started'?<>
+      {companies.map((company,index)=>canResume(company,index)?companyRow(company,index):null)}
+      {!props.profile?<Text style={s.body}>{props.loading?'Buscando seus dados…':'Não foi possível carregar seus dados. Toque em Atualizar andamento antes de enviar outro pedido.'}</Text>:props.profile.kind==='not_started'?<>
         <Text style={s.body}>Você ainda não enviou seus dados.</Text>{button('Preencher meus dados',()=>props.onStage('profile'),true)}
       </>:<>
         <Text style={s.body}>{props.profile.name}</Text><Text style={s.body}>Cadastro: {states[props.profile.state]}</Text>
@@ -264,11 +270,10 @@ function Fields(props:RegistrationScreenProps){
         {props.profile.state==='rejected'&&props.profile.identity!=='disputed'&&props.onResubmitProfile&&button('Corrigir meus dados',()=>props.onStage('profile-correction'),true)}
         {props.profile.state==='pending'&&props.profile.identity!=='disputed'&&props.onWithdrawProfile&&button('Desistir deste cadastro',()=>props.onStage('withdraw-profile'),true)}
         {props.profile.state!=='rejected'&&props.profile.identity!=='disputed'&&!props.companySubmissionUncertain&&button(hasCurrentCompany?'Cadastrar outra empresa':'Cadastrar uma empresa',()=>props.onStage('company'),true,false,!!props.loading)}
-        {props.companySubmissionRejected&&<Text accessibilityRole="alert" style={s.notice}>Não foi possível aceitar esta solicitação. Confira se já há um pedido para o mesmo CNPJ abaixo. Para uma empresa diferente, você pode preencher outro cadastro; se o problema continuar, tente mais tarde.</Text>}
-        {hasCurrentCompany&&!props.companySubmissionUncertain&&<Text style={s.body}>Você pode cadastrar outra empresa. As solicitações anteriores continuam disponíveis abaixo.</Text>}
+        {props.companySubmissionRejected&&<Text accessibilityRole="alert" style={s.notice}>Não foi possível aceitar esta solicitação. Confira se já há um pedido para o mesmo CNPJ nesta tela. Para uma empresa diferente, você pode preencher outro cadastro; se o problema continuar, tente mais tarde.</Text>}
         {props.companySubmissionUncertain&&<View accessibilityLiveRegion="polite" style={s.pendingNextStep}><Text style={s.body}>A confirmação do último envio não chegou. Atualize o andamento ou tente confirmar o mesmo pedido antes de cadastrar outra empresa.</Text>{props.onRetryCompany&&button('Tentar confirmar o mesmo pedido',()=>{void retryCompany();},true,false,!!props.loading)}</View>}
       </>}
-      {companies.map((company,index)=>company.state==='rejected'?null:companyRow(company,index))}
+      {companies.map((company,index)=>company.state==='rejected'||canResume(company,index)?null:companyRow(company,index))}
       {companies.some(company=>company.state==='rejected')&&<>
         {button(showHistory?'Fechar histórico de solicitações':'Histórico de solicitações encerradas',()=>setShowHistory(!showHistory),true)}
         {showHistory&&companies.map((company,index)=>company.state==='rejected'?companyRow(company,index):null)}
@@ -278,8 +283,8 @@ function Fields(props:RegistrationScreenProps){
       {button('Atualizar andamento',()=>{void submit();})}
     </>}
     {busy&&<ActivityIndicator accessibilityLabel="Aguarde, estamos salvando" color="#185C45"/>}
-    {props.statusNotice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{props.statusNotice==='loading'?'Consultando seu andamento.':'Não foi possível consultar seu andamento. Tente atualizar.'}</Text>}
-    {!!notice&&<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
+    {props.statusNotice&&!(props.stage==='status'&&!props.profile)&&<Text accessibilityLiveRegion="polite" style={s.notice}>{props.statusNotice==='loading'?'Consultando seu andamento.':'Não foi possível consultar seu andamento. Tente atualizar.'}</Text>}
+    {!!notice&&!(props.stage==='status'&&!props.profile&&props.statusNotice)&&<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
     {recoveryNeeded&&<><Text style={s.body}>Confira o andamento antes de reenviar.</Text>{button('Consultar andamento',()=>{void checkStatus();},true)}</>}
     {!companyForm&&props.stage!=='login'&&props.stage!=='signup'&&button('Sair',leave,true,true)}
     <Text style={s.test}>{props.connectedPending?'Versão de testes • use somente dados fictícios.':'Prévia isolada • use somente dados fictícios. Sem conexão ao servidor.'}</Text>
