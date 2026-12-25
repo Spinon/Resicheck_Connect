@@ -59,7 +59,7 @@ class Checks(unittest.TestCase):
     def test_scoped_invite_rules(self):
         import publish as pub
         from types import SimpleNamespace
-        plan = {**self.production, "previous_index":sha(self.old)}
+        plan = {**self.production, "previous_index":sha(self.old), "version":"0.1.0", "build":50}
         site = self.site
         base = b"existing rules"
         merged = base + b"\n" + (ROOT / "invite-routes.htaccess").read_bytes()
@@ -89,6 +89,16 @@ class Checks(unittest.TestCase):
             site.data[pub.RULE] += b"drift"
             with self.assertRaises(ValueError):
                 run()
+
+    def test_release_51(self):
+        plan = dict(self.production, version="0.1.1", build=51)
+        review(plan["version"], plan["commit"], plan)
+        for key in ("app_links", "invite_fallback_sha256"):
+            with self.assertRaises(ValueError):
+                review(plan["version"], plan["commit"], {k:v for k,v in plan.items() if k != key})
+        for build in (1,47,50):
+            with self.assertRaises(ValueError):
+                review(plan["version"], plan["commit"], dict(plan,build=build))
 
     def test_review(self):
         p = self.production

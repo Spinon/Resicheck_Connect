@@ -32,7 +32,7 @@ def review(version, commit, plan=None):
     if plan is None:
         plan = json.loads((ROOT / "release.json").read_bytes())
     require(re.fullmatch(r"\d+\.\d+\.\d+", version) and version == plan["version"], "versão")
-    require(type(plan["build"]) is int and (plan["build"] == 50 if version == "0.1.0" else plan["build"] == int(version.split(".")[-1]) > 0), "build")
+    require(type(plan["build"]) is int and (plan["build"] == {"0.1.0": 50, "0.1.1": 51}[version] if version in ("0.1.0", "0.1.1") else plan["build"] == int(version.split(".")[-1]) > 0), "build")
     require(re.fullmatch("[a-f0-9]{40}", commit) and commit == plan["commit"], "commit")
     require((plan["domain"], plan["directory"]) == (DOMAIN, DIRECTORY), "destino")
     files = plan["files"]
@@ -49,9 +49,9 @@ def review(version, commit, plan=None):
         require(plan["invite_fallback_sha256"] == sha((ROOT / "invite-routes.htaccess").read_bytes()),
                 "regra Web dos convites")
     declaration(plan)
-    if version == "0.1.0":
+    if version in ("0.1.0", "0.1.1"):
         require(plan.get("app_links", {}).get("previous") == "identical" and
-                "invite_fallback_sha256" in plan, "associação e rotas da 0.1.0")
+                "invite_fallback_sha256" in plan, "associação e rotas da versão")
     return plan
 
 
