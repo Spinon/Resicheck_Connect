@@ -100,7 +100,8 @@ export function createRegistrationHost(deps:Dependencies){
       const confirmed=knownCompany as Awaited<ReturnType<typeof api.resubmitCompany>>|null;
       const freshCompany=kind==='withdraw-company'&&!mutationFailed&&result.profile.kind==='profile'&&result.profile.state!=='rejected'&&result.profile.identity!=='disputed'&&api.beginCompanyRequest();
       applyRecovery(confirmed&&!result.companyRequestIds.includes(confirmed.requestId)?Object.freeze({...result,companies:Object.freeze([...result.companies,confirmed.status]),companyRequestIds:Object.freeze([...result.companyRequestIds,confirmed.requestId])}):result,false,freshCompany);
-      if(mutationFailed)throw failure();
+      if(mutationFailed)throw failure();
+      return confirmed?.requestId??(kind==='company'?api.confirmedCompanyRequestId():null);
     }catch{if(current(generation,bound)&&view.busy)publish({profile:null,profileRequestId:null,companyRequestIds:empty,selectedCompanyRequestId:null,nextCompanyCursor:null,companies:empty,stage:'status',busy:false,notice:'unavailable'});throw failure();}
     finally{task.finish();}
   }
@@ -180,7 +181,7 @@ export function createRegistrationHost(deps:Dependencies){
     reconcile:(signal?:AbortSignal)=>reconcileReview(signal),
   }):null;
 
-  function bind():RegistrationScreenProps&Readonly<{authNotice:string|null}>{
+  function bind(onSubmitted?:(requestId:string)=>void):RegistrationScreenProps&Readonly<{authNotice:string|null}>{
     const rendered=view,generation=version;
     const allowed=()=>!disposed&&generation===version&&view===rendered;
     const guard=()=>{if(!allowed())throw failure();};
@@ -219,10 +220,10 @@ export function createRegistrationHost(deps:Dependencies){
         finally{task.finish();}
       },
       onProfile:async(input,signal)=>{guard();if(view.stage!=='profile')throw failure();await mutate('profile',input,signal);},
-      onCompany:async(input,signal)=>{guard();if(view.stage!=='company')throw failure();await mutate('company',input,signal);},
+      onCompany:async(input,signal)=>{guard();if(view.stage!=='company')throw failure();const id=await mutate('company',input,signal);if(id)onSubmitted?.(id);},
       onRetryCompany:async signal=>{guard();if(view.stage!=='status'||!adapter?.hasUnconfirmedCompanyRequest())throw failure();await mutate('retry-company',null,signal);},
       onResubmitProfile:async(input,signal)=>{guard();if(view.stage!=='profile-correction')throw failure();await mutate('resubmit-profile',input,signal);},
-      onResubmitCompany:async(input,signal)=>{guard();if(view.stage!=='company-correction')throw failure();await mutate('resubmit-company',input,signal);},
+      onResubmitCompany:async(input,signal)=>{guard();if(view.stage!=='company-correction')throw failure();const id=await mutate('resubmit-company',input,signal);if(id)onSubmitted?.(id);},
       onWithdrawProfile:async signal=>{guard();if(view.stage!=='withdraw-profile')throw failure();await mutate('withdraw-profile',null,signal);},
       onWithdrawCompany:async signal=>{guard();if(view.stage!=='withdraw-company')throw failure();await mutate('withdraw-company',null,signal);},
       onRefresh:async signal=>{guard();if(signal.aborted||!lease||view.busy||!await recover(signal))throw failure();},

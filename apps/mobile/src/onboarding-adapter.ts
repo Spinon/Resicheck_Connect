@@ -60,6 +60,7 @@ export function createOnboardingAdapter(lease:OnboardingLease,createRequestId:()
   }
   return Object.freeze({
     loadCompanyPage:companyPage,
+    confirmedCompanyRequestId:()=>companyConfirmed?companyRequest:null,
     hasUnconfirmedCompanyRequest:()=>companyRequest!==null&&!companyConfirmed,
     companyRequestRejected:()=>companyRejected,
     beginCompanyRequest(){

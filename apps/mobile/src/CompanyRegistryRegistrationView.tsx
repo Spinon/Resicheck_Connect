@@ -1,5 +1,5 @@
 import {formatRegistrationIdentifier} from './registration-identifiers.ts';
-import React,{useRef,useState,useSyncExternalStore} from 'react';
+import React,{useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import type {createConnectedCompanyRegistry} from './connected-company-registry.ts';
 import {PendingRegistrationHostView} from './PendingRegistrationHostView.tsx';
@@ -10,7 +10,7 @@ import {CompanyRegistryCheckView} from './CompanyRegistryCheckView.tsx';
 const openRegistryPanels=new WeakMap<object,string>();
 /** Candidate composition reuses existing registration screens and gives this
  * check its own scrollable panel. The protected owner drives app lifecycle.
- * No production entry imports this wrapper. Selection itself makes no I/O. */
+ * Selection reads status. Explicit submission also requests the check. */
 export function CompanyRegistryRegistrationView({app,onContest,onBack,onOpenCompanies,restoreSession}:{app:ReturnType<typeof createConnectedCompanyRegistry>;onContest?:(requestId:string)=>void;onBack?:()=>void;onOpenCompanies?:()=>void;restoreSession?:React.ComponentProps<typeof PendingRegistrationHostView>['restoreSession']}){
  const view=useSyncExternalStore(app.registry.subscribe,app.registry.snapshot,app.registry.snapshot);
  const registration=useSyncExternalStore(app.registration.subscribe,app.registration.snapshot,app.registration.snapshot);
@@ -18,7 +18,27 @@ export function CompanyRegistryRegistrationView({app,onContest,onBack,onOpenComp
  const [review,setReview]=useState<{scope:string;requestId:string;controller:NonNullable<typeof view.controller>}|null>(null);
  const reviewOwner=useRef(review);reviewOwner.current=review;
  const closeReview=()=>{reviewOwner.current=null;setReview(null);};
+ // Open the blank form only on first entry from the signed-in company menu.
+ // A previous or uncertain submission must still land on its status.
+ const visited=useRef<string|null>(null);
+ useEffect(()=>{
+  if(!onOpenCompanies||!view.enabled||registration.busy||visited.current===registration.scopeKey)return;
+  visited.current=registration.scopeKey;
+  const bound=app.registration.bind();
+  if(registration.stage==='status'&&registration.profile?.kind==='profile'&&
+     !registration.notice&&!registration.accessReloadRequired&&!registration.companies.length&&
+     !registration.nextCompanyCursor&&!bound.companySubmissionRejected&&!bound.companySubmissionUncertain)
+    bound.onStage('company');
+ },[app,registration,view.enabled,onOpenCompanies]);
  const available=registration.stage==='status'&&view.enabled&&view.requests.length>0;
+ function openRequest(id:string,submitted=false){
+  const live=app.registration.snapshot(),index=live.companyRequestIds.indexOf(id);
+  if(live.scopeKey!==registration.scopeKey||live.stage!=='status'||live.busy||live.accessReloadRequired||
+    live.companies[index]?.state!=='pending'||live.companies[index]?.representation!=='unconfirmed')return;
+  if(submitted?app.registry.checkSubmitted(id):app.registry.select(id)){
+    openRegistryPanels.set(app,live.scopeKey);setOpenScope(live.scopeKey);
+  }
+ }
  const selectedRequest=view.controller?.snapshot().requestId;
  const selectedCompany=view.requests.find(row=>row.requestId===selectedRequest);
  const reviewing=review&&available&&openScope===registration.scopeKey&&review.scope===registration.scopeKey&&view.controller===review.controller&&review.controller.current()&&view.requests.some(row=>row.requestId===review.requestId)?registration.companies[registration.companyRequestIds.indexOf(review.requestId)]:null;
@@ -41,14 +61,15 @@ export function CompanyRegistryRegistrationView({app,onContest,onBack,onOpenComp
   {canWithdrawReview()&&<Button label="Retirar pedido para corrigir" onPress={()=>{if(canWithdrawReview()){app.registration.bind().onChooseCompanyWithdrawal?.(review.requestId);closeReview();openRegistryPanels.delete(app);setOpenScope(null);}}}/>}
  </ScrollView>;
  if(available&&openScope===registration.scopeKey)return <ScrollView style={s.page} contentContainerStyle={s.panel}>
-  <Button label="Voltar ao cadastro" onPress={()=>{openRegistryPanels.delete(app);setOpenScope(null);}}/>
-  <Text accessibilityRole="header" style={s.title}>Consulta da empresa</Text>
+  <Text accessibilityRole="header" style={s.title}>Conferência do CNPJ</Text>
   {!view.controller&&<Text style={s.text}>Escolha a empresa do seu cadastro para consultar o CNPJ.</Text>}
-  {view.requests.map(row=><Button key={row.requestId} label={row.name} selected={row.requestId===selectedRequest} onPress={()=>{app.registry.select(row.requestId);}}/>)}
-  {selectedCompany&&<Text accessibilityLiveRegion="polite" style={s.context}>Consulta de {selectedCompany.name}</Text>}
+  {selectedCompany&&<Text accessibilityLiveRegion="polite" style={s.context}>{selectedCompany.name}</Text>}
   {view.controller&&<CompanyRegistryCheckView controller={view.controller} onCorrect={openReview} onReview={openReview} onOpenCompanies={onOpenCompanies?openCompanies:undefined} onContest={onContest?()=>{const current=view.controller;if(current?.current())onContest(current.snapshot().requestId);}:undefined}/>}
+  {view.requests.length>1&&view.controller&&<Text style={s.label}>Outras solicitações</Text>}
+  {view.requests.filter(row=>row!==selectedCompany).map(row=><Button key={row.requestId} label={row.name} selected={row.requestId===selectedRequest} onPress={()=>{app.registry.select(row.requestId);}}/>)}
+  <Button label="Voltar ao cadastro" onPress={()=>{openRegistryPanels.delete(app);setOpenScope(null);}}/>
  </ScrollView>;
- return <View style={s.page}>{onBack&&<View style={s.footer}><Button label="Voltar ao perfil" onPress={onBack}/></View>}<PendingRegistrationHostView host={app.registration} onCompanyPreview={app.previewCompany} connectedPending companyRegistryCorrections={app.companyRegistryCorrectionsEnabled===true} companyRegistryRequestIds={view.enabled?view.requests.map(row=>row.requestId):undefined} restoreSession={restoreSession}/>{available&&<View style={s.footer}><Button label="Consultar CNPJ da empresa" onPress={()=>{const live=app.registration.snapshot();if(live.stage==='status'&&live.scopeKey===registration.scopeKey&&app.registry.snapshot().enabled){openRegistryPanels.set(app,registration.scopeKey);setOpenScope(registration.scopeKey);}}}/></View>}</View>;
+ return <View style={s.page}>{onBack&&<View style={s.footer}><Button label="Voltar ao perfil" onPress={onBack}/></View>}<PendingRegistrationHostView host={app.registration} onSubmitted={view.enabled?id=>openRequest(id,true):undefined} onContinueCompany={view.enabled?id=>openRequest(id):undefined} onCompanyPreview={app.previewCompany} connectedPending companyRegistryCorrections={app.companyRegistryCorrectionsEnabled===true} companyRegistryRequestIds={view.enabled?view.requests.map(row=>row.requestId):undefined} restoreSession={restoreSession}/>{available&&<View style={s.footer}><Button label="Consultar CNPJ da empresa" onPress={()=>{const live=app.registration.snapshot();if(live.stage==='status'&&live.scopeKey===registration.scopeKey&&app.registry.snapshot().enabled){openRegistryPanels.set(app,registration.scopeKey);setOpenScope(registration.scopeKey);}}}/></View>}</View>;
 }
 function Button({label,onPress,selected=false}:{label:string;onPress:()=>void;selected?:boolean}){return <Pressable accessibilityRole="button" accessibilityLabel={selected?label+' — selecionada':label} onPress={onPress} style={[s.choose,selected&&s.selected]}><Text style={s.text}>{label}</Text></Pressable>;}
 const s=StyleSheet.create({page:{flex:1,backgroundColor:'#F5F8F5'},panel:{padding:20,gap:16,paddingBottom:32},footer:{padding:16},summary:{padding:18,gap:8,borderRadius:12,backgroundColor:'#FFFFFF',borderWidth:1,borderColor:'#DCE8DE'},label:{fontSize:14,lineHeight:20,fontWeight:'600',color:'#52675A'},choose:{minHeight:48,padding:12,borderRadius:12,justifyContent:'center',backgroundColor:'#FFFFFF',borderWidth:1,borderColor:'#DCE6DF'},selected:{backgroundColor:'#E5F1E9',borderColor:'#185C45'},context:{fontSize:16,lineHeight:24,fontWeight:'600',color:'#18372C'},text:{fontSize:16,lineHeight:24,color:'#185C45'},title:{fontSize:24,lineHeight:32,fontWeight:'700',color:'#18372C'}});

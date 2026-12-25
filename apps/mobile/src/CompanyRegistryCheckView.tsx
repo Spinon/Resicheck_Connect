@@ -14,11 +14,11 @@ export function CompanyRegistryCheckView({controller,onCorrect,onReview,onContes
  const canOpenCompanies=!!onOpenCompanies&&state.state==='approved'&&!state.accessReloadRequired&&!state.uncertain;
  return <View style={s.card}><Text accessibilityRole="header" style={s.title}>{copy.title}</Text>
   <Text accessibilityLiveRegion="polite" style={s.body}>{copy.message}</Text>
-  <Text style={s.notice}>A base consultada é mensal e pode ter até 62 dias. Os dados podem estar desatualizados; esta consulta não confirma titularidade.</Text>
+  <Text style={s.notice}>A base mensal pode ter até 62 dias. A consulta não comprova titularidade.</Text>
   {copy.notice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{copy.notice}</Text>}
   {state.busy&&<View accessibilityState={{busy:true}} style={s.loading}><ActivityIndicator color="#185C45"/><Text style={s.body}>Aguarde a confirmação.</Text></View>}
   {canOpenCompanies?<Button label="Ver minhas empresas" disabled={state.busy} onPress={()=>navigate('companies')}/>:copy.primary&&<Button label={copy.primary.label} disabled={state.busy} onPress={()=>act(copy.primary!.action)}/>}
-  {(canOpenCompanies||copy.primary?.action!=='refresh')&&<Button label="Atualizar situação" disabled={state.busy} onPress={()=>act('refresh')}/>}
+  {(!canOpenCompanies&&copy.primary?.action!=='refresh'&&state.state!=='ready')&&<Button label="Atualizar situação" disabled={state.busy} onPress={()=>act('refresh')}/>}
   {copy.correct&&onCorrect&&<Button label="Conferir dados informados" disabled={state.busy} onPress={()=>navigate('correct')}/>}
   {!copy.correct&&onReview&&<Button label="Ver dados enviados" disabled={state.busy} onPress={()=>navigate('review')}/>}
   {copy.contest&&onContest&&<Button label="Solicitar análise de titularidade" disabled={state.busy} onPress={()=>navigate('contest')}/>}

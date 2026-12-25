@@ -45,7 +45,7 @@ export function createCompanyRegistryBinding({app,enabled=false,createId,now,sch
    stop=app.members.subscribe(check);signal.addEventListener('abort',abort,{once:true});try{const c=schedule(()=>finish(false),timeoutMs);if(done)c();else cancel=c;}catch{finish(false);}check();
   });
  }
- function select(requestId:string){
+ function select(requestId:string,submit=false){
   sync();if(closed||!enabled||!foreground)return false;const state=read(),bound=state?.lease;
   if(!state||!bound||!view.requests.some(r=>r.requestId===requestId)||typeof bound.companyRegistry!=='function')return false;
   if(selected?.lease===bound&&selected.requestId===requestId)return true;
@@ -69,11 +69,12 @@ export function createCompanyRegistryBinding({app,enabled=false,createId,now,sch
    }catch{return false;}finally{if(ownedReload===captured)ownedReload=null;sync();}
   }});
   selected=Object.freeze({lease:bound,scope:key,requestId,controller});sync();
-  // Selection reads the owned projection once; never queue or finalize a lookup.
-  void controller.refresh();return true;
+  // Only the explicit submit-and-check action queues a lookup. Reopening just reads.
+  if(submit)void controller.requestCheck();else void controller.refresh();return true;
  }
  const stopAuth=enabled?app.auth.subscribe(sync):()=>{},stopRegistration=enabled?app.registration.subscribe(sync):()=>{};sync();
- return Object.freeze({snapshot:()=>view,subscribe:(f:()=>void)=>{listeners.add(f);return()=>{listeners.delete(f);};},select,
+ return Object.freeze({snapshot:()=>view,subscribe:(f:()=>void)=>{listeners.add(f);return()=>{listeners.delete(f);};},select:(id:string)=>select(id),
+  checkSubmitted:(id:string)=>select(id,true),
   suspend(){if(closed)return;foreground=false;selected?.controller.suspend();},
   resume(){if(closed)return;foreground=true;sync();selected?.controller.resume();},
   close(){if(closed)return;closed=true;foreground=false;stopAuth();stopRegistration();const old=selected;selected=null;ownedReload=null;old?.controller.close();view=Object.freeze({enabled,requests:Object.freeze([]),controller:null});emit();listeners.clear();}

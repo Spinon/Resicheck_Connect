@@ -1,5 +1,5 @@
 import {ConnectVersionFooter} from './ConnectBuildInfo.tsx';
-import{createCompanyPreviewDraft,manualPreviewNotice}from'./company-preview-draft.ts';
+import{createCompanyPreviewDraft,manualPreviewNotice,matchesLegalSpelling}from'./company-preview-draft.ts';
 import{canonicalRegistryCnpj}from'../../../packages/access/src/company-registry.ts';
 import type{CompanyPreview}from'../../../packages/chat-client/src/company-preview.ts';
 import {publicAuthError} from '../../../packages/session/src/public-auth-error.ts';
@@ -31,6 +31,8 @@ export type RegistrationScreenProps={
   onProfile:(input:ProfileForm,signal:AbortSignal)=>Promise<void>;
   onCompany:(input:CompanyForm,signal:AbortSignal)=>Promise<void>;
   /** Explicit candidate only; no automatic lookup or submission. */
+  submitAndCheck?:boolean;
+  onContinueCompany?:(id:string)=>void;
   onCompanyPreview?:(cnpj:string,signal:AbortSignal)=>Promise<CompanyPreview>;
   onRefresh:(signal:AbortSignal)=>Promise<void>; onSignOut:()=>void;
   hasMoreCompanies?:boolean;onMoreCompanies?:(signal:AbortSignal)=>Promise<void>;
@@ -39,7 +41,7 @@ export type RegistrationScreenProps={
   onResubmitProfile?:(input:ProfileForm,signal:AbortSignal)=>Promise<void>;onResubmitCompany?:(input:CompanyForm,signal:AbortSignal)=>Promise<void>;
   onWithdrawProfile?:(signal:AbortSignal)=>Promise<void>;onWithdrawCompany?:(signal:AbortSignal)=>Promise<void>;
 };
-const labels={login:'Entrar',signup:'Criar conta',profile:'Seus dados',company:'Solicitar cadastro da empresa',status:'Andamento do cadastro','profile-correction':'Corrigir meus dados','company-correction':'Corrigir dados da empresa','withdraw-profile':'Desistir deste cadastro','withdraw-company':'Desistir da solicitação da empresa'};
+const labels={login:'Entrar',signup:'Criar conta',profile:'Seus dados',company:'Cadastrar empresa',status:'Andamento do cadastro','profile-correction':'Corrigir meus dados','company-correction':'Corrigir dados da empresa','withdraw-profile':'Desistir deste cadastro','withdraw-company':'Desistir da solicitação da empresa'};
 const states={pending:'Em análise',approved:'Aprovado',rejected:'Não aprovado'};
 /** Shared registration screens; the connected assembly supplies admitted Auth ports. */
 export function RegistrationScreens(props:RegistrationScreenProps){return <Fields key={props.scopeKey+':'+props.stage+':'+(props.selectedCompanyRequestId??'')+':'+(props.signupOutcome??'')} {...props}/>;}
@@ -83,9 +85,8 @@ function Fields(props:RegistrationScreenProps){
       const response=await props.onCompanyPreview(captured.cnpj,ac.signal);
       if(!alive.current||ac.signal.aborted||previewRequest.current!==ac)return;
       const applied=previewDraft.current!.apply(captured,response);if(!applied.accepted)return;syncPreviewFields();
-      setPreviewNotice(response.state==='not-found'?'CNPJ não encontrado na fonte consultada. Você pode preencher os dados manualmente.':
-        'Base de '+response.datasetMonth.slice(5)+'/'+response.datasetMonth.slice(0,4)+'. Os dados podem estar desatualizados. '+(applied.fields.length?'Os campos vazios foram preenchidos; suas edições foram mantidas. ':'Seus dados foram mantidos. ')+(response.registrationStatus===2?'':'A situação cadastral consultada não está ativa. ')+
-        'Confira e ajuste antes de enviar. Esta busca não confirma seus poderes de representação.');
+      setPreviewNotice(response.state==='not-found'?'Não encontramos este CNPJ. Confira os dados ou tente novamente.':
+        (response.registrationStatus===2?'Confira os dados':'A empresa não consta como ativa')+' na base de '+response.datasetMonth.slice(5)+'/'+response.datasetMonth.slice(0,4)+'.');
     }catch{if(alive.current&&!ac.signal.aborted&&previewRequest.current===ac)setPreviewNotice(manualPreviewNotice);}
     finally{if(alive.current&&previewRequest.current===ac){previewRequest.current=null;setPreviewBusy(false);}}
   }
@@ -109,6 +110,17 @@ function Fields(props:RegistrationScreenProps){
   const authFeedback=recoverable?'Não foi possível recuperar sua entrada. Confira a conexão e tente novamente.':props.stage==='login'?(admittedNotice===confirmation?'Confirme seu e-mail antes de entrar. Abra o link de confirmação na sua caixa de entrada ou no spam e depois tente novamente.':admittedNotice):null;
   const busy=working||props.loading===true,companies=props.companies??(props.company?[props.company]:[]);
   const current=useRef<AbortController|null>(null);
+  const [showContacts,setShowContacts]=useState<boolean|null>(null);
+  const contacts=showContacts??false;
+  const official=previewDraft.current.officialName();
+  const differentName=!!official&&!matchesLegalSpelling(name,official);
+  const lookup=props.onCompanyPreview&&(props.stage==='company'||props.stage==='company-correction')?canonicalRegistryCnpj(cnpj):null;
+  const invalidCnpj=!canonicalRegistryCnpj(cnpj)&&cnpj.replace(/[^a-z0-9]/gi,'').length>=14;
+  useEffect(()=>{
+    if(!lookup||previewNotice||busy||previewBusy)return;
+    const timer=setTimeout(()=>{void previewCompany();},400);
+    return ()=>clearTimeout(timer);
+  },[lookup,previewNotice,busy,previewBusy]);
   function reveal(field:RegistrationField){
     if(!alive.current||Platform.OS==='web')return;const node=inputs.current[field],scroller=scroll.current,frame=viewport.current;if(!node||!scroller||!frame)return;
     const valid=()=>alive.current&&scroll.current===scroller&&viewport.current===frame&&inputs.current[field]===node&&focusedInput.current===field;
@@ -125,7 +137,7 @@ function Fields(props:RegistrationScreenProps){
     });});}catch{}
   }
   useEffect(()=>{alive.current=true;requestAnimationFrame(()=>{if(alive.current&&!focusedInput.current){scrollOffset.current=0;scroll.current?.scrollTo({y:0,animated:false});}});const show=Keyboard.addListener('keyboardDidShow',()=>{requestAnimationFrame(()=>{if(focusedInput.current)reveal(focusedInput.current);});}),hide=Keyboard.addListener('keyboardDidHide',()=>{if(alive.current)setKeyboardInset(0);});return()=>{alive.current=false;show.remove();hide.remove();previewRequest.current?.abort();previewDraft.current?.cancel();current.current?.abort();current.current=null;};},[]);
-  function invalid(error:{field:RegistrationField;error:string}){setProblem(error);setNotice('');requestAnimationFrame(()=>{if(alive.current){inputs.current[error.field]?.focus();reveal(error.field);}});}
+  function invalid(error:{field:RegistrationField;error:string}){if(error.field==='address'||error.field==='phone')setShowContacts(true);setProblem(error);setNotice('');requestAnimationFrame(()=>{if(alive.current){inputs.current[error.field]?.focus();reveal(error.field);}});}
   async function submit(){
     setPasswordVisible(false);
     if(current.current||previewRequest.current||busy||recoveryNeeded||(props.stage==='signup'&&props.signupOutcome))return;
@@ -136,7 +148,10 @@ function Fields(props:RegistrationScreenProps){
     }else if(props.stage==='profile'||props.stage==='profile-correction'){
       const result=props.stage==='profile'?validateEmailProfile(name):validateProfile({name,cpf});if(!result.ok){invalid(result);return;}const handler=props.stage==='profile-correction'?props.onResubmitProfile:props.onProfile;action=s=>handler?handler(result.value,s):Promise.reject(Error('Registration unavailable'));
     }else if(props.stage==='company'||props.stage==='company-correction'){
-      const result=validateCompany({name,tradeName,cnpj,address,phone});if(!result.ok){invalid(result);return;}const handler=props.stage==='company-correction'?props.onResubmitCompany:props.onCompany;action=s=>handler?handler(result.value,s):Promise.reject(Error('Registration unavailable'));
+      if(!canonicalRegistryCnpj(cnpj)){invalid({field:'cnpj',error:'Confira as 14 posições do CNPJ, incluindo os dois números finais.'});return;}
+      if(lookup&&!previewNotice){await previewCompany();return;}
+      if(differentName){invalid({field:'name',error:'Confira a razão social encontrada para esse CNPJ.'});return;}
+      const result=validateCompany({name:official??name,tradeName,cnpj,address,phone});if(!result.ok){invalid(result);return;}const handler=props.stage==='company-correction'?props.onResubmitCompany:props.onCompany;action=s=>handler?handler(result.value,s):Promise.reject(Error('Registration unavailable'));
     }else if(props.stage==='withdraw-profile')action=s=>props.onWithdrawProfile?props.onWithdrawProfile(s):Promise.reject(Error('Registration unavailable'));
     else if(props.stage==='withdraw-company')action=s=>props.onWithdrawCompany?props.onWithdrawCompany(s):Promise.reject(Error('Registration unavailable'));
     else action=props.onRefresh;
@@ -172,16 +187,17 @@ function Fields(props:RegistrationScreenProps){
   const [showHistory,setShowHistory]=useState(false);
   const hasCurrentCompany=companies.some(company=>company.state!=='rejected');
   const companyRow=(company:CompanyStatus,index:number)=><View key={props.companyRequestIds?.[index]??index} style={s.card}><Text style={s.label}>{company.name}</Text><Text style={s.body}>Solicitação da empresa: {states[company.state]}</Text><Text style={s.body}>Representação: {company.representation==='confirmed'?'Confirmada':company.representation==='disputed'?'Requer análise':'Ainda não confirmada'}</Text>
-        {props.connectedPending&&company.state==='pending'&&<View testID="company-pending-next-step" accessibilityLiveRegion="polite" style={s.pendingNextStep}><Text style={s.label}>Solicitação da empresa recebida</Text><Text style={s.body}>A solicitação está pendente. Não é necessário cadastrar novamente.</Text>{props.companyRequestIds?.[index]&&props.companyRegistryRequestIds?.includes(props.companyRequestIds[index]!)?<><Text style={s.body}>Use Consultar CNPJ da empresa para conferir os dados. Depois, confirme a conclusão do cadastro.</Text><Text style={s.body}>Se a consulta não puder ser concluída, seu pedido continua salvo para acompanhar mais tarde.</Text></>:<><Text style={s.body}>A liberação de novos cadastros ainda não está disponível nesta versão de teste.</Text><Text style={s.body}>Para testar vínculos e chat, use a conta de teste disponibilizada.</Text><Text style={s.body}>Atualizar andamento consulta o estado salvo. Você pode sair e entrar depois para acompanhar esta mesma solicitação.</Text><Text style={s.body}>O chat depende de cadastro, empresa e vínculo autorizados. O recebimento desta solicitação ainda não libera esse acesso.</Text></>}</View>}
+        {props.connectedPending&&company.state==='pending'&&<View testID="company-pending-next-step" accessibilityLiveRegion="polite" style={s.pendingNextStep}>{props.companyRequestIds?.[index]&&props.companyRegistryRequestIds?.includes(props.companyRequestIds[index]!)?<><Text style={s.body}>Pedido salvo. Continue a conferência sem cadastrar de novo.</Text>{props.onContinueCompany&&company.representation==='unconfirmed'&&button('Continuar cadastro de '+company.name,()=>props.onContinueCompany!(props.companyRequestIds![index]!),false)}</>:<><Text style={s.body}>A liberação de novos cadastros ainda não está disponível nesta versão de teste.</Text><Text style={s.body}>Para testar vínculos e chat, use a conta de teste disponibilizada.</Text><Text style={s.body}>Atualizar andamento consulta o estado salvo. Você pode sair e entrar depois para acompanhar esta mesma solicitação.</Text><Text style={s.body}>O chat depende de cadastro, empresa e vínculo autorizados. O recebimento desta solicitação ainda não libera esse acesso.</Text></>}</View>}
         {company.state==='rejected'&&company.representation==='unconfirmed'&&props.onChooseCompanyCorrection&&props.companyRequestIds?.[index]&&props.profile?.kind==='profile'&&props.profile.state!=='rejected'&&props.profile.identity!=='disputed'&&button('Corrigir dados de '+company.name,()=>props.onChooseCompanyCorrection!(props.companyRequestIds![index]!),true)}
         {company.state==='pending'&&company.representation==='unconfirmed'&&props.onChooseCompanyWithdrawal&&props.companyRequestIds?.[index]&&props.profile?.kind==='profile'&&props.profile.state!=='rejected'&&props.profile.identity!=='disputed'&&button('Desistir da solicitação de '+company.name,()=>props.onChooseCompanyWithdrawal!(props.companyRequestIds![index]!),true)}
       </View>;
-  return <KeyboardAvoidingView testID={'registration-'+props.scopeKey} style={s.page} behavior={Platform.OS==='ios'?'padding':undefined}><View ref={viewport} collapsable={false} style={s.page}><ScrollView ref={scroll} contentOffset={{x:0,y:0}} contentContainerStyle={[s.content,{paddingBottom:40+keyboardInset}]} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={event=>{scrollOffset.current=event.nativeEvent.contentOffset.y;}} onContentSizeChange={()=>{if(Platform.OS!=='web'&&Keyboard.metrics()&&focusedInput.current)requestAnimationFrame(()=>{if(focusedInput.current)reveal(focusedInput.current);});}}>
-    <View style={[s.brandBlock,{flexDirection:'row',alignItems:'center',gap:8}]}>
+  const companyForm=props.stage==='company'||props.stage==='company-correction';
+  return <KeyboardAvoidingView testID={'registration-'+props.scopeKey} style={s.page} behavior={Platform.OS==='ios'?'padding':undefined}><View ref={viewport} collapsable={false} style={s.page}><ScrollView ref={scroll} contentOffset={{x:0,y:0}} contentContainerStyle={[s.content,companyForm&&{gap:10,paddingTop:16},{paddingBottom:40+keyboardInset}]} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={event=>{scrollOffset.current=event.nativeEvent.contentOffset.y;}} onContentSizeChange={()=>{if(Platform.OS!=='web'&&Keyboard.metrics()&&focusedInput.current)requestAnimationFrame(()=>{if(focusedInput.current)reveal(focusedInput.current);});}}>
+    {!companyForm&&<View style={[s.brandBlock,{flexDirection:'row',alignItems:'center',gap:8}]}>
       <Image source={require('../assets/resicheck-icon-round.png')} accessible={false} style={{width:48,height:48}}/>
       <View style={{flex:1}}><Text style={s.brand}>ResiCheck Connect</Text><Text style={s.slogan}>Empresas ao seu alcance.</Text></View>
-    </View>
-    <Text accessibilityRole="header" style={s.title}>{labels[props.stage]}</Text>{props.stage==='login'&&<Text style={s.intro}>Entre para conversar com suas empresas.</Text>}{props.stage==='signup'&&!props.signupOutcome&&<Text style={s.intro}>Crie sua conta para começar seu cadastro.</Text>}
+    </View>}
+    {!(companyForm&&Platform.OS==='web'&&props.submitAndCheck)&&<Text accessibilityRole="header" style={s.title}>{labels[props.stage]}</Text>}{props.stage==='login'&&<Text style={s.intro}>Entre para conversar com suas empresas.</Text>}{props.stage==='signup'&&!props.signupOutcome&&<Text style={s.intro}>Crie sua conta para começar seu cadastro.</Text>}
     {props.stage==='signup'&&props.signupOutcome&&<>
       <Text testID="signup-receipt" accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>{props.signupOutcome==='submitted'?'Solicitação recebida. Se necessário, confirme seu e-mail e depois entre.':'Não foi possível confirmar o resultado. A solicitação pode ter sido recebida. Confira o e-mail ou tente entrar antes de enviar novamente.'}</Text>
       {button('Ir para entrar',()=>props.onStage('login'),true)}
@@ -209,25 +225,28 @@ function Fields(props:RegistrationScreenProps){
       {props.stage==='profile-correction'&&button('Voltar sem enviar',()=>props.onStage('status'),true)}
     </>}
     {(props.stage==='company'||props.stage==='company-correction')&&<>
-      <Text style={s.body}>A solicitação não ativa a empresa nem confirma seus poderes de representação.</Text>
-      {props.stage==='company'&&companies.some(company=>company.state==='rejected')&&<Text style={s.body}>Para reapresentar um CNPJ anterior, volte ao andamento e abra o histórico de solicitações encerradas.</Text>}
-      {!props.onCompanyPreview&&field('name','Razão social',name,v=>editCompany('name',v),'cnpj')}
-      {field('cnpj','CNPJ',cnpjInput.text,v=>editCompany('cnpj',v),props.onCompanyPreview?'name':'tradeName',{autoCapitalize:'characters',autoComplete:'off',
+      <Text style={s.body}>{props.onCompanyPreview?'Digite ou cole o CNPJ. Vamos buscar a razão social para você.':'Digite o CNPJ e a razão social da empresa.'}</Text>
+      {field('cnpj','CNPJ',cnpjInput.text,v=>editCompany('cnpj',v),'name',{autoCapitalize:'characters',autoComplete:'off',placeholder:'00.000.000/0000-00',
         ...(Platform.OS==='android'?{}:{selection:cnpjInput.selection,onPressIn:cnpjInput.beginSelection,onSelectionChange:event=>cnpjInput.select(event.nativeEvent.selection)})})}
-      {props.onCompanyPreview&&<>
-        {button('Buscar dados do CNPJ',()=>{void previewCompany();},true,false,previewBusy||!canonicalRegistryCnpj(cnpj))}
-        {previewBusy&&<View accessibilityRole="progressbar" accessibilityLabel="Buscando dados do CNPJ" accessibilityState={{busy:true}}><ActivityIndicator color="#185C45"/></View>}
-        {!!previewNotice&&<Text testID="company-preview-notice" accessibilityLiveRegion="polite" style={s.notice}>{previewNotice}</Text>}
-        {previewNotice===manualPreviewNotice&&button('Revisar razão social',()=>{
-          inputs.current.name?.focus();reveal('name');
-        },true)}
-        {field('name','Razão social',name,v=>editCompany('name',v),'tradeName')}
-        <Text style={s.body}>Revise os campos antes de confirmar. A busca não envia uma solicitação. Os dados serão enviados somente ao tocar em Enviar solicitação.</Text>
+      {previewBusy&&<View accessibilityRole="progressbar" accessibilityLabel="Buscando dados do CNPJ" accessibilityState={{busy:true}}><ActivityIndicator color="#185C45"/><Text style={s.body}>Buscando dados do CNPJ…</Text></View>}
+      {invalidCnpj&&!problem&&<Text accessibilityRole="alert" style={s.fieldError}>Confira o CNPJ. Os números finais não conferem.</Text>}
+      {!!previewNotice&&<Text testID="company-preview-notice" accessibilityLiveRegion="polite" style={official?s.body:s.notice}>{previewNotice}</Text>}
+      {previewNotice&&!official&&props.onCompanyPreview?button('Buscar novamente',()=>{void previewCompany();},true,false,previewBusy):null}
+      {field('name','Razão social',name,v=>editCompany('name',v),'tradeName',{placeholder:'Nome oficial da empresa'})}
+      {differentName&&<>
+        <Text accessibilityLiveRegion="polite" style={s.notice}>O nome encontrado para esse CNPJ é {official}. Confira o número ou use esse nome.</Text>
+        {button('Usar razão social do CNPJ',()=>{editCompany('name',official!);setProblem(null);},true)}
       </>}
-      {field('tradeName','Nome fantasia (opcional)',tradeName,setTradeName,'address',{maxLength:160})}
-      <Text style={s.body}>É o nome que aparece nas conversas e na busca. Se ficar vazio, usamos a razão social.</Text>
-      {field('address','Endereço (opcional)',address,v=>editCompany('address',v),'phone')}{field('phone','Telefone (opcional)',phone,v=>editCompany('phone',v),null,{keyboardType:'phone-pad'})}
-      {button(props.stage==='company-correction'?'Reenviar solicitação':'Enviar solicitação',()=>{void submit();},false,false,recoveryNeeded||previewBusy)}
+      {official&&!differentName&&name!==official&&<Text accessibilityLiveRegion="polite" style={s.body}>Vamos usar a grafia do cadastro oficial: {official}</Text>}
+      {field('tradeName','Nome fantasia (opcional)',tradeName,setTradeName,contacts?'address':null,{maxLength:160,placeholder:'Nome que aparece nas conversas'})}
+      {!contacts&&!!(address||phone)&&<Text style={s.body}>{[address,phone].filter(Boolean).join(' · ')}</Text>}
+      {button(contacts?'Ocultar endereço e telefone':(address||phone)?'Editar endereço e telefone':'Adicionar endereço e telefone (opcional)',()=>setShowContacts(!contacts),true)}
+      {contacts&&<>
+        {field('address','Endereço (opcional)',address,v=>editCompany('address',v),'phone')}
+        {field('phone','Telefone (opcional)',phone,v=>editCompany('phone',v),null,{keyboardType:'phone-pad'})}
+      </>}
+      {props.stage==='company'&&companies.some(company=>company.state==='rejected')&&<Text style={s.body}>Já fez um pedido com este CNPJ? Volte e abra o histórico para corrigir o pedido anterior.</Text>}
+      {button(props.submitAndCheck?'Enviar e conferir CNPJ':props.stage==='company-correction'?'Reenviar solicitação':'Enviar solicitação',()=>{void submit();},false,false,recoveryNeeded||previewBusy||differentName)}
       {button('Voltar sem enviar',()=>props.onStage('status'),true)}
     </>}
     {(props.stage==='withdraw-profile'||props.stage==='withdraw-company')&&<>
@@ -255,14 +274,14 @@ function Fields(props:RegistrationScreenProps){
         {showHistory&&companies.map((company,index)=>company.state==='rejected'?companyRow(company,index):null)}
       </>}
       {props.hasMoreCompanies&&button('Carregar mais empresas',()=>{void moreCompanies();},true,false,!!props.loading)}
-      <Text style={s.body}>Esta prévia acompanha solicitações. O acesso ao chat exige vínculos e permissões próprios.</Text>
+      <Text style={s.body}>Para acessar as conversas, abra Empresas e confira seus vínculos.</Text>
       {button('Atualizar andamento',()=>{void submit();})}
     </>}
     {busy&&<ActivityIndicator accessibilityLabel="Aguarde, estamos salvando" color="#185C45"/>}
     {props.statusNotice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{props.statusNotice==='loading'?'Consultando seu andamento.':'Não foi possível consultar seu andamento. Tente atualizar.'}</Text>}
     {!!notice&&<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
     {recoveryNeeded&&<><Text style={s.body}>Confira o andamento antes de reenviar.</Text>{button('Consultar andamento',()=>{void checkStatus();},true)}</>}
-    {props.stage!=='login'&&props.stage!=='signup'&&button('Sair',leave,true,true)}
+    {!companyForm&&props.stage!=='login'&&props.stage!=='signup'&&button('Sair',leave,true,true)}
     <Text style={s.test}>{props.connectedPending?'Versão de testes • use somente dados fictícios.':'Prévia isolada • use somente dados fictícios. Sem conexão ao servidor.'}</Text>
   </ScrollView></View></KeyboardAvoidingView>;
 }
