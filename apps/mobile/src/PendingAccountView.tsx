@@ -33,9 +33,9 @@ export function PendingAccountView({user,store,signOut,children,onPlatformAdmin}
        <ReturnConfirmationSetting user={user} store={store}/>
        <SettingsRow label="O que mudou" detail="Novidades por versão" icon="file" onPress={()=>setPage('changes')}/>
      </>:<>
-       <View style={s.status}><ConnectIcon name="clock" size={17} color={c.amber}/><Text style={s.statusText}>Aprovação necessária</Text></View>
-       <Text style={s.body}>O convite fica disponível após a aprovação do seu cadastro pessoal. Em Meu cadastro, confira os dados solicitados e use Atualizar andamento.</Text>
-       <Text style={s.body}>Após a aprovação, abra Empresas e toque em Tenho um convite ou use o link da empresa. Desistir de cadastrar uma empresa preserva seu cadastro pessoal.</Text>
+       <View style={s.status}><ConnectIcon name="clock" size={17} color={c.amber}/><Text style={s.statusText}>Acesso ao vínculo indisponível</Text></View>
+       <Text style={s.body}>Em Meu cadastro, toque em Atualizar andamento. Se o acesso continuar indisponível, fale com a equipe do Connect.</Text>
+       <Text style={s.body}>Quando a conta estiver ativa, abra Empresas e toque em Tenho um convite ou use o link da empresa.</Text>
      </>}
      <MenuBack label="Voltar ao meu cadastro" onPress={()=>setPage('registration')}/>
      {page==='settings'&&<ConnectVersionFooter/>}
