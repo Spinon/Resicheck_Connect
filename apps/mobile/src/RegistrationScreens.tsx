@@ -41,7 +41,10 @@ export type RegistrationScreenProps={
   onResubmitProfile?:(input:ProfileForm,signal:AbortSignal)=>Promise<void>;onResubmitCompany?:(input:CompanyForm,signal:AbortSignal)=>Promise<void>;
   onWithdrawProfile?:(signal:AbortSignal)=>Promise<void>;onWithdrawCompany?:(signal:AbortSignal)=>Promise<void>;
 };
-const signupReceipt='Solicitação recebida. Se a conta é nova, procure a confirmação na caixa de entrada ou no spam. Se já confirmou o e-mail, não será enviada outra mensagem. Entre com a senha que já usava.';
+// The public receipt must not reveal whether this email already has an account.
+const signupSteps='Conta nova? Confira a caixa de entrada e o spam. Se nada chegar, confira se digitou o endereço certo antes de tentar de novo.\n\nJá confirmou o e-mail? Não será enviada outra confirmação. Entre com a senha que já usava. Esqueceu a senha? Confira as senhas salvas no aparelho ou fale com quem coordena o teste.';
+const signupReceipt='Solicitação recebida. '+signupSteps;
+const signupUncertain='Não foi possível confirmar o resultado. Antes de tentar de novo, confira seu e-mail ou tente entrar.\n\n'+signupSteps;
 
 const labels={login:'Entrar',signup:'Criar conta',profile:'Seus dados',company:'Cadastrar empresa',status:'Andamento do cadastro','profile-correction':'Corrigir meus dados','company-correction':'Corrigir dados da empresa','withdraw-profile':'Desistir deste cadastro','withdraw-company':'Desistir da solicitação da empresa'};
 const states={pending:'Em análise',approved:'Aprovado',rejected:'Não aprovado'};
@@ -162,7 +165,7 @@ function Fields(props:RegistrationScreenProps){
       await action(controller.signal);if(current.current!==controller||controller.signal.aborted)return;
       setPassword('');setPasswordVisible(false);cpfInput.clear();cnpjInput.clear();
       setNotice(props.stage==='signup'?signupReceipt:props.stage==='status'?'Andamento atualizado.':props.connectedPending?'Solicitação pendente recebida. Consulte o andamento.':'Etapa recebida no teste. Confira o andamento.');
-    }catch{if(current.current===controller&&!controller.signal.aborted){setNotice(props.stage==='login'?'Não foi possível entrar. Confira e-mail, senha e confirmação do e-mail.':props.stage==='signup'?'Não foi possível solicitar sua conta. Tente novamente mais tarde.':'Não foi possível confirmar esta etapa. Consulte o andamento antes de tentar enviar novamente.');setRecoveryNeeded(props.stage==='profile'||props.stage==='company'||props.stage==='profile-correction'||props.stage==='company-correction'||props.stage==='withdraw-profile'||props.stage==='withdraw-company');}}
+    }catch{if(current.current===controller&&!controller.signal.aborted){setNotice(props.stage==='login'?'Não foi possível entrar. Confira e-mail, senha e confirmação do e-mail.':props.stage==='signup'?signupUncertain:'Não foi possível confirmar esta etapa. Consulte o andamento antes de tentar enviar novamente.');setRecoveryNeeded(props.stage==='profile'||props.stage==='company'||props.stage==='profile-correction'||props.stage==='company-correction'||props.stage==='withdraw-profile'||props.stage==='withdraw-company');}}
     finally{if(current.current===controller){current.current=null;setBusy(false);}}
   }
   async function checkStatus(){
@@ -206,7 +209,7 @@ function Fields(props:RegistrationScreenProps){
     </View>}
     {!(companyForm&&Platform.OS==='web'&&props.submitAndCheck)&&<Text accessibilityRole="header" style={s.title}>{labels[props.stage]}</Text>}{props.stage==='login'&&<Text style={s.intro}>Entre para conversar com suas empresas.</Text>}{props.stage==='signup'&&!props.signupOutcome&&<Text style={s.intro}>Use seu e-mail pessoal. Se já criou uma conta, toque em Já tenho conta.</Text>}
     {props.stage==='signup'&&props.signupOutcome&&<>
-      <Text testID="signup-receipt" accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>{props.signupOutcome==='submitted'?signupReceipt:'Não foi possível confirmar o resultado. A solicitação pode ter sido recebida. Confira o e-mail ou tente entrar antes de enviar novamente.'}</Text>
+      <Text testID="signup-receipt" accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>{props.signupOutcome==='submitted'?signupReceipt:signupUncertain}</Text>
       {button('Ir para entrar',()=>props.onStage('login'),true)}
       {props.onRestartSignup&&button('Nova solicitação',props.onRestartSignup,true)}
     </>}
