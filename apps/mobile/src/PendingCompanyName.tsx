@@ -5,7 +5,7 @@ import {canonicalRegistryCnpj} from '../../../packages/access/src/company-regist
 import type {createConnectedCompanyRegistry} from './connected-company-registry.ts';
 
 type App=ReturnType<typeof createConnectedCompanyRegistry>;
-type Review={kind:'read'|'none'|'retry'|'uncertain'}|{kind:'offer'|'saving';name:string};
+type Review={kind:'read'|'none'|'retry'|'retryName'|'uncertain'}|{kind:'offer'|'saving';name:string};
 type Props={app:App;request:string;previous:string;children:React.ReactNode};
 
 // A saved mismatch is a hint for the applicant. The proof and the final
@@ -29,6 +29,7 @@ export function PendingCompanyName({app,request,previous,children}:Props){
   if(!owner||!current()){setReview({kind:'none'});return;}
   const rpc=(p_name:string|null)=>owner.onboarding({name:'review_pending_company_name_v1',
    params:{p_request:request,p_previous:previous,p_name}},signal);
+  let mismatch=false;
   setReview({kind:'read'});
   void (async()=>{
    const hint=await rpc(null);
@@ -38,6 +39,7 @@ export function PendingCompanyName({app,request,previous,children}:Props){
    if(hint.data.review!==true||!('cnpj' in hint.data))throw Error();
    const cnpj=canonicalRegistryCnpj(hint.data.cnpj);
    if(!cnpj||cnpj!==hint.data.cnpj)throw Error();
+   mismatch=true;
    const source=await owner.onboarding({name:'preview_company_registry_data_v1',params:{p_cnpj:cnpj}},signal);
    if(!current())return;
    if(source.error)throw Error();
@@ -64,13 +66,19 @@ export function PendingCompanyName({app,request,previous,children}:Props){
     }catch{if(current())setReview({kind:'uncertain'});}
    };
    setReview({kind:'offer',name});
-  })().catch(()=>{if(current())setReview({kind:'retry'});});
+  })().catch(()=>{if(current())setReview({kind:mismatch?'retryName':'retry'});});
   return ()=>{ac.abort();save.current=null;};
  },[app,request,previous,attempt]);
  if(review.kind==='none')return <>{children}</>;
  if(review.kind==='read')return <View><ActivityIndicator/><Text>Conferindo pedido salvo…</Text></View>;
  if(review.kind==='uncertain')return <Text accessibilityRole="alert">Não foi possível confirmar a correção. Volte ao cadastro e atualize o andamento antes de continuar.</Text>;
- if(review.kind==='retry')return <><Text>Não foi possível consultar a razão social agora. O pedido continua salvo.</Text>
+ if(review.kind==='retryName')return <View style={{gap:12}}>
+  <Text accessibilityRole="header" style={{fontSize:20,fontWeight:'700'}}>Corrigir razão social</Text>
+  <Text accessibilityLiveRegion="polite">O nome enviado não conferiu com o CNPJ. Seu pedido está salvo e a empresa ainda não está ativa.</Text>
+  <Text>Não conseguimos buscar o nome oficial agora. Tente de novo aqui, sem criar outro pedido.</Text>
+  <Action label="Buscar razão social novamente" run={()=>retry(n=>n+1)}/>
+ </View>;
+ if(review.kind==='retry')return <><Text>Não foi possível conferir o andamento agora. Seu pedido continua salvo.</Text>
   <Action label="Buscar razão social novamente" run={()=>retry(n=>n+1)}/>{children}</>;
  if(!('name' in review))return null;
  return <View style={{gap:12}}>
