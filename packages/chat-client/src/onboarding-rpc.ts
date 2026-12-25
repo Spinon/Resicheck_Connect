@@ -1,5 +1,6 @@
 import{companyPreviewBody}from'./company-preview.ts';
 export type OnboardingCommand = Readonly<
+  | {name:'review_pending_company_name_v1';params:Readonly<{p_request:string;p_previous:string;p_name:string|null}>}
   | {name:'preview_company_registry_data_v1';params:Readonly<{p_cnpj:string}>}
   | {name:'register_profile';params:Readonly<{p_request:string;p_name:string;p_cpf:string}>}
   | {name:'request_company';params:Readonly<{p_request:string;p_name:string;p_trade_name?:string;p_cnpj:string;p_address:string;p_phone:string}>}
@@ -21,6 +22,12 @@ export function onboardingPayload(command:OnboardingCommand):Readonly<{name:Onbo
   // a mutable getter must not replace an allowlisted endpoint or checked value.
   const name=command.name;
   switch(name){
+    case 'review_pending_company_name_v1':{
+      const p=command.params;if(!p||Reflect.ownKeys(p).length!==3||!['p_request','p_previous','p_name'].every(k=>Object.hasOwn(p,k)))return fail();
+      const {p_request,p_previous,p_name}=p;
+      if(!uuid(p_request)||!text(p_previous,160)||!p_previous.trim()||p_name!==null&&(!text(p_name,160)||!p_name.trim()||p_name===p_previous))return fail();
+      return Object.freeze({name,body:JSON.stringify({p_request,p_previous,p_name})});
+    }
     case 'preview_company_registry_data_v1':{
       const p=command.params;if(!p||Reflect.ownKeys(p).length!==1||!Object.hasOwn(p,'p_cnpj'))return fail();return Object.freeze({name,body:companyPreviewBody(p.p_cnpj)});
     }

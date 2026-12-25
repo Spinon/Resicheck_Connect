@@ -140,6 +140,7 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
   const build=useConnectBuildInfo();const qaObserve=useMemo<RecentScrollObserver|undefined>(()=>{if(!build?.internalQa)return undefined;const trace=createRecentScrollTraceBuffer({limit:256});return event=>{const before=trace.stats().recorded;trace.record(event);if(trace.stats().recorded!==before)console.info('CONNECT_SCROLL32 '+JSON.stringify(trace.snapshot().at(-1)));};},[build?.internalQa]);
   const app=runtime.app;
   const experiencePreview = React.useContext(AndroidExperiencePreview);
+  const registration=useSyncExternalStore(app.registration.subscribe,app.registration.snapshot,app.registration.snapshot);
   const registry=useSyncExternalStore(app.registry.subscribe,app.registry.snapshot,app.registry.snapshot);
   const exitPrompt=useSyncExternalStore(runtime.draftExit.subscribe,runtime.draftExit.snapshot,runtime.draftExit.snapshot);
   const admin = useMembershipAdminEntry(app.membershipAdmin);
@@ -240,7 +241,7 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
   if (experiencePreview && lease && !landing.inside && recent.route !== 'unavailable')
     return <AndroidExperienceEntry key={lease.sessionKey} app={app} navigation={runtime.navigation} selection={landing.selection} requireChoice={landing.requireChoice} staffSelection={landing.staffSelection} roleNavigation={roleNavigation} onEntered={landing.onEntered}/>;
   if(navigationView.screen==='company-registration')return shell(app.companyRegistryEnabled?<CompanyRegistryRegistrationView app={app} onOpenCompanies={()=>{if(navigation.current())backToCompanies();}} onBack={()=>{Keyboard.dismiss();navigation.back();}}/>:<View><ConnectedAppBar title="Cadastro da empresa" onBack={()=>navigation.back()}/><Text>Consulta indisponível nesta versão.</Text></View>);
-  const profile=app.registration.snapshot().profile;
+  const profile=registration.profile;
   if(navigationView.screen==='changes')return shell(<ReleaseNotesScreen onBack={()=>navigation.back()}/>);
   if(navigationView.screen==='settings'||navigationView.screen==='about'){
    const userId=app.auth.currentLease()?.userId;
@@ -260,6 +261,7 @@ export function createConnectedMembershipManagementRoot(publicConfig:unknown,nat
      onSettings={()=>selectTab('settings')}/>}
    {recent.route==='unavailable'&&<View style={{padding:16,gap:12}}><Text accessibilityLiveRegion="polite" style={{fontSize:16,lineHeight:24,color:'#704B17'}}>Não foi possível abrir esta conversa. Atualize suas empresas e tente novamente.</Text><Pressable accessibilityRole="button" accessibilityLabel="Voltar aos vínculos" style={{minHeight:48,padding:12}} onPress={backFromChat}><Text style={{color:'#185C45',fontSize:16}}>Voltar</Text></Pressable></View>}
    <MembershipHostView host={app.members} connected teamCompanyId={navigationView.companyId}
+    pendingRegistration={app.companyRegistryEnabled&&registration.companies.some(c=>c.state==='pending'&&c.representation==='unconfirmed')}
     onRegisterCompany={app.companyRegistryEnabled?()=> {if(navigation.current()){Keyboard.dismiss();navigation.go('company-registration');}}:undefined}
     onInviteStaff={app.invites ? id=>{if(navigation.current()&&navigationView.companyId===id)app.invites?.openIssuer(id,'staff');} : undefined}
     screen={navigationView.screen} showSessionAction={false} onOpenCompany={id=>{navigation.company('company',id);}} onOpenSearch={()=>{navigation.go('search');}} onBack={()=>{Keyboard.dismiss();navigation.back();}} onMembershipChanged={backToCompanies} onOpenTeam={openTeam} onOpenInbox={openInbox}/>

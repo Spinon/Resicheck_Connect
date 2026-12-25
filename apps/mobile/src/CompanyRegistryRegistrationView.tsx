@@ -3,6 +3,7 @@ import React,{useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import type {createConnectedCompanyRegistry} from './connected-company-registry.ts';
 import {PendingRegistrationHostView} from './PendingRegistrationHostView.tsx';
+import {PendingCompanyName} from './PendingCompanyName.tsx';
 import {CompanyRegistryCheckView} from './CompanyRegistryCheckView.tsx';
 // Presentation intent only, owned by this app and exact registration scope.
 // Native privacy may remount this view during authoritative access refresh.
@@ -55,7 +56,7 @@ export function CompanyRegistryRegistrationView({app,onContest,onBack,onOpenComp
   </View>
   <Text style={s.text}>Confira o nome, CNPJ, endereço e telefone enviados nesta solicitação. Abrir este resumo não altera o cadastro.</Text>
   {canWithdrawReview()&&<><Text style={s.text}>A fonte consultada pode estar desatualizada; seu pedido continua pendente. Se os dados estiverem corretos, você pode voltar e acompanhar a consulta.</Text>
-   <Text style={s.text}>Para alterar os dados ou o CNPJ, retire este pedido e envie outro. A retirada só acontece após sua confirmação.</Text></>}
+   <Text style={s.text}>Para trocar o CNPJ, retire este pedido e envie outro. A retirada só acontece após sua confirmação.</Text></>}
   {app.companyRegistryCorrectionsEnabled!==true&&['mismatch','not-found','unavailable'].includes(review.controller.snapshot().state)&&<Text style={s.text}>A correção desses dados ainda não está disponível nesta versão. Seu pedido foi mantido para acompanhar a consulta.</Text>}
   <Button label="Voltar à consulta sem alterar" onPress={closeReview}/>
   {canWithdrawReview()&&<Button label="Retirar pedido para corrigir" onPress={()=>{if(canWithdrawReview()){app.registration.bind().onChooseCompanyWithdrawal?.(review.requestId);closeReview();openRegistryPanels.delete(app);setOpenScope(null);}}}/>}
@@ -64,7 +65,7 @@ export function CompanyRegistryRegistrationView({app,onContest,onBack,onOpenComp
   <Text accessibilityRole="header" style={s.title}>Conferência do CNPJ</Text>
   {!view.controller&&<Text style={s.text}>Escolha a empresa do seu cadastro para consultar o CNPJ.</Text>}
   {selectedCompany&&<Text accessibilityLiveRegion="polite" style={s.context}>{selectedCompany.name}</Text>}
-  {view.controller&&<CompanyRegistryCheckView controller={view.controller} onCorrect={openReview} onReview={openReview} onOpenCompanies={onOpenCompanies?openCompanies:undefined} onContest={onContest?()=>{const current=view.controller;if(current?.current())onContest(current.snapshot().requestId);}:undefined}/>}
+  {view.controller&&<CompanyRegistryCheckView controller={view.controller} reviewName={app.companyRegistryCorrectionsEnabled&&app.previewCompany&&selectedCompany&&registration.companies[registration.companyRequestIds.indexOf(selectedCompany.requestId)]?.state==='pending'?normal=><PendingCompanyName key={selectedCompany.requestId} app={app} request={selectedCompany.requestId} previous={selectedCompany.name}>{normal}</PendingCompanyName>:undefined} onCorrect={openReview} onReview={openReview} onOpenCompanies={onOpenCompanies?openCompanies:undefined} onContest={onContest?()=>{const current=view.controller;if(current?.current())onContest(current.snapshot().requestId);}:undefined}/>}
   {view.requests.length>1&&view.controller&&<Text style={s.label}>Outras solicitações</Text>}
   {view.requests.filter(row=>row!==selectedCompany).map(row=><Button key={row.requestId} label={row.name} selected={row.requestId===selectedRequest} onPress={()=>{app.registry.select(row.requestId);}}/>)}
   <Button label="Voltar ao cadastro" onPress={()=>{openRegistryPanels.delete(app);setOpenScope(null);}}/>

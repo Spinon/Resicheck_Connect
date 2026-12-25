@@ -9,7 +9,7 @@ const unavailable=()=>Error('Company registry connection unavailable');
 export function createCompanyRegistryFetch(nativeFetch:typeof fetch,publishableKey:string,existing:typeof fetch,options:Readonly<{requestMode?:'on-demand-v1';companyCorrections?:boolean;previewEnabled?:boolean}>={}):typeof fetch{
  const previewName='preview_company_registry_data_v1';if(options.previewEnabled!==undefined&&typeof options.previewEnabled!=='boolean')throw unavailable();
  const corrections=options.companyCorrections;if(corrections!==undefined&&typeof corrections!=='boolean')throw unavailable();
- const correctionNames=new Set(corrections===true?['withdraw_company','resubmit_company']:[]);
+ const correctionNames=new Set(corrections===true?['withdraw_company','resubmit_company','review_pending_company_name_v1']:[]);
  const onDemand=options.requestMode==='on-demand-v1';if(options.requestMode!==undefined&&!onDemand)throw unavailable();
  if(typeof nativeFetch!=='function'||typeof existing!=='function'||!/^sb_publishable_[A-Za-z0-9_-]{1,200}$/.test(publishableKey))throw unavailable();
  return(async(input,init)=>{

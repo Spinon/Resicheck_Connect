@@ -10,13 +10,13 @@ type AuthPort={snapshot:()=>AuthView;currentLease:()=>MembershipLease|null;subsc
 type Gate={matches:(lease:MembershipLease)=>boolean;subscribe:(fn:()=>void)=>()=>void};
 export type MemberContext=Readonly<{companyId:string;companyName:string;conversationId:string;kind:'patient'|'staff';clientName?:string;attendantRole?:'manager'|'staff'}>;
 type Notice='read-unavailable'|'read-uncertain'|'unavailable'|'uncertain'|'updated'|'invalid-query'|'capacity'|'staff-request-blocked'|null;
-type View=Readonly<{staffCompanies?:'directory-v1';directoryLoaded:boolean;patientDefault:string|null;scopeKey:number;stage:'signed-out'|'registration'|'ready'|'unavailable'|'paused';busy:boolean;query:string;searchState:'idle'|'loading'|'completed'|'failed';results:readonly CompanyPublic[];searchCursor:string|null;members:readonly OwnMembership[];memberCursor:MemberCursor|null;staffEmployer:StaffEmployerHint|undefined;managedCompany:string|null;staff:readonly ManagedStaff[];staffCursor:string|null;inboxUnreadEnabled:boolean;inboxOnlyUnread?:boolean;inboxQuery:string;inboxSearchEnabled:boolean;inboxSearchState:'idle'|'loading'|'completed'|'failed'|'invalid';inboxCompany:string|null;inbox:readonly StaffConversation[];inboxCursor:string|InboxCursor|null;context:MemberContext|null;notice:Notice}>;
+type View=Readonly<{staffCompanies?:'directory-v1';directoryLoaded:boolean;patientDefault:string|null;scopeKey:number;stage:'signed-out'|'registration'|'ready'|'unavailable'|'paused';busy:boolean;query:string;searchState:'idle'|'loading'|'completed'|'failed';results:readonly CompanyPublic[];searchCursor:string|null;members:readonly OwnMembership[];memberCursor:MemberCursor|null;staffEmployer:StaffEmployerHint|undefined;staffEmployerFailed:boolean;managedCompany:string|null;staff:readonly ManagedStaff[];staffCursor:string|null;inboxUnreadEnabled:boolean;inboxOnlyUnread?:boolean;inboxQuery:string;inboxSearchEnabled:boolean;inboxSearchState:'idle'|'loading'|'completed'|'failed'|'invalid';inboxCompany:string|null;inbox:readonly StaffConversation[];inboxCursor:string|InboxCursor|null;context:MemberContext|null;notice:Notice}>;
 type Api=ReturnType<typeof createMembershipDirectory>;
 export type StaffRevokeConfirmation=Readonly<{cancel:()=>void;confirm:()=>Promise<boolean>}>;
 export type SearchCancellation=Readonly<{cancel:()=>boolean}>;
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const unknownEmployer=Object.freeze({state:'unknown' as const});
-const empty=Object.freeze([]),base={directoryLoaded:false,patientDefault:null,busy:false,query:'',searchState:'idle',results:empty,searchCursor:null,members:empty,memberCursor:null,staffEmployer:undefined,managedCompany:null,staff:empty,staffCursor:null,inboxCompany:null,inboxUnreadEnabled:false,inboxOnlyUnread:false,inboxQuery:'',inboxSearchEnabled:false,inboxSearchState:'idle',inbox:empty,inboxCursor:null,context:null,notice:null} as const;
+const empty=Object.freeze([]),base={directoryLoaded:false,patientDefault:null,busy:false,query:'',searchState:'idle',results:empty,searchCursor:null,members:empty,memberCursor:null,staffEmployer:undefined,staffEmployerFailed:false,managedCompany:null,staff:empty,staffCursor:null,inboxCompany:null,inboxUnreadEnabled:false,inboxOnlyUnread:false,inboxQuery:'',inboxSearchEnabled:false,inboxSearchState:'idle',inbox:empty,inboxCursor:null,context:null,notice:null} as const;
 // Memory-only foreground host. No auth creation/activation, raw credentials,
 // invitation journal, HTTP or automatic retries. Backend remains authoritative.
 export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:'directory-v1';patientStore?:CompanyPreferenceStore;auth:AuthPort;gate:Gate;schedule:(cb:()=>void,ms:number)=>()=>void;timeoutMs:number;maxRows?:number;recentInbox?:boolean;inboxSearch?:boolean;inboxUnread?:boolean}){
@@ -26,9 +26,9 @@ export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:
  const maxRows=deps.maxRows??1000;if(!Number.isSafeInteger(maxRows)||maxRows<10||maxRows>1000)throw Error('Membership host unavailable');
  let disposed=false,paused=false,version=0,lease:MembershipLease|null=null,api:Api|null=null,job:AbortController|null=null,jobKind:'search'|'inbox-search'|'read'|'write'|null=null;
  let badgeRotation:Readonly<{epoch:number;company:string;query:string;ids:string;next:number}>|null=null;
- let employerReader:ReturnType<typeof createStaffEmployerReader>|null=null;
- type HintOwner={controller:AbortController;value:StaffEmployerHint;accepted:boolean};
- let employerHint:HintOwner|null=null,employerRpcPending=false;
+ let employerReader:(()=>ReturnType<typeof createStaffEmployerReader>)|null=null;
+ type HintOwner={controller:AbortController;value:StaffEmployerHint;settled:boolean;accepted:boolean};
+ let employerHint:HintOwner|null=null,employerRpcPending=false,wakeReader:(()=>void)|null=null;
  function cancelEmployerHint(){const previous=employerHint;employerHint=null;previous?.controller.abort();}
  let view:View=Object.freeze({...base,staffCompanies:deps.staffCompanies,scopeKey:0,stage:'signed-out'});const observers=new Set<()=>void>();
  const removedPreviews=new Set<string>();
@@ -51,7 +51,7 @@ export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:
  }
  function publish(patch:Partial<View>){if(disposed)return;const inbox=protectInbox(patch.inbox??view.inbox);view=Object.freeze({...view,...patch,inbox});for(const f of [...observers])try{f();}catch{}}
  function enabled(){try{const a=deps.auth.snapshot(),l=a.status==='authenticated'?deps.auth.currentLease():null;return deps.auth.snapshot()===a&&l&&deps.gate.matches(l)?l:null;}catch{return null;}}
- function invalidate(){removedPreviews.clear();removedInConversation.clear();badgeRotation=null;version++;const old=job,oldApi=api,oldReader=employerReader,oldHint=employerHint;job=null;jobKind=null;employerHint=null;employerReader=null;api=null;lease=null;old?.abort();oldHint?.controller.abort();oldApi?.close();oldReader?.close();}
+ function invalidate(){removedPreviews.clear();removedInConversation.clear();badgeRotation=null;version++;const old=job,oldApi=api,oldHint=employerHint;job=null;jobKind=null;employerHint=null;employerReader=null;api=null;lease=null;old?.abort();oldHint?.controller.abort();oldApi?.close();}
  const current=(epoch:number,captured:Api,bound:MembershipLease)=>!disposed&&!paused&&epoch===version&&api===captured&&lease===bound&&enabled()===bound;
  function reset(stage:View['stage']){const closing=version+1;invalidate();if(version===closing)publish({...base,scopeKey:view.scopeKey+1,stage});}
  function begin(kind:'search'|'inbox-search'|'read'|'write'){
@@ -80,16 +80,16 @@ export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:
    // search/write jobs. Superseding a page never adopts its stale hint.
    if(!ownsPage())return false;cancelEmployerHint();if(!ownsPage())return false;
    if(reader){
-    const token:HintOwner={controller:new AbortController(),value:unknownEmployer,accepted:false};owner=token;employerHint=token;
+    const token:HintOwner={controller:new AbortController(),value:unknownEmployer,settled:false,accepted:false};owner=token;employerHint=token;
     task.signal.addEventListener('abort',abortEmployer,{once:true});if(task.signal.aborted)abortEmployer();
     const apply=(value:StaffEmployerHint)=>{
      if(!current(epoch,captured,bound)||employerHint!==token||reader!==employerReader||token.controller.signal.aborted)return;
-     token.value=value;
+     token.value=value;token.settled=true;
      // A hint never finishes the current job or alters roles/context/query.
-     if(token.accepted&&view.staffEmployer!==value)publish({staffEmployer:value});
+     if(token.accepted)publish({staffEmployer:value,staffEmployerFailed:value.state==='unknown'});
     };
-    void reader.read(token.controller.signal).then(r=>apply(r.ok?r.value:unknownEmployer),()=>apply(unknownEmployer));
-    if(view.staffEmployer!==unknownEmployer)publish({staffEmployer:unknownEmployer});
+    void reader().read(token.controller.signal).then(r=>apply(r.ok?r.value:unknownEmployer),()=>apply(unknownEmployer));
+    if(view.staffEmployer!==unknownEmployer||view.staffEmployerFailed)publish({staffEmployer:unknownEmployer,staffEmployerFailed:false});
    }
    if(!ownsPage())return false;
    let rows:readonly OwnMembership[]=more?view.members:empty;
@@ -110,7 +110,7 @@ export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:
    // Only the primary authorized directory controls readiness. Unknown stays
    // conservative for staff requests until this exact hint completes.
    const patientDefault=deps.patientStore?patientCompanyPreference(deps.patientStore,bound.userId,rows,!cursor):null;
-   publish({stage:'ready',directoryLoaded:true,patientDefault,members:rows,memberCursor:cursor,staffEmployer:owner?.value});return true;
+   publish({stage:'ready',directoryLoaded:true,patientDefault,members:rows,memberCursor:cursor,staffEmployer:owner?.value,staffEmployerFailed:!!owner?.settled&&owner.value.state==='unknown'});return true;
   }finally{task.signal.removeEventListener('abort',abortEmployer);if(!accepted&&owner&&employerHint===owner)cancelEmployerHint();}
  }
  async function reload(more=false){const captured=api,bound=lease,epoch=version;if(!captured||!bound||!current(epoch,captured,bound))return false;const task=begin('read');if(!task)return false;
@@ -164,11 +164,17 @@ export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:
   }catch{return live()?failed():'cancelled';}finally{signal.removeEventListener('abort',abort);finish(task);}
  }
  function sync(){if(disposed)return;if(paused){if(view.stage!=='paused')reset('paused');return;}const bound=enabled();if(bound===lease&&api)return;if(!bound){const stage=deps.auth.snapshot().status==='authenticated'?'registration':'signed-out';if(lease||api||view.stage!==stage)reset(stage);return;}
-  const activation=version+1;reset('ready');if(disposed||paused||version!==activation||enabled()!==bound)return;lease=bound;const epoch=version;api=createMembershipDirectory({rpc:bound.membership,current:()=>!disposed&&!paused&&epoch===version&&lease===bound&&enabled()===bound,schedule:deps.schedule,timeoutMs:deps.timeoutMs});const employerRpc=deps.staffCompanies==='directory-v1'?undefined:bound.staffEmployer;if(employerRpc)employerReader=createStaffEmployerReader({rpc:async signal=>{
+  const activation=version+1;reset('ready');if(disposed||paused||version!==activation||enabled()!==bound)return;lease=bound;const epoch=version;api=createMembershipDirectory({rpc:bound.membership,current:()=>!disposed&&!paused&&epoch===version&&lease===bound&&enabled()===bound,schedule:deps.schedule,timeoutMs:deps.timeoutMs});const employerRpc=deps.staffCompanies==='directory-v1'?undefined:bound.staffEmployer;if(employerRpc)employerReader=()=>createStaffEmployerReader({rpc:async signal=>{
    // One unresolved raw hint per host, even across timeout/foreground/lease
    // changes. This is admission only, never cached data from another lease.
-   if(employerRpcPending||signal.aborted)return{data:null,error:{code:'UNAVAILABLE'}};
-   employerRpcPending=true;try{return await employerRpc(signal);}finally{employerRpcPending=false;}
+   // A new page can arrive before the previous caller finishes aborting.
+   // Wait within this reader's existing deadline. Never adopt another page's reply.
+   if(employerRpcPending&&!signal.aborted)await new Promise<void>(resolve=>{
+    const wake=()=>{signal.removeEventListener('abort',wake);if(wakeReader===wake)wakeReader=null;resolve();};
+    wakeReader?.();wakeReader=wake;signal.addEventListener('abort',wake,{once:true});
+   });
+   if(employerRpcPending||signal.aborted||!api||!current(epoch,api,bound))return{data:null,error:{code:'UNAVAILABLE'}};
+   employerRpcPending=true;try{return await employerRpc(signal);}finally{employerRpcPending=false;wakeReader?.();}
   },current:()=>!disposed&&!paused&&epoch===version&&lease===bound&&enabled()===bound,schedule:deps.schedule,timeoutMs:deps.timeoutMs});void reload();
  }
  async function search(query:string,more=false){const captured=api,bound=lease,epoch=version;if(!captured||!bound||!current(epoch,captured,bound)||view.stage!=='ready')return false;const cursor=more?view.searchCursor:null;if(more&&!cursor)return false;const task=begin('search');if(!task)return false;
@@ -283,7 +289,7 @@ export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:
   const captured=api,bound=lease,epoch=version,old=view;
   if(!expected||!captured||!bound||old.context!==expected||old.stage!=='ready'||old.busy||job||!current(epoch,captured,bound)||view!==old)return false;
   badgeRotation=null;
-  publish({...base,scopeKey:old.scopeKey+1,stage:'ready',directoryLoaded:old.directoryLoaded,patientDefault:old.patientDefault,members:old.members,memberCursor:old.memberCursor,staffEmployer:old.staffEmployer});
+  publish({...base,scopeKey:old.scopeKey+1,stage:'ready',directoryLoaded:old.directoryLoaded,patientDefault:old.patientDefault,members:old.members,memberCursor:old.memberCursor,staffEmployer:old.staffEmployer,staffEmployerFailed:old.staffEmployerFailed});
   return current(epoch,captured,bound)&&view.scopeKey===old.scopeKey+1&&view.context===null;
  }
  // A denied conversation retires the whole cached private projection. The
@@ -294,10 +300,10 @@ export function createMembershipHost(deps:{createId?:()=>string;staffCompanies?:
   if(!expected||!captured||!bound||view.context!==expected)return false;
   const authorized=enabled();
   if(authorized!==bound||disposed||paused||version!==epoch||api!==captured||lease!==bound||view.scopeKey!==scopeKey||view.context!==expected)return false;
-  const oldJob=job,oldHint=employerHint,oldReader=employerReader;
+  const oldJob=job,oldHint=employerHint;
   version++;const retired=version;job=null;jobKind=null;employerHint=null;employerReader=null;api=null;lease=null;
   publish({...base,scopeKey:scopeKey+1,stage:'ready',notice:'unavailable'});
-  oldJob?.abort();oldHint?.controller.abort();captured.close();oldReader?.close();
+  oldJob?.abort();oldHint?.controller.abort();captured.close();
   // A callback may already have established another owner. Never reset it.
   if(!disposed&&!paused&&version===retired&&api===null&&lease===null)sync();
   return true;
