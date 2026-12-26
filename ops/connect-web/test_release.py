@@ -100,6 +100,16 @@ class Checks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review(plan["version"], plan["commit"], dict(plan,build=build))
 
+    def test_release_54(self):
+        plan = dict(self.production, version="0.1.4", build=54)
+        review(plan["version"], plan["commit"], plan)
+        for key in ("app_links", "invite_fallback_sha256"):
+            with self.assertRaises(ValueError):
+                review(plan["version"], plan["commit"], {k:v for k,v in plan.items() if k != key})
+        for build in (4,47,50,51,52,53):
+            with self.assertRaises(ValueError):
+                review(plan["version"], plan["commit"], dict(plan,build=build))
+
     def test_release_53(self):
         plan = dict(self.production, version="0.1.3", build=53)
         review(plan["version"], plan["commit"], plan)
