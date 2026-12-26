@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "state": "candidate-preparation-no-publication",
-  "release": "0.1.2",
-  "versionCode": 52,
-  "previousRelease": "0.1.1",
-  "previousVersionCode": 51,
+  "release": "0.1.3",
+  "versionCode": 53,
+  "previousRelease": "0.1.2",
+  "previousVersionCode": 52,
   "projectRef": "ibdlvlwdzmsrbqadrudb",
   "android": {
     "package": "com.resicheck.connect.pendingonlinephone",

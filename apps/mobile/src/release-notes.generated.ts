@@ -1,6 +1,20 @@
 // Gerado por scripts/release-notes.mjs a partir de avisos publicados.
 export const releaseNotes = [
   {
+    "version": "0.1.3",
+    "changes": [
+      {
+        "title": "O cadastro de empresa agora avisa quando sua conta ainda não pode fazer a busca por CNPJ.",
+        "description": "Em Meu cadastro, toque em Atualizar andamento. Se o aviso continuar, fale com a equipe do Connect."
+      },
+      {
+        "title": "Se a empresa já está no Connect, você não precisa cadastrá-la de novo.",
+        "description": "Em Empresas, toque em Vincular empresa e busque pelo nome fantasia ou pela razão social."
+      }
+    ],
+    "availability": "A versão 0.1.3 está disponível na Web e no Android. Se você usa a 0.1.2 oficial, instale a atualização por cima dela, sem desinstalar."
+  },
+  {
     "version": "0.1.2",
     "changes": [
       {
