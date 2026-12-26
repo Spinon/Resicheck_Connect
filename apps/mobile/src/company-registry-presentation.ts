@@ -9,7 +9,7 @@ export function presentCompanyRegistry(view:CompanyRegistryView):CompanyRegistry
   checking:'Conferindo CNPJ e razão social. Aguarde aqui ou volte mais tarde. Seu pedido está salvo.',
   mismatch:'O nome não confere com a razão social desse CNPJ. Abra os dados para revisar. O nome fantasia vai em outro campo.',
   'not-found':'CNPJ não encontrado na fonte consultada, que pode estar desatualizada. Seu pedido continua pendente. Confira o número ou tente novamente mais tarde.',
-  unavailable:'Não foi possível concluir a conferência. As informações podem estar indisponíveis ou desatualizadas. Seu pedido continua pendente. Confira os dados ou tente novamente mais tarde.',
+  unavailable:'Volte ao cadastro para conferir o andamento. Se você cancelou o pedido, comece de novo com o mesmo CNPJ.',
   ready:'Tudo certo com o CNPJ e a razão social. Falta só concluir o cadastro.',
   approved:view.accessReloadRequired?'Cadastro processado. Atualize para conferir seus acessos.':'Empresa cadastrada. Abra Minhas empresas para começar.',
   'cnpj-in-use':'Este CNPJ já está cadastrado no Connect. A titularidade pode ser tratada por contestação.',

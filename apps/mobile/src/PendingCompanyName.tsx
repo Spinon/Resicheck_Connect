@@ -78,7 +78,7 @@ export function PendingCompanyName({app,request,previous,children}:Props){
   <Text>Não conseguimos buscar o nome oficial agora. Tente de novo aqui, sem criar outro pedido.</Text>
   <Action label="Buscar razão social novamente" run={()=>retry(n=>n+1)}/>
  </View>;
- if(review.kind==='retry')return <><Text>Não foi possível conferir o andamento agora. Seu pedido continua salvo.</Text>
+ if(review.kind==='retry')return <><Text>Não foi possível conferir o andamento agora.</Text>
   <Action label="Buscar razão social novamente" run={()=>retry(n=>n+1)}/>{children}</>;
  if(!('name' in review))return null;
  return <View style={{gap:12}}>

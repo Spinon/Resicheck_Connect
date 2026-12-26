@@ -55,11 +55,11 @@ export function CompanyRegistryRegistrationView({app,onContest,onBack,onOpenComp
    {!!reviewing.phone&&<><Text style={s.label}>Telefone</Text><Text style={s.text}>{reviewing.phone}</Text></>}
   </View>
   <Text style={s.text}>Confira o nome, CNPJ, endereço e telefone enviados nesta solicitação. Abrir este resumo não altera o cadastro.</Text>
-  {canWithdrawReview()&&<><Text style={s.text}>A fonte consultada pode estar desatualizada; seu pedido continua pendente. Se os dados estiverem corretos, você pode voltar e acompanhar a consulta.</Text>
-   <Text style={s.text}>Para trocar o CNPJ, retire este pedido e envie outro. A retirada só acontece após sua confirmação.</Text></>}
+  {canWithdrawReview()&&<><Text style={s.text}>Se os dados estiverem corretos, volte e atualize o andamento antes de fazer outro pedido.</Text>
+   <Text style={s.text}>Para começar do zero, desista deste pedido. Você poderá informar o mesmo CNPJ ou outro depois de confirmar a desistência.</Text></>}
   {app.companyRegistryCorrectionsEnabled!==true&&['mismatch','not-found','unavailable'].includes(review.controller.snapshot().state)&&<Text style={s.text}>A correção desses dados ainda não está disponível nesta versão. Seu pedido foi mantido para acompanhar a consulta.</Text>}
   <Button label="Voltar à consulta sem alterar" onPress={closeReview}/>
-  {canWithdrawReview()&&<Button label="Retirar pedido para corrigir" onPress={()=>{if(canWithdrawReview()){app.registration.bind().onChooseCompanyWithdrawal?.(review.requestId);closeReview();openRegistryPanels.delete(app);setOpenScope(null);}}}/>}
+  {canWithdrawReview()&&<Button label="Desistir e começar de novo" onPress={()=>{if(canWithdrawReview()){app.registration.bind().onChooseCompanyWithdrawal?.(review.requestId);closeReview();openRegistryPanels.delete(app);setOpenScope(null);}}}/>}
  </ScrollView>;
  if(available&&openScope===registration.scopeKey)return <ScrollView style={s.page} contentContainerStyle={s.panel}>
   <Text accessibilityRole="header" style={s.title}>Conferência do CNPJ</Text>
@@ -68,7 +68,14 @@ export function CompanyRegistryRegistrationView({app,onContest,onBack,onOpenComp
   {view.controller&&<CompanyRegistryCheckView controller={view.controller} reviewName={app.companyRegistryCorrectionsEnabled&&app.previewCompany&&selectedCompany&&registration.companies[registration.companyRequestIds.indexOf(selectedCompany.requestId)]?.state==='pending'?normal=><PendingCompanyName key={selectedCompany.requestId} app={app} request={selectedCompany.requestId} previous={selectedCompany.name}>{normal}</PendingCompanyName>:undefined} onCorrect={openReview} onReview={openReview} onOpenCompanies={onOpenCompanies?openCompanies:undefined} onContest={onContest?()=>{const current=view.controller;if(current?.current())onContest(current.snapshot().requestId);}:undefined}/>}
   {view.requests.length>1&&view.controller&&<Text style={s.label}>Outras solicitações</Text>}
   {view.requests.filter(row=>row!==selectedCompany).map(row=><Button key={row.requestId} label={row.name} selected={row.requestId===selectedRequest} onPress={()=>{app.registry.select(row.requestId);}}/>)}
-  <Button label="Voltar ao cadastro" onPress={()=>{openRegistryPanels.delete(app);setOpenScope(null);}}/>
+  <Button label="Voltar ao cadastro" onPress={()=>{
+   openRegistryPanels.delete(app);
+   setOpenScope(null);
+   // The request may have been withdrawn on another device during review.
+   if(view.controller?.snapshot().state==='unavailable'&&app.registration.snapshot().scopeKey===registration.scopeKey){
+    void app.registration.bind().onRefresh(new AbortController().signal).catch(()=>{/* Host shows the recovery notice. */});
+   }
+  }}/>
  </ScrollView>;
  return <View style={s.page}>{onBack&&<View style={s.footer}><Button label="Voltar ao perfil" onPress={onBack}/></View>}<PendingRegistrationHostView host={app.registration} onSubmitted={view.enabled?id=>openRequest(id,true):undefined} onContinueCompany={view.enabled?id=>openRequest(id):undefined} onCompanyPreview={app.previewCompany} connectedPending companyRegistryCorrections={app.companyRegistryCorrectionsEnabled===true} companyRegistryRequestIds={view.enabled?view.requests.map(row=>row.requestId):undefined} restoreSession={restoreSession}/>{available&&<View style={s.footer}><Button label="Consultar CNPJ da empresa" onPress={()=>{const live=app.registration.snapshot();if(live.stage==='status'&&live.scopeKey===registration.scopeKey&&app.registry.snapshot().enabled){openRegistryPanels.set(app,registration.scopeKey);setOpenScope(registration.scopeKey);}}}/></View>}</View>;
 }

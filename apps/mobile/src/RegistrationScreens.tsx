@@ -25,7 +25,7 @@ export type RegistrationScreenProps={
   /** Opaque local session generation, changed at logout/account switch. Never use a token. */
   scopeKey:string; stage:Stage; profile:ProfileStatus|null; company:CompanyStatus|null;
   companies?:readonly CompanyStatus[]; loading?:boolean; statusNotice?:'loading'|'unavailable'|null;
-  companySubmissionUncertain?:boolean;companySubmissionRejected?:boolean;onRetryCompany?:(signal:AbortSignal)=>Promise<void>;
+  afterCompanyWithdrawal?:boolean;companySubmissionUncertain?:boolean;companySubmissionRejected?:boolean;onRetryCompany?:(signal:AbortSignal)=>Promise<void>;
   signupOutcome?:'submitted'|'uncertain'|null; onRestartSignup?:()=>void;
   onStage:(stage:Stage)=>void; onSignIn:(input:Credentials,signal:AbortSignal)=>Promise<void>;
   onSignUp:(input:Credentials,signal:AbortSignal)=>Promise<void>;
@@ -241,6 +241,8 @@ function Fields(props:RegistrationScreenProps){
       {props.stage==='profile-correction'&&button('Voltar sem enviar',()=>props.onStage('status'),true)}
     </>}
     {(props.stage==='company'||props.stage==='company-correction')&&<>
+      {props.stage==='company'&&props.afterCompanyWithdrawal&&<Text accessibilityRole="alert" style={s.notice}>Pedido cancelado. Para começar de novo, informe o CNPJ.</Text>}
+      {props.stage==='company-correction'&&<Text style={s.body}>Confira os dados do pedido anterior e informe o CNPJ para uma nova conferência.</Text>}
       <Text style={s.body}>{props.onCompanyPreview?'Digite ou cole o CNPJ. Vamos buscar a razão social para você.':'Digite o CNPJ e a razão social da empresa.'}</Text>
       {field('cnpj','CNPJ',cnpjInput.text,v=>editCompany('cnpj',v),'name',{autoCapitalize:'characters',autoComplete:'off',placeholder:'00.000.000/0000-00',
         ...(Platform.OS==='android'?{}:{selection:cnpjInput.selection,onPressIn:cnpjInput.beginSelection,onSelectionChange:event=>cnpjInput.select(event.nativeEvent.selection)})})}
@@ -267,7 +269,9 @@ function Fields(props:RegistrationScreenProps){
     </>}
     {(props.stage==='withdraw-profile'||props.stage==='withdraw-company')&&<>
       <Text style={s.body}>{props.stage==='withdraw-company'?props.selectedCompany?.name:'Seu cadastro ainda está em análise.'}</Text>
-      <Text style={s.body}>{props.stage==='withdraw-profile'?'Ao desistir do seu cadastro, você também encerra todas as solicitações de empresa que ainda estão em análise, inclusive as que não aparecem nesta página.':'A desistência encerra esta solicitação de empresa. Você poderá iniciar outra ou reapresentar o mesmo CNPJ pelo histórico.'} O histórico é preservado e você poderá reapresentar os dados pelo caminho de correção. Isso não exclui sua conta.</Text>
+      <Text style={s.body}>{props.stage==='withdraw-profile'
+        ?'Ao desistir do seu cadastro, você também encerra todas as solicitações de empresa que ainda estão em análise, inclusive as que não aparecem nesta página. Isso não exclui sua conta.'
+        :'O pedido será encerrado. Você poderá começar do zero com o mesmo CNPJ. O novo pedido passará por outra conferência. Sua conta e as empresas ativas não mudam.'}</Text>
       {button('Confirmar desistência',()=>{void submit();},false,false,recoveryNeeded)}
       {button('Manter solicitação',()=>props.onStage('status'),true)}
     </>}
@@ -286,7 +290,7 @@ function Fields(props:RegistrationScreenProps){
             :'O cadastro de empresas e a busca por CNPJ estão indisponíveis para sua conta. Toque em Atualizar andamento. Se o aviso continuar, fale com a equipe do Connect.'}
         </Text>}
         {companyAllowed&&!props.companySubmissionUncertain&&button(hasCurrentCompany?'Cadastrar outra empresa':'Cadastrar uma empresa',()=>props.onStage('company'),true,false,!!props.loading)}
-        {companyAllowed&&props.companySubmissionRejected&&<Text accessibilityRole="alert" style={s.notice}>Não foi possível aceitar esta solicitação. Confira se já há um pedido para o mesmo CNPJ nesta tela. Para uma empresa diferente, você pode preencher outro cadastro; se o problema continuar, tente mais tarde.</Text>}
+        {companyAllowed&&props.companySubmissionRejected&&<Text accessibilityRole="alert" style={s.notice}>Não foi possível enviar o pedido. Toque em Atualizar andamento. Se já houver um pedido em análise, continue nele. Se foi recusado, abra o histórico e toque em Corrigir dados.</Text>}
         {companyAllowed&&props.companySubmissionUncertain&&<View accessibilityLiveRegion="polite" style={s.pendingNextStep}><Text style={s.body}>A confirmação do último envio não chegou. Atualize o andamento ou tente confirmar o mesmo pedido antes de cadastrar outra empresa.</Text>{props.onRetryCompany&&button('Tentar confirmar o mesmo pedido',()=>{void retryCompany();},true,false,!!props.loading)}</View>}
       </>}
       {companies.map((company,index)=>company.state==='rejected'||canResume(company,index)?null:companyRow(company,index))}

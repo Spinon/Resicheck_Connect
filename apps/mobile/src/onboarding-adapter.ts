@@ -83,7 +83,12 @@ export function createOnboardingAdapter(lease:OnboardingLease,createRequestId:()
         if(page.requestIds.includes(companyRequest))companyConfirmed=true;
         else try{
           const status=projectCompanyStatus(await call({name:'my_company_registration',params:{p_request:companyRequest}},signal),companyRequest);
-          if(status){companyConfirmed=true;recoveredPage=Object.freeze({...page,companies:Object.freeze([...page.companies,status]),requestIds:Object.freeze([...page.requestIds,companyRequest])});}
+          if(status){
+            companyConfirmed=true;
+            // A direct read can still return a withdrawn request as rejected.
+            // Only the paginated index distinguishes a real refusal from withdrawal.
+            if(status.state!=='rejected')recoveredPage=Object.freeze({...page,companies:Object.freeze([...page.companies,status]),requestIds:Object.freeze([...page.requestIds,companyRequest])});
+          }
         }catch{if(signal.aborted)throw failure();}
       }
       if(companyConfirmed)companyInput=null;
