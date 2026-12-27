@@ -43,3 +43,19 @@ test('going up after going further down counts as leaving, even above the old en
  assert.equal(reader.observe(owner,{offset:3100,height:280,contentHeight:3555}),true,'reader follows the end down');
  assert.equal(reader.observe(owner,{offset:3000,height:280,contentHeight:3555}),false,'reader goes back up');
 });
+test('a browser that pulls the scroll back while photos resize does not count as leaving',()=>{
+ const reader=createEndReader(),owner={};
+ assert.equal(reader.observe(owner,at(3556,580,4136)),true);
+ reader.observe(owner,at(3556,580,3996));
+ reader.observe(owner,at(3556,580,4136));
+ assert.equal(reader.observe(owner,at(3416,580,4136)),true,'3416 is the end of the shorter content');
+ assert.equal(reader.observe(owner,at(3416,156,4136)),true,'composer opens');
+ assert.equal(reader.observe(owner,at(3300,156,4136)),false,'the reader goes up');
+});
+test('going up while photos resize still counts as leaving',()=>{
+ const reader=createEndReader(),owner={};
+ reader.observe(owner,at(3556,580,4136));
+ reader.observe(owner,at(3556,580,3996));
+ reader.observe(owner,at(3556,580,4136));
+ assert.equal(reader.observe(owner,at(3380,580,4136)),false);
+});

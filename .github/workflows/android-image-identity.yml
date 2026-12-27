@@ -3,11 +3,11 @@ name: Android image identity (emulator)
 on:
   push:
     branches: ['claude/**']
-    paths: ['apps/mobile/qa/image-identity/**', apps/mobile/src/RecentConversationView.tsx, apps/mobile/src/recent-arrival-intent.ts, apps/mobile/src/visible-conversation-images.ts, '.github/workflows/android-image-identity.yml']
+    paths: ['apps/mobile/qa/image-identity/**', apps/mobile/src/RecentConversationView.tsx, 'apps/mobile/src/recent-*.ts', apps/mobile/src/visible-conversation-images.ts, '.github/workflows/android-image-identity.yml']
 permissions:
   contents: read
 concurrency:
-  group: android-image-identity
+  group: android-image-identity-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   emulator:

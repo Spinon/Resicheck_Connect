@@ -159,7 +159,7 @@ async function deliver(lab:Lab,p:number,colour:readonly number[],name:string,rea
  const started=Date.now();let nudged=0,onScreen=false;
  // Nothing scrolls here: a scroll now would tell the app to keep the reader's place.
  // A bubble still empty after 6 s is reported, with whether its row is on screen, then nudged.
- await until(async()=>{bubble=await at(where);if(!bubble.length&&Date.now()-started>6000+nudged*1500){if(!nudged)onScreen=await probe.rowOnScreen(where);await probe.fling(nudged++%2?6000:-900);}return bubble.length>0;},'bubble '+where,40000);
+ await until(async()=>{bubble=await at(where);if(!bubble.length&&Date.now()-started>6000+nudged*1500){if(!nudged){onScreen=await probe.rowOnScreen(where);if(!onScreen&&!reading)for(let k=0;k<trace.length;k+=25)log('TRACE',trace.slice(k,k+25));}await probe.fling(nudged++%2?6000:-900);}return bubble.length>0;},'bubble '+where,40000);
  // Photos above that load on the way down may still push the end away from this reader.
  if(nudged&&!reading)log('LATE_BUBBLE',{name,where,onScreen,ms:Date.now()-started,nudged});
  const ok=near(bubble[0].colour,colour);if(!ok)log('WRONG_BUBBLE',{name,where,expected:colour,seen:bubble[0].colour});

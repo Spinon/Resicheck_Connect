@@ -41,7 +41,7 @@ Dois problemas à parte, na exibição da foto recém-enviada, foram corrigidos:
 
 No emulador, sem a correção, os 16 envios feitos a partir do fim deixaram a foto abaixo da tela. Com ela, em três rodadas, isso ocorreu em 0 de 48, e a conversa ficou parada nos 24 envios feitos durante a leitura de mensagens antigas. Rodadas anteriores acusaram a conversa descendo durante a leitura; nos dois casos com registro de rolagem, o ensaio não tinha conseguido subir a conversa, e passou a exigir a subida.
 
-Pendente na Web: no Chromium, a conversa ainda deixa de descer em alguns envios (com a correção, 9 em 5 rodadas e depois 3 em 4; sem ela, 17 em 5), quando o navegador ajusta a rolagem durante a montagem da tela e o app interpreta isso como gesto da pessoa.
+Na Web havia mais uma causa: o navegador muda a rolagem sozinho durante a montagem da tela, e o app interpretava isso como gesto da pessoa. Agora `recent-scroll-ownership.ts` reconhece esses recuos e, só no primeiro segundo após a chegada da mensagem, exige roda, toque, ponteiro ou tecla de rolagem ([`web-scroll-gesture.ts`](../../apps/mobile/src/web-scroll-gesture.ts)) para tratar a mudança como da pessoa. No Chromium, em 12 rodadas, a conversa desceu em todos os 132 envios feitos fora da leitura e ficou parada nos 36 feitos durante ela; sem a correção, deixou de descer 17 vezes em 5 rodadas. Safari e Firefox não foram testados.
 
 Não verificados: câmera, aparelho físico, servidor real e versões anteriores à 0.1.4 no Android. Se o relato voltar, registrar versão, aparelho, tela e se a foto aberta coincide com a miniatura.
 
