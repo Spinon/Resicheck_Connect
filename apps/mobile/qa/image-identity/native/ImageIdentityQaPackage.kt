@@ -152,6 +152,8 @@ class ImageIdentityQaModule(context: ReactApplicationContext) : ReactContextBase
   }
   private fun tagOf(view: View) = view.getTag(com.facebook.react.R.id.react_test_id) as? String
   private fun placeOf(view: View): String? {
+    // The composer wrapper has no view of its own on Android; its picture has a label.
+    if (view.contentDescription == "Imagem local, não enviada") return "image-composer-active"
     var at: View? = view
     while (at != null) {
       val tag = tagOf(at)

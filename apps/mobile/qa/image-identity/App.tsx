@@ -66,8 +66,16 @@ async function build(){
   auth:{snapshot:()=>auth,currentLease:()=>lease,subscribe,selectCompany:async(companyId:string)=>{auth={...auth,companyId};emit();return true;},signOut:async()=>{}} as never,
   members:directory as never,gate:{matches:()=>true,subscribe:()=>()=>{}},createId,schedule,timeoutMs:15000});
  const images=createNormalConversationImages({cache,recent:bridge,foreground:()=>foreground&&focused,createPort:current=>createPort(current,()=>queue.shift()??null),createResource,createThumbnail,digest,createId,schedule,now:Date.now,timeoutMs:15000});
- AppState.addEventListener('change',s=>{foreground=s==='active';images.foregroundChanged();});
- if(Platform.OS==='android'){AppState.addEventListener('blur',()=>{focused=false;images.foregroundChanged();});AppState.addEventListener('focus',()=>{focused=true;images.foregroundChanged();});}
+ // As in the app: the picker keeps its conversation, whose access check waits until the return.
+ let covered=false;
+ const visibility=()=>{
+  const visible=foreground&&focused;
+  if(!visible&&images.reviews.pickerGuard.retainDomain()===true)covered=bridge.pauseForegroundAccess()||covered;
+  images.foregroundChanged();
+  if(visible&&covered){covered=false;void bridge.resumeForegroundAccess(new AbortController().signal).then(resumed=>{if(!resumed)log('RESUME_REFUSED',{});});}
+ };
+ AppState.addEventListener('change',s=>{foreground=s==='active';visibility();});
+ if(Platform.OS==='android'){AppState.addEventListener('blur',()=>{focused=false;visibility();});AppState.addEventListener('focus',()=>{focused=true;visibility();});}
  async function open(p:number){members={...members,context:{companyId:places[p].companyId,companyName:places[p].name,conversationId:places[p].conversationId,kind:'patient'}};emit();await until(()=>bridge.snapshot().route==='chat','chat '+p);}
  return{places,bridge,images,queue,open,intend(c:readonly number[]){intended=c;},state:()=>({foreground,focused,app:AppState.currentState,route:bridge.snapshot().route,queue:queue.length}),flicker(on:boolean){foreground=on;images.foregroundChanged();}};
 }
@@ -173,7 +181,7 @@ export default function App(){
    stage='selftest';await selfTest(ready);
    // One failed part must not hide the others.
    for(const [name,run] of [['browse',browse],['send',send],['pick',pick]] as const)
-    try{await run(ready);}catch(e){log('PART_FAILED',{name,error:String(e),state:ready.state(),images:await probe.describe()});await wait(2500);await probe.tapLabel('Cancelar imagem');}
+    try{await run(ready);}catch(e){log('PART_FAILED',{name,error:String(e),state:ready.state(),images:await probe.describe()});await wait(2500);await probe.tapLabel('Cancelar imagem');await ready.bridge.back();await ready.open(0);}
    log('DONE',{ok:true});
   }catch(e){log('FAILED',{stage,error:String(e),scan:await probe.scan().catch(()=>[])});}
  })();},[]);
