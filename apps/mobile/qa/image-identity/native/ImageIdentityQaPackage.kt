@@ -93,6 +93,17 @@ class ImageIdentityQaModule(context: ReactApplicationContext) : ReactContextBase
     }
     out
   }
+  /** Every image view, including those that scan() rejects as unknown, empty or fading. */
+  @ReactMethod fun describe(promise: Promise) = onUi(promise) {
+    val out = Arguments.createArray()
+    each { view ->
+      if (view is ReactImageView) {
+        val seen = colourOf(view)
+        out.pushString("${view.contentDescription} at=${placeOf(view)} size=${view.width}x${view.height} colour=${seen?.joinToString(",")} alpha=${pixels.minOf { Color.alpha(it) }}..${pixels.maxOf { Color.alpha(it) }} visible=${view.getGlobalVisibleRect(Rect())} drawable=${view.drawable?.javaClass?.simpleName}")
+      }
+    }
+    out
+  }
   @ReactMethod fun stats(promise: Promise) = onUi(promise) {
     Arguments.createMap().apply {
       putInt("frames", frames); putInt("images", images); putInt("rows", rows.size); putInt("transient", transient)

@@ -11,6 +11,7 @@ export type Probe=Readonly<{
  expect:(row:string,colour:readonly number[])=>void;
  reset:()=>void;
  scan:()=>Promise<readonly Seen[]>;
+ describe:()=>Promise<readonly string[]>;
  stats:()=>Promise<Readonly<{frames:number;images:number;rows:number;transient:number;wrong:readonly string[]}>>;
  tapRow:(row:string)=>Promise<boolean>;tapLabel:(label:string)=>Promise<boolean>;fling:(velocity:number)=>Promise<boolean>;
 }>;

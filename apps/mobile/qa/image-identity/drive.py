@@ -16,11 +16,21 @@ def nodes():
 def tap(node):
     x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds')))
     adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
+def screen_colour(label):
+    """What the screen itself shows in the middle of a labelled view."""
+    node = next((n for n in nodes() if n.get('content-desc') == label), None)
+    if node is None: return None
+    raw = subprocess.run(['adb', 'exec-out', 'screencap'], capture_output=True, timeout=60).stdout
+    width, height = int.from_bytes(raw[:4], 'little'), int.from_bytes(raw[4:8], 'little')
+    data = raw[len(raw) - width * height * 4:]
+    x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds')))
+    points = [((y1 * (8 - j) + y2 * j) // 8 * width + (x1 * (8 - i) + x2 * i) // 8) * 4 for i in range(3, 6) for j in range(3, 6)]
+    return [sum(data[p + c] for p in points) // len(points) for c in range(3)]
 def choose(name):
     for attempt in range(25):
         found = nodes()
         if not any('documentsui' in n.get('package', '') for n in found): time.sleep(1); continue
-        def named(text): return next((n for n in found if text in (n.get('text'), n.get('content-desc'))), None)
+        def named(text): return next((n for n in found if any(t == text or t.startswith(text + ',') for t in (n.get('text') or '', n.get('content-desc') or ''))), None)
         if named(name): shot(f'picker-{name}'); tap(named(name)); return True
         title = [n for n in found if n.get('text') == 'Downloads']
         # Recent first: go to Downloads through the drawer, then scroll.
@@ -58,8 +68,8 @@ while time.time() < end:
         continue
     event, value = m.group(1), json.loads(m.group(2)); results.setdefault(event, []).append(value)
     if event == 'SELFTEST': homes = [time.time() + s for s in (15, 40, 65)]
-    if event == 'PART_FAILED': shot('failed-' + value['name']); print('on screen:', [t for n in nodes() for t in (n.get('text'), n.get('content-desc')) if t], flush=True)
-    if event == 'PICK' and not choose(value['name']): print('picker: file not found', value['name'])
+    if event == 'PART_FAILED': shot('failed-' + value['name']); print('composer on screen:', screen_colour('Imagem local, não enviada')); print('on screen:', [t for n in nodes() for t in (n.get('text'), n.get('content-desc')) if t], flush=True)
+    if event == 'PICK' and not choose(value['name']): print('picker: file not found', value['name']); adb('shell', 'input', 'keyevent', 'BACK')
     if event in ('DONE', 'FAILED'): break
 shot('end'); log.terminate()
 one = lambda name: (results.get(name) or [{}])[0]

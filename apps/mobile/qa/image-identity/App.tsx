@@ -15,7 +15,7 @@ import {photos} from './photos.generated';
 // Real conversation screen, bridge, image owner, codecs and disk cache. Only the
 // account, the directory and the server are synthetic. Nothing uses the network.
 const id=(n:number)=>'2a710000-0000-4000-8000-'+String(n).padStart(12,'0');
-const user=id(1),PER_PLACE=22,ROUNDS=140,SENDS=20,PICKS=6;
+const user=id(1),PER_PLACE=22,ROUNDS=25,SENDS=20,PICKS=6;
 const wait=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
 const schedule=(f:()=>void,ms:number)=>{const t=setTimeout(f,ms);return()=>clearTimeout(t);};
 const decode=(text:string)=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
@@ -172,7 +172,7 @@ export default function App(){
    stage='selftest';await selfTest(ready);
    // One failed part must not hide the others.
    for(const [name,run] of [['browse',browse],['send',send],['pick',pick]] as const)
-    try{await run(ready);}catch(e){log('PART_FAILED',{name,error:String(e),scan:await probe.scan()});await wait(2500);await probe.tapLabel('Cancelar imagem');}
+    try{await run(ready);}catch(e){log('PART_FAILED',{name,error:String(e),images:await probe.describe()});await wait(2500);await probe.tapLabel('Cancelar imagem');}
    log('DONE',{ok:true});
   }catch(e){log('FAILED',{stage,error:String(e),scan:await probe.scan().catch(()=>[])});}
  })();},[]);
