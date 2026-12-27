@@ -786,7 +786,7 @@
         "[R05] Consulta cadastral não comprova identidade; existência de empresa não comprova representação; evidência e prazo de guarda definidos.",
         "Andamento e próximo passo do próprio cadastro ficam compreensíveis após reinício, sem confundir login, solicitação recebida e identidade ativa, nem expor motivos internos ou logs."
       ],
-      "nextAction": "Desde a 0.1.0 a conta é ativada por e-mail confirmado, e o selo de identidade é opcional e separado das permissões (commit e23a913). A 0.1.2 orienta quem já confirmou o cadastro (commits 341621d e c119bef). Falta decidir se o critério de conta única por CPF continua valendo e definir a verificação de identidade. Sem prova Android registrada dessa jornada.",
+      "nextAction": "Lucas confirmou em 27/12/2026 que a regra de conta única por CPF continua valendo. A 0.1.0 passou a ativar a conta por e-mail confirmado, com o selo de identidade opcional e separado das permissões (commit e23a913). A 0.1.2 orienta quem já confirmou o cadastro (commits 341621d e c119bef). Próximo: exigir de novo a conta única por CPF no cadastro, definir a transição das contas criadas só com e-mail e testar a jornada em emulador Android.",
       "evidence": [
         "docs/product/FLUXOS-E-IDENTIDADE.md",
         "docs/research/INTEGRACAO.md",
