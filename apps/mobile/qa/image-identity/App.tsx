@@ -80,7 +80,7 @@ async function build(){
  AppState.addEventListener('change',s=>{foreground=s==='active';visibility();});
  if(Platform.OS==='android'){AppState.addEventListener('blur',()=>{focused=false;visibility();});AppState.addEventListener('focus',()=>{focused=true;visibility();});}
  async function open(p:number){members={...members,context:{companyId:places[p].companyId,companyName:places[p].name,conversationId:places[p].conversationId,kind:'patient'}};emit();await until(()=>bridge.snapshot().route==='chat','chat '+p);}
- return{places,bridge,subscribe,shown:()=>shown,images,queue,open,intend(c:readonly number[]){intended=c;},state:()=>({foreground,focused,app:AppState.currentState,route:bridge.snapshot().route,queue:queue.length}),flicker(on:boolean){foreground=on;images.foregroundChanged();}};
+ return{places,bridge,subscribe,shown:()=>shown,images,queue,open,intend(c:readonly number[]){intended=c;},state:()=>({shown,foreground,focused,app:AppState.currentState,route:bridge.snapshot().route,queue:queue.length}),flicker(on:boolean){foreground=on;visibility();}};
 }
 function row(p:Place,messageId:string,sequence:number,own:boolean){return{id:messageId,company_id:p.companyId,conversation_id:p.conversationId,sender_id:own?user:id(7),sender_role:own?'patient':'staff',sequence,accepted_at:new Date(Date.UTC(2026,10,1)+sequence*60000).toISOString().replace('Z','000Z'),kind:'image',body:null,important:false,removed_scope:null};}
 async function until(check:()=>boolean|Promise<boolean>,what:string,ms=20000){const end=Date.now()+ms;while(!await check()){if(Date.now()>end)throw Error('Timed out: '+what);await wait(60);}}
