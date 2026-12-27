@@ -69,7 +69,7 @@ async function build(){
  AppState.addEventListener('change',s=>{foreground=s==='active';images.foregroundChanged();});
  if(Platform.OS==='android'){AppState.addEventListener('blur',()=>{focused=false;images.foregroundChanged();});AppState.addEventListener('focus',()=>{focused=true;images.foregroundChanged();});}
  async function open(p:number){members={...members,context:{companyId:places[p].companyId,companyName:places[p].name,conversationId:places[p].conversationId,kind:'patient'}};emit();await until(()=>bridge.snapshot().route==='chat','chat '+p);}
- return{places,bridge,images,queue,open,intend(c:readonly number[]){intended=c;},flicker(on:boolean){foreground=on;images.foregroundChanged();}};
+ return{places,bridge,images,queue,open,intend(c:readonly number[]){intended=c;},state:()=>({foreground,focused,app:AppState.currentState,route:bridge.snapshot().route,queue:queue.length}),flicker(on:boolean){foreground=on;images.foregroundChanged();}};
 }
 function row(p:Place,messageId:string,sequence:number,own:boolean){return{id:messageId,company_id:p.companyId,conversation_id:p.conversationId,sender_id:own?user:id(7),sender_role:own?'patient':'staff',sequence,accepted_at:new Date(Date.UTC(2026,10,1)+sequence*60000).toISOString().replace('Z','000Z'),kind:'image',body:null,important:false,removed_scope:null};}
 async function until(check:()=>boolean|Promise<boolean>,what:string,ms=20000){const end=Date.now()+ms;while(!await check()){if(Date.now()>end)throw Error('Timed out: '+what);await wait(60);}}
@@ -121,7 +121,8 @@ async function attach(lab?:Lab){
 async function deliver(lab:Lab,p:number,colour:readonly number[],name:string){
  // The composer needs the finished preview, not the picker frame.
  let shown:readonly {colour:readonly number[]}[]=[];
- await until(async()=>(shown=await at('image-composer-active')).length>0,'composer preview',60000);await wait(250);shown=await at('image-composer-active');
+ const slow=setTimeout(()=>{void probe.describe().then(images=>log('SLOW_COMPOSER',{name,state:lab.state(),images}));},8000);
+ await until(async()=>(shown=await at('image-composer-active')).length>0,'composer preview',60000).finally(()=>clearTimeout(slow));await wait(250);shown=await at('image-composer-active');
  const composer=shown.length>0&&near(shown[0].colour,colour);if(!composer)log('WRONG_COMPOSER',{name,expected:colour,seen:shown});
  lab.intend(colour);const before=lab.places[p].items.length;
  // Small photos ask for the original first; that is the app's normal path.
@@ -172,7 +173,7 @@ export default function App(){
    stage='selftest';await selfTest(ready);
    // One failed part must not hide the others.
    for(const [name,run] of [['browse',browse],['send',send],['pick',pick]] as const)
-    try{await run(ready);}catch(e){log('PART_FAILED',{name,error:String(e),images:await probe.describe()});await wait(2500);await probe.tapLabel('Cancelar imagem');}
+    try{await run(ready);}catch(e){log('PART_FAILED',{name,error:String(e),state:ready.state(),images:await probe.describe()});await wait(2500);await probe.tapLabel('Cancelar imagem');}
    log('DONE',{ok:true});
   }catch(e){log('FAILED',{stage,error:String(e),scan:await probe.scan().catch(()=>[])});}
  })();},[]);
