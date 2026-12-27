@@ -13,9 +13,6 @@ jobs:
   emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix: {variant: [fixed, base]}
     env:
       EXPO_NO_TELEMETRY: '1'
       EXPO_NO_DOTENV: '1'
@@ -37,11 +34,6 @@ jobs:
           node qa/image-identity/photos.mjs qa/image-identity/photos.generated.ts "$RUNNER_TEMP/photos"
           npm run prebuild:android
           node qa/image-identity/prepare.mjs
-      - if: matrix.variant == 'base'
-        run: |
-          git fetch --depth=1 origin release/connect-0.1.4-app
-          git show FETCH_HEAD:apps/mobile/src/RecentConversationView.tsx > apps/mobile/src/RecentConversationView.tsx
-          grep -c visibleConversationImages apps/mobile/src/RecentConversationView.tsx || echo 'base screen in place'
       - name: Install the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -67,4 +59,4 @@ jobs:
           python3 apps/mobile/qa/image-identity/drive.py "$RUNNER_TEMP/photos" "$RUNNER_TEMP/shots"
       - if: always()
         uses: actions/upload-artifact@v4
-        with: {name: 'screenshots-${{ matrix.variant }}', path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7}
+        with: {name: screenshots, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7}
