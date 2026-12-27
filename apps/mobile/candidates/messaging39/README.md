@@ -36,19 +36,7 @@ O Gradle roda com `--offline`. Se faltar dependência no cache, rodar antes a me
 
 ## Assinar
 
-O certificado mudou na 0.1.0. Antes de assinar, olhar como o APK oficial anterior foi assinado, porque o novo precisa seguir o mesmo formato:
-
-```powershell
-apksigner verify --verbose --print-certs APK_ANTERIOR
-apksigner lineage --in APK_ANTERIOR --print-certs
-```
-
-| O APK anterior mostra | Como assinar |
-|---|---|
-| Linhagem com a chave antiga e a atual | Chave antiga, `--next-signer` com a atual, `--lineage` e `--rotation-min-sdk-version 28` |
-| Só a chave atual, sem linhagem | Só a chave atual |
-
-Com linhagem, a chave antiga também é necessária: sem ela o `apksigner` recusa, porque o Android 7 e 8 só reconhece o primeiro certificado. Sem `--rotation-min-sdk-version 28`, o padrão usa a chave antiga até o Android 12 e o `inspect-messaging39-apk.ps1` recusa o resultado.
+Usar só a chave atual, sem a antiga e sem `--lineage`. Desde a 0.1.0, a publicação exige um certificado único em todas as versões do Android: `ops/connect-web/ConnectFinal.java`, na `main`, recusa um APK com linhagem. O certificado esperado está em `release-plan.PREPARED.json`.
 
 Rodar `zipalign -P 16 -f 4` antes de assinar. Passar a senha por `--ks-pass file:` ou digitar quando pedido, nunca na linha de comando. O arquivo temporário da senha é apagado em seguida.
 
@@ -58,8 +46,8 @@ Rodar `zipalign -P 16 -f 4` antes de assinar. Passar a senha por `--ks-pass file
 pwsh -File apps/mobile/scripts/inspect-messaging39-apk.ps1 -CandidateRoot $PWD -Apk APK_ASSINADO
 ```
 
-O APK assinado precisa estar dentro do clone. Depois, instalar por cima do APK oficial anterior num emulador, sem desinstalar, e repetir a entrada e a recuperação de senha.
+O APK assinado precisa estar dentro do clone. Conferir também o SHA-256 do APK oficial anterior com `ops/connect-web/release.json`, na `main`, e o certificado dele com `apksigner verify --print-certs`. Depois, instalar por cima do APK oficial anterior num emulador, sem desinstalar, e repetir a entrada e a recuperação de senha.
 
 ## O que foi ensaiado
 
-Em 27/12/2026, no Linux, a sequência de preparação passou num clone limpo com Firebase e chave pública fictícios. Com chaves descartáveis e o APK de bancada, passaram os dois modos de assinatura, a recusa sem a chave antiga e a atualização por cima no emulador API 30. A leitura do APK anterior, a compilação no Windows, a chave definitiva e o Android 7 e 8 não foram testados.
+Em 27/12/2026, no Linux, a sequência de preparação passou num clone limpo com Firebase e chave pública fictícios. Com chaves descartáveis e o APK de bancada, a assinatura com chave única passou no `ConnectFinal.java`, e a com linhagem foi recusada. A atualização por cima passou no emulador API 30. A leitura do APK anterior, a compilação no Windows, a chave definitiva e o Android 7 e 8 não foram testados.
