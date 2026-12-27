@@ -12,6 +12,7 @@ export function createEndReader(){
   const near=nearRecentEnd(m);
   if(near&&(!left||m.offset>last)){end=Math.max(0,m.contentHeight-m.height);left=false;}
   else if(end!==null&&!(m.offset>=end-RECENT_END_DISTANCE)){end=null;left=true;}
+  else if(end!==null)end=Math.max(end,m.offset);
   last=m.offset;
   return near||end!==null;
  }});
