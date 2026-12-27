@@ -15,7 +15,7 @@ import {photos} from './photos.generated';
 // Real conversation screen, bridge, image owner, codecs and disk cache. Only the
 // account, the directory and the server are synthetic. Nothing uses the network.
 const id=(n:number)=>'2a710000-0000-4000-8000-'+String(n).padStart(12,'0');
-const user=id(1),PER_PLACE=22,ROUNDS=140,SENDS=20,PICKS=6;
+const user=id(1),PER_PLACE=22,ROUNDS=140,SENDS=32,PICKS=6;
 const wait=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
 const schedule=(f:()=>void,ms:number)=>{const t=setTimeout(f,ms);return()=>clearTimeout(t);};
 const decode=(text:string)=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
@@ -141,11 +141,10 @@ async function deliver(lab:Lab,p:number,colour:readonly number[],name:string){
  const where='recent-message-'+lab.places[p].items.at(-1).sequence;sent.set(where,colour);
  let bubble:readonly {colour:readonly number[]}[]=[];
  const started=Date.now();let nudged=0,onScreen=false;
- // Go to the end once. A bubble still empty after 6 s is reported, with
- // whether its row is on screen, then nudged by a small scroll.
- await probe.fling(6000);
+ // Nothing scrolls here: a scroll now would tell the app to keep the reader's place.
+ // A bubble still empty after 6 s is reported, with whether its row is on screen, then nudged.
  await until(async()=>{bubble=await at(where);if(!bubble.length&&Date.now()-started>6000+nudged*1500){if(!nudged)onScreen=await probe.rowOnScreen(where);await probe.fling(nudged++%2?6000:-900);}return bubble.length>0;},'bubble '+where,40000);
- if(nudged)log('LATE_BUBBLE',{where,onScreen,ms:Date.now()-started,nudged});
+ if(nudged)log('LATE_BUBBLE',{name,where,onScreen,ms:Date.now()-started,nudged});
  const ok=near(bubble[0].colour,colour);if(!ok)log('WRONG_BUBBLE',{name,where,expected:colour,seen:bubble[0].colour});
  await until(async()=>!(await at('image-composer-active')).length,'composer closed');return composer&&ok;
 }
@@ -156,6 +155,7 @@ async function send(lab:Lab){
   if(n%4===1){// Choose one, discard it, then choose another.
    const other=photos[(n*7+5)%photos.length];lab.queue.push({name:'descartada.png',bytes:decode(other.base64)});await attach(lab);
    await until(async()=>(await at('image-composer-active')).length>0,'discarded preview');await until(()=>probe.tapLabel('Cancelar imagem'),'discard');await until(async()=>!(await at('image-composer-active')).length,'discarded');replaced++;}
+  if(n%4>1){await probe.fling(9000);await wait(1500);}// Half of the sends start after the reader scrolled to the end.
   const photo=photos[(2*PER_PLACE+n)%photos.length];lab.queue.push({name:'foto-'+n+'.png',bytes:decode(photo.base64)});await attach(lab);
   if(await deliver(lab,p,photo.colour,'foto-'+n))good++;
  }
