@@ -120,6 +120,8 @@ export function createPersistentAuthProvider(options:Readonly<{base:Base;store:S
  }
  return Object.freeze({
   signUp:base.signUp,
+  // Memory only: neither the code nor its session reaches native storage.
+  passwordReset:base.passwordReset,
   canRestore,
   subscribeRecovery:(listener:()=>void)=>{if(disposed)return()=>{};recoveryListeners.add(listener);return()=>{recoveryListeners.delete(listener);};},
   signIn:(input:Parameters<Base['signIn']>[0],signal:AbortSignal)=>establish(signal, next=>base.signIn(input,next)),

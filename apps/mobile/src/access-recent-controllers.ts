@@ -1,7 +1,7 @@
 import type{ConversationCache}from './conversation-cache.ts';
 import {createAuthController,type AuthView} from '../../../packages/session/src/auth-controller.ts';
 import type {createTextSessionChannel,OnboardingMembershipTextSession} from '../../../packages/chat-client/src/text-session-channel.ts';
-import {createRegistrationHost} from './registration-host.ts';
+import {createRegistrationHost,type PasswordResetPort} from './registration-host.ts';
 import {createRegistrationMembershipGate} from './registration-membership-gate.ts';
 import {createMembershipHost} from './membership-host.ts';
 import {createMembershipRecentBridge} from './membership-recent-bridge.ts';
@@ -10,7 +10,7 @@ import {createMembershipDirectory} from '../../../packages/chat-client/src/membe
 import type {OnboardingLease} from './onboarding-adapter.ts';
 
 type AuthDependencies=Parameters<typeof createAuthController<OnboardingMembershipTextSession>>[0];
-type Provider=AuthDependencies['provider']&{signUp:Parameters<typeof createRegistrationHost>[0]['signUp']};
+type Provider=AuthDependencies['provider']&{signUp:Parameters<typeof createRegistrationHost>[0]['signUp'];passwordReset?:PasswordResetPort};
 export type InboxFeatures=Readonly<{recent:boolean;search:boolean;unread:boolean}>;
 /** Local assembly configuration only; this is never authorization or a deployment receipt. */
 export function admitInboxFeatures(raw:unknown):InboxFeatures{
@@ -80,7 +80,7 @@ export function createAccessRecentControllers(deps:AccessRecentControllerDepende
   if(!current()||signal.aborted)return false;
   if(reviewMembershipRead?.lease!==bound){reviewMembershipRead?.api.close();const rpc=bound.membership;if(typeof rpc!=='function')return false;reviewMembershipRead=Object.freeze({lease:bound,api:createMembershipDirectory({rpc,current,schedule,timeoutMs,maxPending:1})});}
   const result=await reviewMembershipRead.api.myMemberships(null,signal);return result.ok&&current()&&!signal.aborted;
- }}}:{}),signUp:(input,signal)=>{if(disposed)throw unavailable();return provider.signUp(input,signal);},createRequestId:createId,schedule,timeoutMs});
+ }}}:{}),signUp:(input,signal)=>{if(disposed)throw unavailable();return provider.signUp(input,signal);},...(provider.passwordReset?{passwordReset:provider.passwordReset}:{}),createRequestId:createId,schedule,timeoutMs});
  const gate=createRegistrationMembershipGate(auth,registration);
  members=createMembershipHost({createId,staffCompanies:deps.staffCompanies,patientStore:deps.patientStore,auth,gate,schedule,timeoutMs,recentInbox:inboxFeatures.recent,inboxSearch:inboxFeatures.search,inboxUnread:inboxFeatures.unread});const directory=members;
  recent=createMembershipRecentBridge({cache:deps.cache,...(deps.imageHistory?{imageHistory:deps.imageHistory}:{}),...(deps.audioHistory?{audioHistory:deps.audioHistory}:{}),messageReceipts:deps.messageReceipts,messageRemoval:deps.messageRemoval,auth,members:directory,gate,createId,schedule,timeoutMs,...(deps.audioPlayback?{audioPlayback:deps.audioPlayback}:{}),...(deps.conversationAccess?{conversationAccess:{...deps.conversationAccess,now}}:{})});const chat=recent;

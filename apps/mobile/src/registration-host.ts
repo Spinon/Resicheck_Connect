@@ -1,19 +1,28 @@
 import type {AuthView} from '../../../packages/session/src/auth-controller.ts';
-import {AUTH_ERROR_FALLBACK} from '../../../packages/session/src/public-auth-error.ts';
+import {AUTH_ERROR_FALLBACK,publicAuthError} from '../../../packages/session/src/public-auth-error.ts';
 import {registrationAuthNotice} from './registration-auth-notice.ts';
 import {createOnboardingAdapter,type OnboardingLease,type RegistrationRecovery} from './onboarding-adapter.ts';
 import type {RegistrationScreenProps} from './RegistrationScreens.tsx';
-import {validateCredentials,validateProfile} from './registration-forms.ts';
+import {validateCredentials,validateEmail,validateNewPassword,validateProfile} from './registration-forms.ts';
 import {profileAllowsMembership} from './registration-membership-gate.ts';
 import {createOnboardingReviewAdapter,type ReviewLease,type ProfileReviewIntent,type CompanyReviewIntent,type FinalizationResult} from './onboarding-review-adapter.ts';
 type Credentials=Readonly<{email:string;password:string}>;
 type AuthPort={snapshot:()=>AuthView;currentLease:()=>OnboardingLease|null;subscribe:(fn:()=>void)=>()=>void;signIn:(email:string,password:string)=>Promise<boolean>;signOut:()=>Promise<unknown>};
-type View=Readonly<{afterCompanyWithdrawal?:boolean;scopeKey:string;stage:RegistrationScreenProps['stage'];signupOutcome:null|'submitted'|'uncertain';authNotice:string|null;profile:RegistrationRecovery['profile']|null;profileRequestId:string|null;companyRequestIds:readonly string[];selectedCompanyRequestId:string|null;nextCompanyCursor:string|null;companies:RegistrationRecovery['companies'];busy:boolean;notice:'loading'|'unavailable'|null;accessReloadRequired?:boolean}>;
-type Dependencies={auth:AuthPort;signUp:(input:Credentials,signal:AbortSignal)=>Promise<unknown>;createRequestId:()=>string;schedule:(fn:()=>void,ms:number)=>()=>void;timeoutMs:number;reviewAccess?:Readonly<{reloadMemberships:(lease:OnboardingLease,signal:AbortSignal)=>Promise<boolean>}>};
+/** Reset by e-mailed code. The port keeps the address and temporary session. */
+export type PasswordResetPort=Readonly<{request:(email:string,signal:AbortSignal)=>Promise<unknown>;useCode:(email:string)=>void;codeAccepted:()=>boolean;confirm:(input:Readonly<{code:string;password:string}>,signal:AbortSignal)=>Promise<unknown>;cancel:()=>void}>;
+type View=Readonly<{resetStep:null|'code'|'password'|'changed';resetNotice:string|null;afterCompanyWithdrawal?:boolean;scopeKey:string;stage:RegistrationScreenProps['stage'];signupOutcome:null|'submitted'|'uncertain';authNotice:string|null;profile:RegistrationRecovery['profile']|null;profileRequestId:string|null;companyRequestIds:readonly string[];selectedCompanyRequestId:string|null;nextCompanyCursor:string|null;companies:RegistrationRecovery['companies'];busy:boolean;notice:'loading'|'unavailable'|null;accessReloadRequired?:boolean}>;
+type Dependencies={auth:AuthPort;signUp:(input:Credentials,signal:AbortSignal)=>Promise<unknown>;passwordReset?:PasswordResetPort;createRequestId:()=>string;schedule:(fn:()=>void,ms:number)=>()=>void;timeoutMs:number;reviewAccess?:Readonly<{reloadMemberships:(lease:OnboardingLease,signal:AbortSignal)=>Promise<boolean>}>};
 const failure=()=>Error('Registration unavailable');
 const empty=Object.freeze([]);
 // Re-admit only exact canonical public messages, even from an injected port.
 // Provider codes and private/raw diagnostics never enter the registration view.
+const resetRequested='Se houver uma conta com este e-mail, você vai receber um código. Confira também o spam. Se nada chegar em alguns minutos, peça outro código.';
+function resetProblem(error:unknown):string{
+  const message=publicAuthError(error);
+  // Auth uses one code for a wrong, expired or unknown request. Keep it so.
+  if(message===publicAuthError({code:'otp_expired'}))return 'Código incorreto ou vencido. Confira os números ou peça outro código.';
+  return message===AUTH_ERROR_FALLBACK?'Não foi possível confirmar a troca. Confira a conexão e tente de novo.':message;
+}
 const authNotice=(state:AuthView):string|null=>registrationAuthNotice(state.error);
 let hostSequence=0;
 // Memory-only host. Authentication controller owns actual session lifecycle;
@@ -25,11 +34,11 @@ export function createRegistrationHost(deps:Dependencies){
   let version=0,disposed=false,lease:OnboardingLease|null=null,adapter:ReturnType<typeof createOnboardingAdapter>|null=null,lastAuthState:AuthView|null=null;
   let reviewAdapter:ReturnType<typeof createOnboardingReviewAdapter>|null=null,reviewAttempted=false,reviewPaused=false;
   let probeFlight:Readonly<{lease:OnboardingLease;promise:Promise<boolean>}>|null=null;
-  let view:View=Object.freeze({scopeKey:scope(),...(deps.reviewAccess?{accessReloadRequired:false}:{}),stage:'login',signupOutcome:null,authNotice:null,profile:null,profileRequestId:null,companyRequestIds:empty,selectedCompanyRequestId:null,nextCompanyCursor:null,companies:empty,busy:false,notice:null,...(deps.reviewAccess?{accessReloadRequired:false}:{})});
+  let view:View=Object.freeze({resetStep:null,resetNotice:null,scopeKey:scope(),...(deps.reviewAccess?{accessReloadRequired:false}:{}),stage:'login',signupOutcome:null,authNotice:null,profile:null,profileRequestId:null,companyRequestIds:empty,selectedCompanyRequestId:null,nextCompanyCursor:null,companies:empty,busy:false,notice:null,...(deps.reviewAccess?{accessReloadRequired:false}:{})});
   const observers=new Set<()=>void>();
   function publish(patch:Partial<View>){view=Object.freeze({...view,...patch});for(const listener of [...observers])try{listener();}catch{}}
   type Job={controller:AbortController;stop:()=>void;finish:()=>void;wait:<T>(fn:()=>Promise<T>)=>Promise<T>};let job:Job|null=null,reviewJob:Job|null=null;
-  function invalidate(){version++;reviewAdapter?.close();reviewAdapter=null;reviewAttempted=false;reviewJob=null;const old=job;job=null;old?.stop();old?.finish();lease=null;adapter=null;}
+  function invalidate(){version++;try{deps.passwordReset?.cancel();}catch{}reviewAdapter?.close();reviewAdapter=null;reviewAttempted=false;reviewJob=null;const old=job;job=null;old?.stop();old?.finish();lease=null;adapter=null;}
   function makeJob(signal?:AbortSignal){
     if(job)throw failure();const controller=new AbortController();let reject!:(reason:Error)=>void,done=false,cancel=()=>{};
     const interrupted=new Promise<never>((_,r)=>{reject=r;});void interrupted.catch(()=>{});
@@ -72,8 +81,8 @@ export function createRegistrationHost(deps:Dependencies){
       if(state===lastAuthState&&next===lease)return; // preserve memory receipt on a redundant notification
       lastAuthState=state;
       if(next&&next===lease)return;
-      if(!next){invalidate();publish({scopeKey:scope(),...(deps.reviewAccess?{accessReloadRequired:false}:{}),stage:'login',signupOutcome:null,authNotice:state.status==='signed-out'||state.status==='blocked'?authNotice(state):null,profile:null,profileRequestId:null,companyRequestIds:empty,selectedCompanyRequestId:null,nextCompanyCursor:null,companies:empty,busy:state.status==='authenticating'||state.status==='refreshing',notice:state.status==='blocked'?'unavailable':null});return;}
-      invalidate();lease=next;adapter=createOnboardingAdapter(next,deps.createRequestId);publish({scopeKey:scope(),...(deps.reviewAccess?{accessReloadRequired:false}:{}),signupOutcome:null,authNotice:null,profile:null,profileRequestId:null,companyRequestIds:empty,selectedCompanyRequestId:null,nextCompanyCursor:null,companies:empty,stage:'status',busy:true,notice:'loading'});void recover();
+      if(!next){invalidate();publish({resetStep:null,resetNotice:null,scopeKey:scope(),...(deps.reviewAccess?{accessReloadRequired:false}:{}),stage:'login',signupOutcome:null,authNotice:state.status==='signed-out'||state.status==='blocked'?authNotice(state):null,profile:null,profileRequestId:null,companyRequestIds:empty,selectedCompanyRequestId:null,nextCompanyCursor:null,companies:empty,busy:state.status==='authenticating'||state.status==='refreshing',notice:state.status==='blocked'?'unavailable':null});return;}
+      invalidate();lease=next;adapter=createOnboardingAdapter(next,deps.createRequestId);publish({resetStep:null,resetNotice:null,scopeKey:scope(),...(deps.reviewAccess?{accessReloadRequired:false}:{}),signupOutcome:null,authNotice:null,profile:null,profileRequestId:null,companyRequestIds:empty,selectedCompanyRequestId:null,nextCompanyCursor:null,companies:empty,stage:'status',busy:true,notice:'loading'});void recover();
     }catch{invalidate();publish({scopeKey:scope(),signupOutcome:null,authNotice:AUTH_ERROR_FALLBACK,profile:null,profileRequestId:null,companyRequestIds:empty,selectedCompanyRequestId:null,nextCompanyCursor:null,companies:empty,stage:'login',busy:false,notice:'unavailable'});}
   }
   const unsubscribe=deps.auth.subscribe(sync);sync();
@@ -191,7 +200,36 @@ export function createRegistrationHost(deps:Dependencies){
       const company=view.companies[view.companyRequestIds.indexOf(request)];if(!company||company.state!==(stage==='company-correction'?'rejected':'pending')||company.representation==='confirmed'||company.representation==='disputed')return;
       publish({stage,selectedCompanyRequestId:request,notice:null});
     };
-    return Object.freeze({afterCompanyWithdrawal:view.afterCompanyWithdrawal,scopeKey:view.scopeKey,stage:view.stage,signupOutcome:view.signupOutcome,authNotice:view.authNotice,profile:view.profile,company:view.companies.find(c=>c.state!=='rejected')??null,companies:view.companies,companySubmissionUncertain:adapter?.hasUnconfirmedCompanyRequest()===true,companySubmissionRejected:adapter?.companyRequestRejected()===true,loading:view.busy,statusNotice:view.notice,hasMoreCompanies:!!view.nextCompanyCursor,companyRequestIds:view.companyRequestIds,selectedCompanyRequestId:view.selectedCompanyRequestId,selectedCompany:view.companies[view.companyRequestIds.indexOf(view.selectedCompanyRequestId??'')]??null,
+    const resetPort=deps.passwordReset;
+    const resetting=(stage:'forgot-password'|'reset-password')=>!disposed&&generation===version&&!lease&&view.stage===stage;
+    const passwordReset=resetPort?{resetStep:view.resetStep,resetNotice:view.resetNotice,
+      onHaveCode:(input:string)=>{
+        if(!allowed()||lease||view.busy||view.stage!=='forgot-password')return;
+        const checked=validateEmail(input);if(!checked.ok)return;
+        resetPort.useCode(checked.value);publish({stage:'reset-password',resetStep:'code',resetNotice:null});
+      },
+      onForgotPassword:async(input:string,signal:AbortSignal)=>{
+        guard();const checked=validateEmail(input);
+        if(lease||view.busy||view.stage!=='forgot-password'||!checked.ok||signal.aborted)throw failure();
+        const task=makeJob(signal);publish({busy:true,resetNotice:null});
+        try{
+          await task.wait(()=>resetPort.request(checked.value,task.controller.signal));task.finish();
+          if(resetting('forgot-password'))publish({busy:false,stage:'reset-password',resetStep:'code',resetNotice:resetRequested});
+        }catch{task.finish();if(resetting('forgot-password'))publish({busy:false,resetNotice:'Não foi possível fazer o pedido. Confira a conexão e tente de novo.'});}
+      },
+      onResetPassword:async(input:Readonly<{code:string;password:string}>,signal:AbortSignal)=>{
+        guard();const checked=validateNewPassword(input,view.resetStep==='code');
+        if(lease||view.busy||view.stage!=='reset-password'||view.resetStep==='changed'||!checked.ok||signal.aborted)throw failure();
+        const task=makeJob(signal);publish({busy:true,resetNotice:null});
+        try{
+          await task.wait(()=>resetPort.confirm(checked.value,task.controller.signal));task.finish();
+          if(resetting('reset-password'))publish({busy:false,resetStep:'changed'});
+        }catch(error){
+          task.finish();
+          if(resetting('reset-password'))publish({busy:false,resetStep:resetPort.codeAccepted()?'password':'code',resetNotice:resetProblem(error)});
+        }
+      }}:{};
+    return Object.freeze({...passwordReset,afterCompanyWithdrawal:view.afterCompanyWithdrawal,scopeKey:view.scopeKey,stage:view.stage,signupOutcome:view.signupOutcome,authNotice:view.authNotice,profile:view.profile,company:view.companies.find(c=>c.state!=='rejected')??null,companies:view.companies,companySubmissionUncertain:adapter?.hasUnconfirmedCompanyRequest()===true,companySubmissionRejected:adapter?.companyRequestRejected()===true,loading:view.busy,statusNotice:view.notice,hasMoreCompanies:!!view.nextCompanyCursor,companyRequestIds:view.companyRequestIds,selectedCompanyRequestId:view.selectedCompanyRequestId,selectedCompany:view.companies[view.companyRequestIds.indexOf(view.selectedCompanyRequestId??'')]??null,
       onChooseCompanyCorrection:request=>selectCompany(request,'company-correction'),onChooseCompanyWithdrawal:request=>selectCompany(request,'withdraw-company'),
       onMoreCompanies:async signal=>{
         guard();const bound=lease,api=adapter,cursor=view.nextCompanyCursor;if(!bound||!api||!cursor||view.busy)throw failure();
@@ -201,7 +239,7 @@ export function createRegistrationHost(deps:Dependencies){
           task.finish();publish({companies:Object.freeze(companies),companyRequestIds:Object.freeze(ids),nextCompanyCursor:page.nextCursor,busy:false,notice:null});
         }catch{if(current(generation,bound))publish({busy:false,notice:'unavailable'});throw failure();}finally{task.finish();}
       },
-      onStage:stage=>{if(!allowed()||view.busy)return;if(!lease){if((stage==='login'||stage==='signup')&&stage!==view.stage)publish({stage,signupOutcome:null,authNotice:null,notice:null});return;}
+      onStage:stage=>{if(!allowed()||view.busy)return;if(!lease){if((stage==='login'||stage==='signup'||stage==='forgot-password'&&deps.passwordReset)&&stage!==view.stage){try{deps.passwordReset?.cancel();}catch{}publish({stage,resetStep:null,resetNotice:null,signupOutcome:null,authNotice:null,notice:null});}return;}
         if(stage==='status')publish({stage,selectedCompanyRequestId:null});else if(stage==='profile'&&view.profile?.kind==='not_started')publish({stage});else if(stage==='company'&&profileAllowsMembership(view.profile)&&adapter?.beginCompanyRequest())publish({stage,afterCompanyWithdrawal:false});
         else if((stage==='profile-correction'||stage==='withdraw-profile')&&view.profile?.kind==='profile'&&view.profile.identity!=='disputed'&&view.profileRequestId&&view.profile.state===(stage==='profile-correction'?'rejected':'pending'))publish({stage,selectedCompanyRequestId:null,notice:null});},
       onSignIn:async input=>{guard();if(lease||view.busy||view.stage!=='login')throw failure();if(view.authNotice!==null){publish({authNotice:null});if(disposed||generation!==version||lease||view.busy||view.stage!=='login')throw failure();}const checked=validateCredentials(input);if(!checked.ok||!await deps.auth.signIn(checked.value.email,checked.value.password))throw failure();},
@@ -232,7 +270,7 @@ export function createRegistrationHost(deps:Dependencies){
         if(!allowed())return;const previous=lease;invalidate();const closing=version;
         // Clear before notifying, but capture/revoke old Auth BEFORE observers
         // can start another login. A reentrant new account must survive logout.
-        view=Object.freeze({scopeKey:scope(),...(deps.reviewAccess?{accessReloadRequired:false}:{}),stage:'login',signupOutcome:null,authNotice:null,profile:null,profileRequestId:null,companyRequestIds:empty,selectedCompanyRequestId:null,nextCompanyCursor:null,companies:empty,busy:false,notice:null});
+        view=Object.freeze({resetStep:null,resetNotice:null,scopeKey:scope(),...(deps.reviewAccess?{accessReloadRequired:false}:{}),stage:'login',signupOutcome:null,authNotice:null,profile:null,profileRequestId:null,companyRequestIds:empty,selectedCompanyRequestId:null,nextCompanyCursor:null,companies:empty,busy:false,notice:null});
         try{previous?.close();}catch{}
         try{void deps.auth.signOut().catch(()=>{});}catch{}
         if(!disposed&&version===closing)publish({});
@@ -242,5 +280,5 @@ export function createRegistrationHost(deps:Dependencies){
   return Object.freeze({snapshot:()=>view,bind,review,
     suspendReview:()=>{if(!deps.reviewAccess||disposed)return;reviewPaused=true;const task=reviewJob;if(task){task.stop();if(lease)reviewFailed(task,lease,version);}},
     resumeReview:()=>{if(!disposed)reviewPaused=false;},
-    subscribe:(fn:()=>void)=>{observers.add(fn);return()=>{observers.delete(fn);};},dispose:()=>{if(disposed)return;disposed=true;invalidate();unsubscribe();observers.clear();view=Object.freeze({scopeKey:scope(),...(deps.reviewAccess?{accessReloadRequired:false}:{}),stage:'login',signupOutcome:null,authNotice:null,profile:null,profileRequestId:null,companyRequestIds:empty,selectedCompanyRequestId:null,nextCompanyCursor:null,companies:empty,busy:false,notice:null});}});
+    subscribe:(fn:()=>void)=>{observers.add(fn);return()=>{observers.delete(fn);};},dispose:()=>{if(disposed)return;disposed=true;invalidate();unsubscribe();observers.clear();view=Object.freeze({resetStep:null,resetNotice:null,scopeKey:scope(),...(deps.reviewAccess?{accessReloadRequired:false}:{}),stage:'login',signupOutcome:null,authNotice:null,profile:null,profileRequestId:null,companyRequestIds:empty,selectedCompanyRequestId:null,nextCompanyCursor:null,companies:empty,busy:false,notice:null});}});
 }
