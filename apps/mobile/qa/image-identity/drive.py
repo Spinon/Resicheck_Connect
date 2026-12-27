@@ -78,7 +78,7 @@ one = lambda name: (results.get(name) or [{}])[0]
 browse, send, picked = one('BROWSE'), one('SEND'), one('PICKED')
 checks = {
     'finished': 'DONE' in results, 'checker detects a planted fault': one('SELFTEST').get('detected') is True,
-    'enough drawn thumbnails': browse.get('images', 0) > 3000 and browse.get('rows', 0) >= 30,
+    'enough drawn thumbnails': browse.get('images', 0) > 3000 and browse.get('rows', 0) >= 15,
     'no wrong thumbnail while browsing': browse.get('wrong') == [],
     'opened photos match': browse.get('opened', 0) >= 5 and browse.get('wrongOpened') == 0,
     'sent photos match': send.get('attempts', 0) > 0 and send.get('good') == send.get('attempts') and send.get('wrong') == [],

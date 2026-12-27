@@ -8,7 +8,11 @@ O [teste de identidade](../../apps/mobile/tests/image-thumbnail-identity.test.ts
 
 Na leitura do SQL candidato, cada anexo pertence a uma única mensagem e a consulta exige a mesma empresa e conversa. O banco hospedado não foi consultado.
 
-Falta verificar a exibição no Android (Fresco, codec nativo e aparelho físico) e o envio de ponta a ponta. Para retomar: versão e aparelho do relato, tela em que ocorreu e se a foto aberta coincide com a miniatura. Se a foto aberta for a correta, investigar a exibição. Se ambas forem a foto errada, investigar a seleção e o envio.
+No emulador Android 14 (x86_64), um [app de ensaio](../../apps/mobile/qa/image-identity/App.tsx) usou a tela real da conversa, os módulos Kotlin, o cache em disco e os codecs reais, com servidor e contas sintéticos. A cada quadro, um módulo de teste conferiu a cor desenhada em cada miniatura. Na rodada completa de 27/12 foram 37.582 conferências, sem troca, incluindo rolagem, atualização, duas conversas e três idas à tela inicial. Também coincidiram as 10 fotos abertas, os 20 envios (5 deles após descartar outra foto) e as 6 fotos escolhidas no seletor do Android. O verificador detectou a troca plantada. O workflow `android-image-identity.yml` repete o ensaio sem publicar nada.
+
+Achado à parte: em 9 dos 20 envios dessa rodada, a foto recém-enviada ficou com o ícone de carregar por pelo menos 6 segundos, até a conversa ser rolada. Também ocorreu no Chromium. Causa não confirmada; o ícone aparece quando a lista não considera a mensagem visível.
+
+Não verificados: câmera, aparelho físico, servidor real e versões anteriores à 0.1.4 no Android. Se o relato voltar, registrar versão, aparelho, tela e se a foto aberta coincide com a miniatura.
 
 ## 06/12/2026 - Fechamento local do candidato integrado
 
