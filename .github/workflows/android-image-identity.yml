@@ -13,9 +13,6 @@ jobs:
   emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix: {variant: [a, b, c]}
     env:
       EXPO_NO_TELEMETRY: '1'
       EXPO_NO_DOTENV: '1'
@@ -62,4 +59,4 @@ jobs:
           python3 apps/mobile/qa/image-identity/drive.py "$RUNNER_TEMP/photos" "$RUNNER_TEMP/shots"
       - if: always()
         uses: actions/upload-artifact@v4
-        with: {name: 'screenshots-${{ matrix.variant }}', path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7}
+        with: {name: screenshots, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7}
