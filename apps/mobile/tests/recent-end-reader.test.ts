@@ -27,3 +27,12 @@ test('leaving the end while the composer is open counts, and another conversatio
  reader.observe(owner,at(3275,280,3555));
  assert.equal(reader.observe({},at(3000,280,3555)),false);
 });
+test('photos above that shrink for a moment do not claim someone reading old messages',()=>{
+ const owner={},reader=createEndReader();
+ reader.observe(owner,at(3750,555,4305));
+ assert.equal(reader.observe(owner,at(3375,555,4305)),false);
+ reader.observe(owner,at(3375,555,3930));
+ assert.equal(reader.observe(owner,at(3375,555,4305)),false);
+ assert.equal(reader.observe(owner,at(3750,555,4305)),true);
+ assert.equal(reader.observe(owner,at(3750,280,4305)),true);
+});
