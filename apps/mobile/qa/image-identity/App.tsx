@@ -87,7 +87,9 @@ function row(p:Place,messageId:string,sequence:number,own:boolean){return{id:mes
 // Scroll decisions of the real screen since the last mark, printed when a reader is moved.
 let trace:string[]=[];
 const mark=(name:string)=>{trace.push(Date.now()%1000000+' == '+name);};
-const observe=(e:RecentScrollObservation)=>{if(['tail-ref','frame-scheduled','frame-start','frame-skipped','viewport-measured','geometry'].includes(e.event))return;
+const view={offset:0};
+const observe=(e:RecentScrollObservation)=>{
+ if(e.event==='scroll'&&e.offset!==undefined)view.offset=e.offset;
  trace.push(Date.now()%1000000+' '+Object.entries(e).map(([k,v])=>typeof v==='number'?k+'='+Math.round(v):k==='event'?v:k+'='+v).join(' '));if(trace.length>600)trace.shift();};
 async function until(check:()=>boolean|Promise<boolean>,what:string,ms=20000){const end=Date.now()+ms;while(!await check()){if(Date.now()>end)throw Error('Timed out: '+what);await wait(60);}}
 type Lab=Awaited<ReturnType<typeof build>>;
@@ -96,12 +98,15 @@ const at=async(where:string)=>(await probe.scan()).filter(s=>s.where===where);
 
 // Deliberately expect the wrong photo once: a checker that stays silent proves nothing.
 async function selfTest(lab:Lab){
- let rows:Awaited<ReturnType<Probe['scan']>>=[];
- await until(async()=>(rows=(await probe.scan()).filter(s=>s.where.startsWith('recent-message-'))).length>0,'first thumbnails',60000);
- const where=rows[0].where,right=expectedOf(lab,where),other=photos.find(p=>!near(p.colour,right))!.colour;
- probe.expect(where,other);await until(async()=>(await probe.stats()).wrong.length>0,'planted fault',15000).catch(()=>{});const detected=(await probe.stats()).wrong.length>0;
- probe.expect(where,right);await wait(100);probe.reset();
- if(!detected)throw Error('Checker missed the planted fault');log('SELFTEST',{detected});
+ let detected=false;
+ // The first rows can leave the screen while the conversation opens, so try the current last one.
+ await until(async()=>{
+  const rows=(await probe.scan()).filter(s=>s.where.startsWith('recent-message-'));if(!rows.length)return false;
+  const where=rows[rows.length-1].where,right=expectedOf(lab,where),other=photos.find(p=>!near(p.colour,right))!.colour;
+  probe.expect(where,other);await wait(1500);detected=(await probe.stats()).wrong.length>0;
+  probe.expect(where,right);await wait(100);probe.reset();return detected;
+ },'planted fault',60000);
+ log('SELFTEST',{detected});
 }
 async function browse(lab:Lab){
  let place=0,opened=0,wrongOpened=0;
@@ -170,7 +175,9 @@ async function send(lab:Lab){
   // Half of the sends start after the reader scrolled to the end, and some while reading old messages.
   const reading=n%4===0,last='recent-message-'+lab.places[p].items.at(-1).sequence;
   trace=[];mark('open');
-  if(reading)await until(async()=>{mark('fling up');await probe.fling(-9000);await wait(1500);return !await probe.rowOnScreen(last);},'old messages');else if(n%4>1){await probe.fling(9000);await wait(1500);}
+  let from=0;if(reading)await until(async()=>{mark('fling up');from=Math.max(from,view.offset);await probe.fling(-9000);await wait(1500);
+   // Photos that load also push the last row away; only a real move up makes a reader.
+   return from-view.offset>300&&!await probe.rowOnScreen(last);},'old messages');else if(n%4>1){await probe.fling(9000);await wait(1500);}
   const photo=photos[(2*PER_PLACE+n)%photos.length];lab.queue.push({name:'foto-'+n+'.png',bytes:decode(photo.base64)});await attach(lab);
   if(await deliver(lab,p,photo.colour,'foto-'+n,reading))good++;
  }
