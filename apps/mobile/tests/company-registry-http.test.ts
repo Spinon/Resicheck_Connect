@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createCompanyRegistryFetch} from '../src/company-registry-http.ts';
+const origin='https://ibdlvlwdzmsrbqadrudb.supabase.co',key='sb_publishable_synthetic',id='00000000-0000-4000-8000-000000000001';
+function fixture(){const calls:{url:string;init:RequestInit}[]=[],delegated:string[]=[];const native:typeof fetch=async(url,init)=>{calls.push({url:String(url),init:init!});return Response.json({state:'pending'});};return{calls,delegated,boundary:createCompanyRegistryFetch(native,key,async input=>{delegated.push(String(input));throw Error('old boundary refuses');})};}
+function init(body=JSON.stringify({p_request:id})):RequestInit{return{method:'POST',body,headers:{apikey:key,Authorization:'Bearer fixture.token',Accept:'application/json','Accept-Profile':'public','Content-Profile':'public','Content-Type':'application/json'},signal:new AbortController().signal,credentials:'omit',redirect:'error'};}
+test('candidate boundary admits exact IDs-only canonical RPC with no browser credentials',async()=>{const f=fixture();await f.boundary(origin+'/rest/v1/rpc/my_company_registry_check',init());assert.equal(f.calls.length,1);assert.equal(new Headers(f.calls[0].init.headers).get('cache-control'),'no-store');assert.equal(f.calls[0].init.credentials,'omit');});
+test('extra role/source/result/subject data and duplicate or noncanonical JSON fail before native I/O',async()=>{const f=fixture();for(const body of [JSON.stringify({p_request:id,role:'admin'}),JSON.stringify({p_request:id,valid:true}),JSON.stringify({p_request:id,p_subject:id}),JSON.stringify({p_request:id,source:'x'}),'{"p_request":"'+id+'","p_request":"'+id+'"}','{ "p_request":"'+id+'"}'])await assert.rejects(f.boundary(origin+'/rest/v1/rpc/my_company_registry_check',init(body)));assert.equal(f.calls.length,0);});
+test('new boundary refuses wrong method, schema, key, bearer and pre-abort',async()=>{const f=fixture(),route=origin+'/rest/v1/rpc/my_company_registry_check';for(const patch of [{method:'GET'},{credentials:'include'},{redirect:'follow'},{signal:undefined},{headers:{...init().headers,apikey:'different'}},{headers:{...init().headers,'Content-Profile':'private'}},{headers:{...init().headers,Authorization:'Bearer sb_secret_bad'}}]as RequestInit[])await assert.rejects(f.boundary(route,{...init(),...patch}));const ac=new AbortController();ac.abort();await assert.rejects(f.boundary(route,{...init(),signal:ac.signal}));assert.equal(f.calls.length,0);});
+test('foreign origins and unknown functions remain subject to existing restrictive boundary',async()=>{const f=fixture();for(const route of ['https://other.invalid/rest/v1/rpc/my_company_registry_check',origin+'/rest/v1/rpc/arbitrary',origin+'/auth/v1/user'])await assert.rejects(f.boundary(route,init()));assert.equal(f.delegated.length,3);assert.equal(f.calls.length,0);});
+
+test('on-demand Edge adapter preserves original native body reader without constructing another Response',async()=>{
+ const operation='00000000-0000-4000-8000-000000000002',body={getReader(){throw Error('Reader should only be consumed by RPC transport');},async cancel(){}};
+ const headers=new Headers({'content-type':'application/json'}),physical=origin+'/functions/v1/connect-company-registry-check';
+ let observed='',cancelled=false;
+ const native:typeof fetch=async(input)=>{observed=String(input);return {status:200,statusText:'OK',ok:true,url:physical,redirected:false,headers,body} as unknown as Response;};
+ const boundary=createCompanyRegistryFetch(native,key,async()=>{throw Error('No fallback');},{requestMode:'on-demand-v1'});
+ const response=await boundary(origin+'/rest/v1/rpc/request_company_registry_check',init(JSON.stringify({p_request:id,p_operation:operation})));
+ assert.equal(observed,physical);assert.equal(response.body,body);assert.equal(response.headers,headers);assert.equal(response.url,'');assert.equal(response.redirected,false);assert.equal(response.status,200);
+ const rejected=createCompanyRegistryFetch(async()=>({status:200,url:'https://other.invalid',redirected:false,body:{async cancel(){cancelled=true;}}}) as unknown as Response,key,async()=>{throw Error('No fallback');},{requestMode:'on-demand-v1'});
+ await assert.rejects(rejected(origin+'/rest/v1/rpc/request_company_registry_check',init(JSON.stringify({p_request:id,p_operation:operation}))));assert(cancelled);
+});

@@ -1,0 +1,26 @@
+import test from 'node:test';import assert from 'node:assert/strict';import{createSessionRpcTransport}from '../src/session-rpc.ts';import{seenMessagesCommand,createSeenMessagesCoordinator}from '../src/seen-messages.ts';
+const id=n=>'5c000000-0000-4000-8000-'+String(n).padStart(12,'0'),user=id(1),co=id(2),cv=id(3),ids=[id(4),id(5)],url='https://ibdlvlwdzmsrbqadrudb.supabase.co';
+const tick=()=>new Promise(r=>setImmediate(r));const ack=messages=>({company_id:co,conversation_id:cv,message_ids:messages,newly_recorded:0});
+const session=token=>({userId:user,sessionKey:token,accessToken:token,expiresAt:5000});
+function setup(enabled,handler){const calls=[];const transport=createSessionRpcTransport({projectUrl:url,publishableKey:'sb_publishable_synthetic',enableSeenMessages:enabled,fetch:async(input,init)=>{calls.push({url:String(input),init});return String(input).endsWith('/user')?Response.json({id:user,role:'authenticated'}):handler(init);},now:()=>1000,schedule:()=>()=>{},timeoutMs:200});return{transport,calls};}
+async function bind(f,token='synthetic-token-A'){const result=await f.transport.bindSession(session(token));assert(result.ok);return result.value;}
+test('session endpoint is absent by default, projects exact payload and cannot reuse a replaced session or select another endpoint',async()=>{
+ const off=setup(false,()=>{throw Error('unexpected');});const disabled=await bind(off);assert.equal(disabled.seenMessages,undefined);assert.equal(off.calls.length,1);off.transport.signOut();
+ const f=setup(true,()=>Response.json(ack(ids))),a=await bind(f);assert(a.seenMessages);const signal=new AbortController().signal;
+ const command=seenMessagesCommand(co,cv,ids);assert.equal((await a.seenMessages({...command,params:{...command.params,user_id:id(99)}},signal)).error,null);
+ assert.equal(f.calls[1].url,url+'/rest/v1/rpc/mark_connect_messages_seen_v1');assert.deepEqual(JSON.parse(f.calls[1].init.body),command.params);const headers=new Headers(f.calls[1].init.headers);assert.equal(headers.get('Authorization'),'Bearer synthetic-token-A');assert.equal(headers.get('Content-Profile'),'public');
+ await a.seenMessages({...command,name:'send_text'},signal);assert.equal(f.calls.length,2);
+ const b=await bind(f,'synthetic-token-B');assert.equal((await a.seenMessages(command,signal)).error.code,'42501');assert.equal(f.calls.length,3);await b.seenMessages(command,signal);assert.equal(new Headers(f.calls.at(-1).init.headers).get('Authorization'),'Bearer synthetic-token-B');f.transport.signOut();
+});
+test('coordinator keeps exact uncertain batch for idempotent retry, gates ACK by owner and bounds/retires offline queues',async()=>{
+ let owner={},current=owner,mode='lost',calls=[],notices=[],release;const rpc=async(command,signal)=>{calls.push({command,signal});if(mode==='lost')throw Error('ACK lost after synthetic commit');if(mode==='hold')return await new Promise(r=>release=r);if(mode==='wrong')return{data:{...ack(JSON.parse(command.params.p_messages)),conversation_id:id(99)},error:null};if(mode==='deny')return{data:null,error:{code:'42501'}};return{data:ack(JSON.parse(command.params.p_messages)),error:null};};
+ const make=(enabled=true)=>createSeenMessagesCoordinator({enabled,owner,current:()=>current,companyId:co,conversationId:cv,rpc,acknowledged:ids=>notices.push(ids)});
+ const off=make(false);assert(!off.observe(ids));assert.equal(calls.length,0);off.dispose();
+ const c=make();assert(c.observe(ids));await tick();assert.equal(calls.length,1);assert.deepEqual(notices,[]);c.observe([ids[0]]);await tick();assert.equal(calls.length,1);mode='ok';assert(await c.flush());assert.deepEqual(calls[0].command,calls[1].command);assert.deepEqual(notices,[ids]);c.observe(ids);await tick();assert.equal(calls.length,2);
+ c.setOnline(false);c.observe([id(6)]);assert.equal(calls.length,2);c.setOnline(true);await tick();assert.equal(calls.length,3);assert.deepEqual(notices.at(-1),[id(6)]);
+ mode='wrong';c.observe([id(7)]);await tick();assert.equal(notices.length,2);mode='ok';await c.flush();assert.deepEqual(notices.at(-1),[id(7)]);
+ mode='hold';c.observe([id(8)]);await tick();const oldCount=calls.length;current={};release({data:ack([id(8)]),error:null});await tick();assert.equal(notices.length,3);assert(!c.observe([id(9)]));assert.equal(calls.length,oldCount);c.dispose();
+ owner={};current=owner;mode='deny';const denied=make();denied.observe(ids);await tick();const deniedCount=calls.length;denied.setOnline(false);denied.setOnline(true);assert(!denied.observe([id(9)]));assert.equal(calls.length,deniedCount);denied.dispose();
+ owner={};current=owner;mode='hold';const resumed=make();resumed.observe(ids);await tick();const beforeResume=calls.length;const firstCall=calls.at(-1);resumed.setOnline(false);assert(firstCall.signal.aborted);resumed.setOnline(true);assert.equal(calls.length,beforeResume);mode='ok';release({data:ack(ids),error:null});await tick();assert.equal(calls.length,beforeResume+1);assert.deepEqual(calls.at(-1).command,firstCall.command);resumed.dispose();
+ const bounded=make();bounded.setOnline(false);for(let batch=0;batch<4;batch++)assert(bounded.observe(Array.from({length:25},(_,n)=>id(100+batch*25+n))));assert(!bounded.observe([id(999)]));bounded.dispose();
+});

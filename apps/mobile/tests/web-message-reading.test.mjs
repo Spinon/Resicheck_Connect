@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {webReadingAllowed} from '../src/web-message-reading.ts';
+const view=(state='visible',focus=true,activeElement=null)=>({visibilityState:state,hasFocus:()=>focus,activeElement});
+test('web reading requires visible focused document and pauses editing without inferring assistive technology',()=>{assert(webReadingAllowed(view()));assert(!webReadingAllowed(view('hidden')));assert(!webReadingAllowed(view('visible',false)));for(const tagName of ['INPUT','TEXTAREA'])assert(!webReadingAllowed(view('visible',true,{tagName})));assert(!webReadingAllowed(view('visible',true,{tagName:'DIV',isContentEditable:true})));assert(webReadingAllowed(view('visible',true,{tagName:'BUTTON'})));});
