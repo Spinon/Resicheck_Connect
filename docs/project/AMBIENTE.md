@@ -1,5 +1,11 @@
 # Connect: current context
 
+## 27/12/2026 - Fila conferida com commits e notas
+
+A versão atual é a 0.1.4 build 54, na branch `release/connect-0.1.4-app`. O board foi conferido com os commits e as notas da 0.0.36 à 0.1.4 e com as execuções do Connect Web manual. As notas dizem que as versões estão disponíveis no Android. O repositório não registra a prova em emulador ou aparelho das entregas posteriores à 0.0.36, exceto os ensaios locais de 04/12 descritos abaixo.
+
+Os itens novos do board, entre APP-272 e APP-290, foram reconstruídos a partir de commits e notas. O campo `provenance` identifica cada um. A fila de planejamento citada no registro de 04/12 não está neste repositório.
+
 ## 06/12/2026 - Fechamento local do candidato integrado
 
 O caso `previous-company-revoked` em `apps/mobile/tests/staff-inbox-return.test.ts` percorre Norte, escolhe Sul e retoma a caixa após a revogação de Norte durante a releitura do diretório. Com a resposta pendente, a caixa está vazia. A resposta atualizada permite uma única consulta a Sul. Voltar passa pela ficha de Sul até a lista sem consultar Norte. O teste executa a navegação e o controlador em Node com transporte sintético. O toque no SystemUI já foi medido no emulador com Norte ainda ativa.

@@ -6,17 +6,13 @@ Atualizado em: 2026-12-27
 
 Versão atual: 0.1.4 build 54, fonte 175a084. A Web foi publicada em 26/12 pela execução 51902917607 do Connect Web manual, na main. As notas declaram a versão disponível também no Android, mas o repositório não registra prova dela em emulador ou aparelho físico.
 
-Foco: **APP-270 — Compactar PNG em JPEG com Original preservado e aviso de transparencia**
-
-Prioridade: P0
+Foco: **APP-290 — Desistir do pedido e recomeçar com o mesmo CNPJ**
 
 Responsavel: Assistente Connect
 
-Depende de: APP-267
+Revisado em: 2026-12-27
 
-Revisado em: 2026-11-22
-
-Próxima ação: JPEG/Original publicados noAPK/Web35. PendenciaQA:logout da nova sessaoWeb nao confirmado apos erro do driver;browserfechado,sem tokens/sessoes antigas/admin. Registrar sem repetirAuth;ao retomar conferir ref final e aguardar direcao.
+Próxima ação: Entregue na 0.1.4 build 54 (commits 0fc0811 e 175a084). Web publicada pela execução 51902917607. Testes em Node passaram em 27/12 (3 de 3). Falta conferir a jornada no APK 0.1.4 e registrar a aplicação da migração no banco.
 
 ## APP-001 — Criar estrutura independente de trabalho e entrega
 
@@ -3587,3 +3583,119 @@ Revisado em: 2026-11-22
 Próxima ação: JPEG/Original publicados noAPK/Web35. PendenciaQA:logout da nova sessaoWeb nao confirmado apos erro do driver;browserfechado,sem tokens/sessoes antigas/admin. Registrar sem repetirAuth;ao retomar conferir ref final e aguardar direcao.
 
 Evidências: docs/testing/IMAGENS-0.0.35.md
+
+## APP-272 — Reabrir imagem recebida com o acesso atual conferido
+
+Estado: monitoring
+
+Responsavel: Assistente Connect
+
+Revisado em: 2026-12-27
+
+- A foto recebida reabre após atualização ou falha de leitura, com autorização atual do servidor.
+
+Próxima ação: Entregue na 0.0.36 (commits 6a286dc e 4b1cb14). As notas registram uma mensagem única em dois emuladores Android e a abertura no Chromium. Falta aparelho físico.
+
+Evidências: docs/delivery/NOTAS-0.0.36.md, apps/mobile/candidates/messaging36/release-plan.PREPARED.json, apps/mobile/tests/image-cache-reentry.test.ts
+
+## APP-273 — Mostrar miniaturas na conversa e guardar mídia recebida em cache
+
+Estado: monitoring
+
+Responsavel: Assistente Connect
+
+Revisado em: 2026-12-27
+
+- Miniatura automática na conversa, JPEG como padrão com Original condicional, progresso no centro e cache cifrado de até 100 MiB.
+
+Próxima ação: Entregue na 0.0.36 (commits 6a286dc e 4b1cb14), com foto recebida em dois emuladores Android. Falta registro da prova do limite do cache e de aparelho físico. A miniatura trocada segue em APP-054.
+
+Evidências: docs/delivery/NOTAS-0.0.36.md, apps/mobile/candidates/messaging36/release-plan.PREPARED.json, apps/mobile/tests/image-cache-reentry.test.ts
+
+## APP-278 — Tirar foto pelo chat e revisar antes de enviar
+
+Estado: monitoring
+
+Responsavel: Assistente Connect
+
+Revisado em: 2026-12-27
+
+- A câmera usa a mesma revisão local da galeria, e recusar a permissão não escolhe outra fonte.
+- A captura privada é apagada após envio, erro ou troca de conversa.
+
+Próxima ação: Entregue na 0.0.42 (commit fbed7cf). Web publicada pela execução 49027706349. Testes em Node passaram em 27/12 (3 de 3). Falta conferir câmera e permissão no Android.
+
+Evidências: docs/delivery/NOTAS-0.0.42.md, apps/mobile/tests/photo-capture.test.ts, apps/mobile/src/android-photo-capture.ts
+
+## APP-282 — Conversar com colegas da mesma empresa
+
+Estado: monitoring
+
+Responsavel: Assistente Connect
+
+Revisado em: 2026-12-27
+
+- Em Equipe, gestor e funcionários da mesma empresa conversam entre si, separados do atendimento aos clientes.
+
+Próxima ação: Entregue na 0.1.0 (commits 526cb16 e c9ce0a8). Web publicada pela execução 50170196277. Testes em Node passaram em 27/12 (3 de 3). Falta conferir no Android.
+
+Evidências: docs/delivery/NOTAS-0.1.0.md, apps/mobile/src/TeamChat.tsx, packages/chat-client/tests/team-direct.test.ts, supabase/migrations/20261214035509_connect_team.sql
+
+## APP-285 — Usar nome fantasia no cadastro, na busca e nas conversas
+
+Estado: monitoring
+
+Responsavel: Assistente Connect
+
+Revisado em: 2026-12-27
+
+- Busca por nome fantasia ou razão social, nome fantasia na lista e no chat, e edição opcional pelo gestor.
+
+Próxima ação: Entregue na 0.0.43 (commit d4b064e; o 561fdd3, na main, liga a entrega a este ID). Web publicada pela execução 49149809600. Falta conferir no Android.
+
+Evidências: docs/delivery/NOTAS-0.0.43.md, apps/mobile/src/CompanyNameSettings.tsx, supabase/migrations/20261213165818_connect_company_trade_name.sql
+
+## APP-286 — Integrar conta por e-mail, equipe, clientes e convites na versão oficial
+
+Estado: in_progress
+
+Responsavel: Assistente Connect
+
+Revisado em: 2026-12-27
+
+- Conta por e-mail, cadastro de empresa, equipe, conversas com clientes, autoria e recibos na mesma versão.
+- Convites com conferência antes do aceite e rotas de link verificadas.
+
+Próxima ação: Entregue na 0.1.0 build 50 (commits be66cfe e 711e13f). Web publicada pela execução 50170196277. Falta registrar o resultado da prova hospedada de convites e a aplicação da migração de recibos do gestor no projeto oficial, e conferir a jornada no Android.
+
+Evidências: docs/delivery/NOTAS-0.1.0.md, apps/mobile/candidates/messaging39/release-plan.PREPARED.json, supabase/candidates/invite-window-qa/managed/OPERACAO-QA.md, supabase/deployment/manager-customer-chat/README.md
+
+## APP-289 — Cadastrar a empresa pelo CNPJ e corrigir o mesmo pedido
+
+Estado: monitoring
+
+Responsavel: Assistente Connect
+
+Revisado em: 2026-12-27
+
+- O CNPJ preenche a razão social, com a grafia oficial quando só ela muda.
+- O pedido pode ser corrigido e retomado sem recomeçar, e a tela avisa quando a conta não pode buscar.
+
+Próxima ação: Entregue nas versões 0.1.1 a 0.1.3 (commits cab7871, cb39587, 0c71a14 e ea92631). Web publicada pelas execuções 51822314901, 51853476880 e 51869701021. Testes em Node passaram em 27/12 (8 de 8). Falta conferir no Android.
+
+Evidências: docs/delivery/NOTAS-0.1.1.md, docs/delivery/NOTAS-0.1.2.md, docs/delivery/NOTAS-0.1.3.md, apps/mobile/tests/company-registration-input.test.mjs, apps/mobile/tests/legacy-registration.test.mjs
+
+## APP-290 — Desistir do pedido e recomeçar com o mesmo CNPJ
+
+Estado: monitoring
+
+Responsavel: Assistente Connect
+
+Revisado em: 2026-12-27
+
+- Após desistir, o formulário fica vazio e o mesmo CNPJ gera um pedido novo, com nova conferência.
+- Pedido recusado na análise continua com Corrigir dados.
+
+Próxima ação: Entregue na 0.1.4 build 54 (commits 0fc0811 e 175a084). Web publicada pela execução 51902917607. Testes em Node passaram em 27/12 (3 de 3). Falta conferir a jornada no APK 0.1.4 e registrar a aplicação da migração no banco.
+
+Evidências: docs/delivery/NOTAS-0.1.4.md, apps/mobile/tests/company-withdrawal.test.mjs, supabase/maintenance/app290/README.md, supabase/migrations/20261226040000_connect_restart_withdrawn_company.sql

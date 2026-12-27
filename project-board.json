@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "project": "ResiCheck Connect (provisório)",
   "updatedAt": "2026-12-27",
-  "currentFocus": "APP-270",
+  "currentFocus": "APP-290",
   "items": [
     {
       "id": "APP-001",
@@ -15336,6 +15336,183 @@
       "evidence": [
         "docs/testing/IMAGENS-0.0.35.md"
       ]
+    },
+    {
+      "id": "APP-272",
+      "title": "Reabrir imagem recebida com o acesso atual conferido",
+      "status": "monitoring",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "A foto recebida reabre após atualização ou falha de leitura, com autorização atual do servidor."
+      ],
+      "nextAction": "Entregue na 0.0.36 (commits 6a286dc e 4b1cb14). As notas registram uma mensagem única em dois emuladores Android e a abertura no Chromium. Falta aparelho físico.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.0.36.md",
+        "apps/mobile/candidates/messaging36/release-plan.PREPARED.json",
+        "apps/mobile/tests/image-cache-reentry.test.ts"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
+    },
+    {
+      "id": "APP-273",
+      "title": "Mostrar miniaturas na conversa e guardar mídia recebida em cache",
+      "status": "monitoring",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "Miniatura automática na conversa, JPEG como padrão com Original condicional, progresso no centro e cache cifrado de até 100 MiB."
+      ],
+      "nextAction": "Entregue na 0.0.36 (commits 6a286dc e 4b1cb14), com foto recebida em dois emuladores Android. Falta registro da prova do limite do cache e de aparelho físico. A miniatura trocada segue em APP-054.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.0.36.md",
+        "apps/mobile/candidates/messaging36/release-plan.PREPARED.json",
+        "apps/mobile/tests/image-cache-reentry.test.ts"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
+    },
+    {
+      "id": "APP-278",
+      "title": "Tirar foto pelo chat e revisar antes de enviar",
+      "status": "monitoring",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "A câmera usa a mesma revisão local da galeria, e recusar a permissão não escolhe outra fonte.",
+        "A captura privada é apagada após envio, erro ou troca de conversa."
+      ],
+      "nextAction": "Entregue na 0.0.42 (commit fbed7cf). Web publicada pela execução 49027706349. Testes em Node passaram em 27/12 (3 de 3). Falta conferir câmera e permissão no Android.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.0.42.md",
+        "apps/mobile/tests/photo-capture.test.ts",
+        "apps/mobile/src/android-photo-capture.ts"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
+    },
+    {
+      "id": "APP-282",
+      "title": "Conversar com colegas da mesma empresa",
+      "status": "monitoring",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "Em Equipe, gestor e funcionários da mesma empresa conversam entre si, separados do atendimento aos clientes."
+      ],
+      "nextAction": "Entregue na 0.1.0 (commits 526cb16 e c9ce0a8). Web publicada pela execução 50170196277. Testes em Node passaram em 27/12 (3 de 3). Falta conferir no Android.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.1.0.md",
+        "apps/mobile/src/TeamChat.tsx",
+        "packages/chat-client/tests/team-direct.test.ts",
+        "supabase/migrations/20261214035509_connect_team.sql"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
+    },
+    {
+      "id": "APP-285",
+      "title": "Usar nome fantasia no cadastro, na busca e nas conversas",
+      "status": "monitoring",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "Busca por nome fantasia ou razão social, nome fantasia na lista e no chat, e edição opcional pelo gestor."
+      ],
+      "nextAction": "Entregue na 0.0.43 (commit d4b064e; o 561fdd3, na main, liga a entrega a este ID). Web publicada pela execução 49149809600. Falta conferir no Android.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.0.43.md",
+        "apps/mobile/src/CompanyNameSettings.tsx",
+        "supabase/migrations/20261213165818_connect_company_trade_name.sql"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
+    },
+    {
+      "id": "APP-286",
+      "title": "Integrar conta por e-mail, equipe, clientes e convites na versão oficial",
+      "status": "in_progress",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "Conta por e-mail, cadastro de empresa, equipe, conversas com clientes, autoria e recibos na mesma versão.",
+        "Convites com conferência antes do aceite e rotas de link verificadas."
+      ],
+      "nextAction": "Entregue na 0.1.0 build 50 (commits be66cfe e 711e13f). Web publicada pela execução 50170196277. Falta registrar o resultado da prova hospedada de convites e a aplicação da migração de recibos do gestor no projeto oficial, e conferir a jornada no Android.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.1.0.md",
+        "apps/mobile/candidates/messaging39/release-plan.PREPARED.json",
+        "supabase/candidates/invite-window-qa/managed/OPERACAO-QA.md",
+        "supabase/deployment/manager-customer-chat/README.md"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
+    },
+    {
+      "id": "APP-289",
+      "title": "Cadastrar a empresa pelo CNPJ e corrigir o mesmo pedido",
+      "status": "monitoring",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "O CNPJ preenche a razão social, com a grafia oficial quando só ela muda.",
+        "O pedido pode ser corrigido e retomado sem recomeçar, e a tela avisa quando a conta não pode buscar."
+      ],
+      "nextAction": "Entregue nas versões 0.1.1 a 0.1.3 (commits cab7871, cb39587, 0c71a14 e ea92631). Web publicada pelas execuções 51822314901, 51853476880 e 51869701021. Testes em Node passaram em 27/12 (8 de 8). Falta conferir no Android.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.1.1.md",
+        "docs/delivery/NOTAS-0.1.2.md",
+        "docs/delivery/NOTAS-0.1.3.md",
+        "apps/mobile/tests/company-registration-input.test.mjs",
+        "apps/mobile/tests/legacy-registration.test.mjs"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
+    },
+    {
+      "id": "APP-290",
+      "title": "Desistir do pedido e recomeçar com o mesmo CNPJ",
+      "status": "monitoring",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "Após desistir, o formulário fica vazio e o mesmo CNPJ gera um pedido novo, com nova conferência.",
+        "Pedido recusado na análise continua com Corrigir dados."
+      ],
+      "nextAction": "Entregue na 0.1.4 build 54 (commits 0fc0811 e 175a084). Web publicada pela execução 51902917607. Testes em Node passaram em 27/12 (3 de 3). Falta conferir a jornada no APK 0.1.4 e registrar a aplicação da migração no banco.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.1.4.md",
+        "apps/mobile/tests/company-withdrawal.test.mjs",
+        "supabase/maintenance/app290/README.md",
+        "supabase/migrations/20261226040000_connect_restart_withdrawn_company.sql"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
     }
   ],
   "regulatoryIntegration": {
