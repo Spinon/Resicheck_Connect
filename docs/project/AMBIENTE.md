@@ -2,7 +2,7 @@
 
 ## 27/12/2026 - Lote 0.1.5 build 55 em integração
 
-A branch `claude/project-thread-fv2sey` parte de `release/connect-0.1.4-app` e junta os PRs 1, 2 e 3, com versão e notas da 0.1.5. Nada foi mesclado na release ou na main, publicado ou alterado no banco hospedado.
+A branch `claude/project-thread-fv2sey` parte de `release/connect-0.1.4-app` e junta os PRs 1 a 5, com versão e notas da 0.1.5. Nada foi mesclado na release ou na main, publicado ou alterado no banco hospedado.
 
 Num só APK de bancada, em emulador API 30 com Auth, banco e API locais, passaram: criar conta, abrir o link de confirmação, CPF ausente, inválido e repetido, abrir a conta, trocar a senha com código de 8 números, recusa da senha antiga e entrada com a nova. [Como montar e limites](../../tests/android-qa/README.md). Faltam o APK oficial assinado, um aparelho físico e um e-mail real.
 

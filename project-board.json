@@ -4284,7 +4284,7 @@
         "Regressão, limites e trade-offs registrados; nenhum orçamento é apresentado como alcançado sem evidência",
         "Astra reformula efetivamente o frontend móvel de ponta a ponta, com linguagem visual coesa e fluxos preservados, medição antes/depois das transições e entrega conjunta web/APK."
       ],
-      "nextAction": "O reaproveitamento de miniaturas entrou na 0.0.39 (commits 442e727 e d45d36b). O relato de uma miniatura mostrar outra foto continua em investigação, conforme as notas da 0.0.39 e da 0.0.40. Falta reproduzir ou descartar esse caso e medir em aparelho modesto.",
+      "nextAction": "O reaproveitamento de miniaturas entrou na 0.0.39 (commits 442e727 e d45d36b). O relato de uma miniatura mostrar outra foto não foi reproduzido em teste, na Web montada nem no emulador Android 14 (PR 5). O mesmo PR corrige a foto presa no ícone na Web e a conversa que não descia até a foto enviada, e está na branch do lote 0.1.5. Falta corrigir envios na Web em que a conversa ainda não desce, testar câmera e aparelho físico e medir em aparelho modesto.",
       "evidence": [
         "docs/project/PROTOTIPO-E-DESEMPENHO.md",
         "docs/testing/ESTRATEGIA.md",
