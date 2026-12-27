@@ -6,12 +6,14 @@ Nenhum caminho local, senha, chave, `google-services.json` ou `INPUT.json` entra
 
 ## Preparar
 
-Usar um clone limpo do commit do lote, dentro da pasta `output` de outro clone limpo. Os scripts recusam qualquer outro lugar. Clonar com `git -c core.autocrlf=false clone`, para os arquivos ficarem iguais aos do repositório. Precisa de Node 24, JDK 17 e SDK Android com `platforms;android-36`, `build-tools;36.0.0`, `ndk;27.1.12297006` e `cmake;3.30.5`.
+Usar um clone limpo do commit do lote, dentro da pasta `output` de outro clone limpo. Os scripts recusam qualquer outro lugar. Clonar com `git -c core.autocrlf=false clone`, para os arquivos ficarem iguais aos do repositório. Funciona no Windows PowerShell 5.1, sem instalar o PowerShell 7. Os comandos `npm run mobile:build:*` pedem o `pwsh`; usar os comandos abaixo no lugar. Precisa de Node 24, Python 3, JDK 17 e SDK Android com `platforms;android-36`, `build-tools;36.0.0`, `ndk;27.1.12297006` e `cmake;3.30.5`.
 
 1. Rodar `npm ci --ignore-scripts` em `apps/mobile` e em `packages/text`.
 2. Criar no clone `output/messaging39-candidate/owner.json` com `purpose` igual a `messaging39-candidate-clone` e `mainCheckout` com o caminho do outro clone.
 3. Criar `connect-public-config.INPUT.json` nesta pasta, com `schemaVersion` 1, `projectRef`, `projectUrl` e `publishableKey` do Supabase do Connect. Só a chave pública é aceita.
 4. Apontar `CONNECT_ANDROID_FIREBASE_CLIENT` para o arquivo do Firebase, `ANDROID_HOME` para o SDK e `JAVA_HOME` para o JDK 17. O script confere o SHA-256 do arquivo com `release-plan.PREPARED.json`.
+
+No PowerShell 5.1, gravar os JSON com `Set-Content -Encoding ascii`, porque `>` grava em UTF-16.
 
 ## Gerar
 
@@ -29,7 +31,7 @@ O último comando confirma que Web e Android saem da mesma fonte. O prebuild bai
 Depois dos testes do lote, criar `output/messaging39-candidate/release-gate.json` com `ready` e `imagesAvailable` iguais a `true` e `sourceFingerprint` igual ao `fingerprint` de `source-snapshot.json`. Então:
 
 ```powershell
-pwsh -File apps/mobile/scripts/build-messaging39-android.ps1 -CandidateRoot $PWD -BuildUnsigned
+powershell -NoProfile -ExecutionPolicy Bypass -File apps/mobile/scripts/build-messaging39-android.ps1 -CandidateRoot $PWD -BuildUnsigned
 ```
 
 O Gradle roda com `--offline`. Se faltar dependência no cache, rodar antes a mesma tarefa sem `--offline`.
@@ -43,7 +45,7 @@ Rodar `zipalign -P 16 -f 4` antes de assinar. Passar a senha por `--ks-pass file
 ## Conferir
 
 ```powershell
-pwsh -File apps/mobile/scripts/inspect-messaging39-apk.ps1 -CandidateRoot $PWD -Apk APK_ASSINADO
+powershell -NoProfile -ExecutionPolicy Bypass -File apps/mobile/scripts/inspect-messaging39-apk.ps1 -CandidateRoot $PWD -Apk APK_ASSINADO
 ```
 
 O APK assinado precisa estar dentro do clone. Conferir também o SHA-256 do APK oficial anterior com `ops/connect-web/release.json`, na `main`, e o certificado dele com `apksigner verify --print-certs`. Depois, instalar por cima do APK oficial anterior num emulador, sem desinstalar, e repetir a entrada e a recuperação de senha.
