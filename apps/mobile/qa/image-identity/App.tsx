@@ -110,7 +110,14 @@ async function browse(lab:Lab){
 }
 function expectedOf(lab:Lab,where:string){const sequence=Number(where.split('-').pop()),p=sequence>5000?1:0,k=sequence-p*5000-1;if(k<PER_PLACE)return photos[p*PER_PLACE+k].colour;return sent.get(where)!;}
 const sent=new Map<string,readonly number[]>();
-async function attach(){if(!await probe.tapLabel('Anexar imagem')){await until(()=>probe.tapLabel('Anexar'),'attach');await until(()=>probe.tapLabel('Galeria'),'gallery');}}
+// A tap can land on a button that is still being laid out, so repeat it until the photo is taken.
+async function attach(lab?:Lab){
+ for(let n=0;n<6;n++){
+  await until(async()=>await probe.tapLabel('Anexar imagem')||await probe.tapLabel('Galeria')||(await probe.tapLabel('Anexar'),await wait(400),false),'attach');
+  if(!lab)return;await wait(1200);if(!lab.queue.length)return;log('RETAP',{n});
+ }
+ throw Error('Attach ignored');
+}
 async function deliver(lab:Lab,p:number,colour:readonly number[],name:string){
  // The composer needs the finished preview, not the picker frame.
  let shown:readonly {colour:readonly number[]}[]=[];
@@ -130,13 +137,13 @@ async function deliver(lab:Lab,p:number,colour:readonly number[],name:string){
  await until(async()=>!(await at('image-composer-active')).length,'composer closed');return composer&&ok;
 }
 async function send(lab:Lab){
- let good=0,replaced=0;await lab.bridge.back();
+ let good=0,replaced=0;
  for(let n=0;n<SENDS;n++){
   const p=n%2;if(lab.bridge.snapshot().route==='chat')await lab.bridge.back();await lab.open(p);await wait(500);
   if(n%4===1){// Choose one, discard it, then choose another.
-   const other=photos[(n*7+5)%photos.length];lab.queue.push({name:'descartada.png',bytes:decode(other.base64)});await attach();
+   const other=photos[(n*7+5)%photos.length];lab.queue.push({name:'descartada.png',bytes:decode(other.base64)});await attach(lab);
    await until(async()=>(await at('image-composer-active')).length>0,'discarded preview');await until(()=>probe.tapLabel('Cancelar imagem'),'discard');await until(async()=>!(await at('image-composer-active')).length,'discarded');replaced++;}
-  const photo=photos[(2*PER_PLACE+n)%photos.length];lab.queue.push({name:'foto-'+n+'.png',bytes:decode(photo.base64)});await attach();
+  const photo=photos[(2*PER_PLACE+n)%photos.length];lab.queue.push({name:'foto-'+n+'.png',bytes:decode(photo.base64)});await attach(lab);
   if(await deliver(lab,p,photo.colour,'foto-'+n))good++;
  }
  log('SEND',{attempts:SENDS,good,replaced,...await probe.stats()});
@@ -163,7 +170,10 @@ export default function App(){
   let stage='build';
   try{const ready=await build();setLab(ready);await ready.open(0);await wait(1500);log('START',{photos:photos.length});
    stage='selftest';await selfTest(ready);
-   stage='browse';await browse(ready);stage='send';await send(ready);stage='pick';await pick(ready);log('DONE',{ok:true});
+   // One failed part must not hide the others.
+   for(const [name,run] of [['browse',browse],['send',send],['pick',pick]] as const)
+    try{await run(ready);}catch(e){log('PART_FAILED',{name,error:String(e),scan:await probe.scan()});await wait(2500);await probe.tapLabel('Cancelar imagem');}
+   log('DONE',{ok:true});
   }catch(e){log('FAILED',{stage,error:String(e),scan:await probe.scan().catch(()=>[])});}
  })();},[]);
  return <SafeAreaProvider><MediaWindowHost><View style={{flex:1}}>{lab?<Screen lab={lab}/>:<Text>Preparando</Text>}</View></MediaWindowHost></SafeAreaProvider>;

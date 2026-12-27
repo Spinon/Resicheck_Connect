@@ -28,7 +28,7 @@ def choose(name):
         elif title and attempt < 4: tap(title[-1])
         else: adb('shell', 'input', 'swipe', '500', *(('1500', '500', '700') if attempt % 8 < 5 else ('700', '500', '1700')), '400')
         time.sleep(1.5)
-    shot(f'picker-failed-{name}'); return False
+    shot(f'picker-failed-{name}'); print('picker shows:', [t for n in found for t in (n.get('text'), n.get('content-desc')) if t]); return False
 
 adb('shell', 'mkdir', '-p', '/sdcard/Download')
 for n in range(6):
@@ -58,6 +58,7 @@ while time.time() < end:
         continue
     event, value = m.group(1), json.loads(m.group(2)); results.setdefault(event, []).append(value)
     if event == 'SELFTEST': homes = [time.time() + s for s in (15, 40, 65)]
+    if event == 'PART_FAILED': shot('failed-' + value['name']); print('on screen:', [t for n in nodes() for t in (n.get('text'), n.get('content-desc')) if t], flush=True)
     if event == 'PICK' and not choose(value['name']): print('picker: file not found', value['name'])
     if event in ('DONE', 'FAILED'): break
 shot('end'); log.terminate()
