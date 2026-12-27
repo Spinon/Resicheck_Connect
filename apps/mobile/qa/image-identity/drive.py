@@ -67,7 +67,7 @@ while time.time() < end:
         if 'FATAL EXCEPTION' in line or 'runtime not ready' in line: end = min(end, time.time() + 5)
         continue
     event, value = m.group(1), json.loads(m.group(2)); results.setdefault(event, []).append(value)
-    if event == 'SELFTEST': homes = [time.time() + s for s in (8, 25, 45)]
+    if event == 'SELFTEST': homes = [time.time() + s for s in (15, 40, 65)]
     if event == 'BROWSE': homes = []
     if event == 'SLOW_COMPOSER': shot('slow'); print('composer on screen:', screen_colour('Imagem local, não enviada'), flush=True)
     if event == 'PART_FAILED': print('focus:', [l.strip() for l in adb('shell', 'dumpsys', 'window').splitlines() if 'mCurrentFocus' in l]); shot('failed-' + value['name']); print('composer on screen:', screen_colour('Imagem local, não enviada')); print('on screen:', [t for n in nodes() for t in (n.get('text'), n.get('content-desc')) if t], flush=True)

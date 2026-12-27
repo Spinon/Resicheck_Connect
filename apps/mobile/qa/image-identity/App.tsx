@@ -15,7 +15,7 @@ import {photos} from './photos.generated';
 // Real conversation screen, bridge, image owner, codecs and disk cache. Only the
 // account, the directory and the server are synthetic. Nothing uses the network.
 const id=(n:number)=>'2a710000-0000-4000-8000-'+String(n).padStart(12,'0');
-const user=id(1),PER_PLACE=22,ROUNDS=25,SENDS=20,PICKS=6;
+const user=id(1),PER_PLACE=22,ROUNDS=140,SENDS=20,PICKS=6;
 const wait=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
 const schedule=(f:()=>void,ms:number)=>{const t=setTimeout(f,ms);return()=>clearTimeout(t);};
 const decode=(text:string)=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
@@ -67,17 +67,20 @@ async function build(){
   members:directory as never,gate:{matches:()=>true,subscribe:()=>()=>{}},createId,schedule,timeoutMs:15000});
  const images=createNormalConversationImages({cache,recent:bridge,foreground:()=>foreground&&focused,createPort:current=>createPort(current,()=>queue.shift()??null),createResource,createThumbnail,digest,createId,schedule,now:Date.now,timeoutMs:15000});
  // As in the app: the picker keeps its conversation, whose access check waits until the return.
- let covered=false;
+ let covered=false,shown=true;
  const visibility=()=>{
   const visible=foreground&&focused;
   if(!visible&&images.reviews.pickerGuard.retainDomain()===true)covered=bridge.pauseForegroundAccess()||covered;
   images.foregroundChanged();
-  if(visible&&covered){covered=false;void bridge.resumeForegroundAccess(new AbortController().signal).then(resumed=>{if(!resumed)log('RESUME_REFUSED',{});});}
+  // The app takes the private screen down while covered and mounts it again after the check.
+  if(!visible){shown=false;emit();return;}
+  if(!covered){shown=true;emit();return;}
+  covered=false;void bridge.resumeForegroundAccess(new AbortController().signal).then(resumed=>{if(!resumed)log('RESUME_REFUSED',{});shown=foreground&&focused;emit();});
  };
  AppState.addEventListener('change',s=>{foreground=s==='active';visibility();});
  if(Platform.OS==='android'){AppState.addEventListener('blur',()=>{focused=false;visibility();});AppState.addEventListener('focus',()=>{focused=true;visibility();});}
  async function open(p:number){members={...members,context:{companyId:places[p].companyId,companyName:places[p].name,conversationId:places[p].conversationId,kind:'patient'}};emit();await until(()=>bridge.snapshot().route==='chat','chat '+p);}
- return{places,bridge,images,queue,open,intend(c:readonly number[]){intended=c;},state:()=>({foreground,focused,app:AppState.currentState,route:bridge.snapshot().route,queue:queue.length}),flicker(on:boolean){foreground=on;images.foregroundChanged();}};
+ return{places,bridge,subscribe,shown:()=>shown,images,queue,open,intend(c:readonly number[]){intended=c;},state:()=>({foreground,focused,app:AppState.currentState,route:bridge.snapshot().route,queue:queue.length}),flicker(on:boolean){foreground=on;images.foregroundChanged();}};
 }
 function row(p:Place,messageId:string,sequence:number,own:boolean){return{id:messageId,company_id:p.companyId,conversation_id:p.conversationId,sender_id:own?user:id(7),sender_role:own?'patient':'staff',sequence,accepted_at:new Date(Date.UTC(2026,10,1)+sequence*60000).toISOString().replace('Z','000Z'),kind:'image',body:null,important:false,removed_scope:null};}
 async function until(check:()=>boolean|Promise<boolean>,what:string,ms=20000){const end=Date.now()+ms;while(!await check()){if(Date.now()>end)throw Error('Timed out: '+what);await wait(60);}}
@@ -168,7 +171,8 @@ async function pick(lab:Lab){
 }
 function Screen({lab}:{lab:Lab}){
  const recent=useSyncExternalStore(lab.bridge.subscribe,lab.bridge.snapshot,lab.bridge.snapshot);
- if(recent.route!=='chat'||!recent.host)return <View/>;const host=recent.host;
+ const shown=useSyncExternalStore(lab.subscribe,lab.shown,lab.shown);
+ if(!shown||recent.route!=='chat'||!recent.host)return <View/>;const host=recent.host;
  return <RecentConversationView host={host} imageMessageFactory={lab.images.readerFor(host)} messageRemoval={lab.bridge.messageRemovalFor(host)} connected currentUserId={user}
   title={recent.heading?.title} subtitle={recent.heading?.subtitle} identityKind={recent.heading?.identityKind} onBack={()=>{}} onLogout={()=>{}}
   renderComposer={controls=><NormalImageComposer images={lab.images} host={host} controls={controls}/>}/>;
