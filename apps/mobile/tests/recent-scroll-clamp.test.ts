@@ -26,3 +26,11 @@ test('a browser that moves the scroll down to hold its place keeps following; el
  const native=createRecentScrollOwnership();
  assert.equal(native.observe(native.arm(3057),3141,3403),'external');
 });
+// Android can report one command twice, rounded to pixels on either side of it.
+test('a second report of the same command is not the person, however it was rounded',()=>{
+ const scroll=createRecentScrollOwnership(),ticket=scroll.arm(3716);
+ scroll.command(ticket,3660.4,3660.4);
+ assert.equal(scroll.observe(ticket,3659.5,3660.4),'command');
+ assert.equal(scroll.observe(ticket,3660.9,4002),'command');
+ assert.equal(scroll.observe(ticket,3658,4002),'external');
+});

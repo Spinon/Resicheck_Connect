@@ -8,12 +8,12 @@ export function isOwnedScrollResize(result:'inactive'|'stationary'|'command'|'ex
 }
 export function createRecentScrollOwnership(browserAnchors=false){
   type Ticket=Readonly<{generation:number}>;
-  let generation=0,owner:Ticket|null=null,offset=0,pending:number[]=[];
+  let generation=0,owner:Ticket|null=null,offset=0,acked:number|null=null,pending:number[]=[];
   const finite=(n:number)=>Number.isFinite(n)&&n>=0;
   const clamp=(n:number,max:number)=>Math.max(0,Math.min(max,n));
   const same=(a:number,b:number)=>Math.abs(a-b)<=1; // native pixel/layout-unit rounding
   return {
-    arm(initialOffset:number):Ticket {owner=Object.freeze({generation:++generation});offset=finite(initialOffset)?initialOffset:0;pending=[];return owner;},
+    arm(initialOffset:number):Ticket {owner=Object.freeze({generation:++generation});offset=finite(initialOffset)?initialOffset:0;acked=null;pending=[];return owner;},
     retire(){owner=null;pending=[];generation++;},
     settled(ticket:Ticket,maxOffset?:number){if(ticket!==owner)return false;
       // A settled measurement can precede an earlier issued native scroll ACK.
@@ -38,7 +38,9 @@ export function createRecentScrollOwnership(browserAnchors=false){
       // onLayout restores the original after content grows. Keep only those
       // unreachable originals; a clamp is not proof their positioning finished.
       // Fully reachable/coalesced destinations are consumed, never AX credit.
-      if(ack!==-1){offset=next;pending=pending.filter((target,index)=>index>ack||target>maxOffset+1);return 'command';}
+      if(ack!==-1){offset=next;acked=pending[ack];pending=pending.filter((target,index)=>index>ack||target>maxOffset+1);return 'command';}
+      // Native can report the same command again, rounded to the other side of it.
+      if(acked!==null&&same(next,acked)){offset=next;return 'command';}
       // A native clamp caused by a smaller content/viewport extent is not a user action.
       // Keep the baseline: repeated fractional steps must not hide real travel.
       if(same(next,previous)){offset=previous;return 'stationary';}
