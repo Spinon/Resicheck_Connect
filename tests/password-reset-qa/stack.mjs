@@ -10,7 +10,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 export const AUTH='http://127.0.0.1:56331';
 const listen=(server,port)=>new Promise((ok,no)=>server.once('error',no).listen(port,'127.0.0.1',ok));
 
-function mailbox(messages){
+export function mailbox(messages){
   return createServer(socket=>{
     let data=false,buffer='',body='',to='';
     const say=line=>socket.write(line+'\r\n');

@@ -4,10 +4,12 @@
 import {execFileSync,spawn} from 'node:child_process';
 import {createHmac,randomBytes} from 'node:crypto';
 import {chownSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {createServer as createHttp} from 'node:http';
 import {createServer} from 'node:net';
 import {tmpdir,userInfo} from 'node:os';
 import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
+import {mailbox} from '../password-reset-qa/stack.mjs';
 
 const root=new URL('../../supabase/',import.meta.url);
 export const MIGRATION='migrations/20261227150000_connect_unique_cpf.sql';
@@ -53,7 +55,8 @@ grant execute on function vault._crypto_aead_det_decrypt(bytea,bytea,bigint,byte
 const authGrants=`grant usage on schema auth to postgres,anon,authenticated;grant all on all tables in schema auth to postgres;
 grant execute on all functions in schema auth to postgres,anon,authenticated;`;
 
-export async function startStack({unique=true}={}){
+/** `mail` captures the real signup and reset e-mails, with an 8-digit code as in the hosted project. */
+export async function startStack({unique=true,mail=false}={}){
  const bin=need('CONNECT_QA_PG_BIN'),gotrue=need('CONNECT_QA_GOTRUE'),postgrest=need('CONNECT_QA_POSTGREST');
  const dir=mkdtempSync(path.join(tmpdir(),'connect-cpf-')),data=path.join(dir,'data'),children=[];
  // PostgreSQL refuses to run as root, common in containers.
@@ -63,7 +66,8 @@ export async function startStack({unique=true}={}){
  const url=user=>'postgres://'+user+'@127.0.0.1:'+pg+'/postgres';
  const psql=(user,args,input)=>execFileSync(path.join(bin,'psql'),[url(user),'-XqAt','-v','ON_ERROR_STOP=1',...args],{input,encoding:'utf8',stdio:['pipe','pipe','pipe'],maxBuffer:1<<26}).trim();
  const query=(sql,user='postgres')=>psql(user,['-f','-'],sql);
- const stop=async()=>{for(const c of children)c.kill();try{execFileSync(path.join(bin,'pg_ctl'),['-D',data,'-m','immediate','-w','stop'],{...who,stdio:'ignore'});}catch{}rmSync(dir,{recursive:true,force:true});};
+ const messages=[],smtp=mail&&mailbox(messages),templates=mail&&createHttp((_q,r)=>{r.setHeader('Content-Type','text/html');r.end(source('templates/recovery.html'));});
+ const stop=async()=>{for(const c of children)c.kill();if(mail){smtp.close();templates.closeAllConnections();templates.close();}try{execFileSync(path.join(bin,'pg_ctl'),['-D',data,'-m','immediate','-w','stop'],{...who,stdio:'ignore'});}catch{}rmSync(dir,{recursive:true,force:true});};
  try{
   execFileSync(path.join(bin,'initdb'),['-D',data,'-U','supabase_admin','--auth=trust','--encoding=UTF8','--locale=C'],{...who,stdio:'ignore'});
   execFileSync(path.join(bin,'pg_ctl'),['-D',data,'-l',path.join(dir,'log'),'-o',`-h 127.0.0.1 -p ${pg} -k ${dir} -c fsync=off`,'-w','start'],{...who,stdio:'ignore'});
@@ -72,6 +76,11 @@ export async function startStack({unique=true}={}){
   const env={PATH:process.env.PATH,HOME:dir,DATABASE_URL:url('supabase_auth_admin'),GOTRUE_DB_DRIVER:'postgres',DB_NAMESPACE:'auth',GOTRUE_API_HOST:'127.0.0.1',PORT:String(auth),
    API_EXTERNAL_URL:authURL,GOTRUE_SITE_URL:authURL,GOTRUE_LOG_LEVEL:'error',GOTRUE_JWT_SECRET:secret,GOTRUE_JWT_EXP:'3600',GOTRUE_JWT_AUD:'authenticated',
    GOTRUE_JWT_DEFAULT_GROUP_NAME:'authenticated',GOTRUE_JWT_ADMIN_ROLES:'service_role',GOTRUE_EXTERNAL_EMAIL_ENABLED:'true',GOTRUE_MAILER_AUTOCONFIRM:'false',GOTRUE_PASSWORD_MIN_LENGTH:'6'};
+  if(mail){
+   const [smtpPort,filePort]=[await freePort(),await freePort()];smtp.listen(smtpPort,'127.0.0.1');templates.listen(filePort,'127.0.0.1');
+   Object.assign(env,{GOTRUE_SMTP_HOST:'127.0.0.1',GOTRUE_SMTP_PORT:String(smtpPort),GOTRUE_SMTP_ADMIN_EMAIL:'connect@example.test',GOTRUE_SMTP_MAX_FREQUENCY:'1s',GOTRUE_RATE_LIMIT_EMAIL_SENT:'1000',
+    GOTRUE_MAILER_OTP_EXP:'3600',GOTRUE_MAILER_OTP_LENGTH:'8',GOTRUE_MAILER_TEMPLATES_RECOVERY:'http://127.0.0.1:'+filePort+'/recovery.html'});
+  }
   execFileSync(gotrue,['migrate'],{env,cwd:dir,stdio:'ignore'});
   query(authGrants,'supabase_admin');
   for(const name of ['20261106200713_connect_foundation','20261109001359_connect_pending_registration_homolog'])query(source('migrations/'+name+'.sql'));
@@ -88,7 +97,11 @@ export async function startStack({unique=true}={}){
   const b64=v=>Buffer.from(JSON.stringify(v)).toString('base64url'),head=b64({alg:'HS256',typ:'JWT'})+'.'+b64({role:'service_role',aud:'authenticated',exp:Math.floor(Date.now()/1000)+3600});
   const admin=head+'.'+createHmac('sha256',secret).update(head).digest('base64url');
   const post=async(target,body,bearer)=>{const r=await fetch(target,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(bearer??admin)},body:JSON.stringify(body)});const text=await r.text();return{status:r.status,body:text?JSON.parse(text):null};};
+  const received=async(email,pattern)=>{for(let i=0;i<100;i++){const found=messages.filter(m=>m.to===email).map(m=>pattern.exec(m.body.replace(/=\n/g,'').replace(/=3D/g,'='))?.[1]).filter(Boolean).at(-1);if(found)return found;await delay(100);}throw Error('No e-mail arrived');};
   return{query,stop,authURL,restURL,
+   /** Opens the confirmation link of the newest signup e-mail, as a person would. */
+   async confirmSignup(email){const link=new URL((await received(email,/href="([^"]*\/verify\?[^"]*)"/)).replaceAll('&amp;','&'));const r=await fetch(authURL+'/verify'+link.search,{redirect:'manual'});if(r.status!==303||/error/.test(r.headers.get('location')))throw Error('Confirmation link: '+r.status);},
+   resetCode:email=>received(email,/<strong>(\d{8})<\/strong>/),
    /** A person with a confirmed e-mail and a real session, without a Connect account yet. */
    async person(){
     const email='pessoa-'+randomBytes(6).toString('hex')+'@example.test',password=randomBytes(12).toString('hex');
