@@ -2,7 +2,7 @@ import {TeamAuthors,useStaffName,type AuthorDirectory} from './TeamAuthors.tsx';
 import {CompanyHeading,type ChatCompany} from './CompanyGallery.tsx';
 import {ConversationIdentity} from './ConversationIdentity.tsx';
 import{createConversationTimeline,timelineAcceptedAt,type ConversationTimelineRow}from'./conversation-timeline.ts';
-import{createRecentArrivalIntent,nearRecentEnd,RECENT_END_DISTANCE}from'./recent-arrival-intent.ts';
+import{createEndReader,createRecentArrivalIntent,nearRecentEnd,RECENT_END_DISTANCE}from'./recent-arrival-intent.ts';
 import type{RecentProvisionalMessage}from'../../../packages/chat-client/src/recent-conversation.ts';
 import{endWithinOneScreen,visibleConversationImages}from'./visible-conversation-images.ts';
 import{PrivateImageMessage,type ImageMessageFactory}from'./PrivateImageMessage.tsx';
@@ -140,6 +140,7 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
   const autoAttempt=useRef<{host:Host;id:string|null}|null>(null);
 
   const metrics=useRef({offset:0,contentHeight:0,height:0,width:0});
+  const endReader=useRef(createEndReader()).current;
   const keyboardIntent=useRef(createKeyboardLatestIntent()).current,keyboardFrame=useRef<number|null>(null);
   const scrollIntent=useRef<object>({});
   const scrollOwnership=useRef(createRecentScrollOwnership()).current;
@@ -224,7 +225,7 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
   // Classify a committed arrival before layout replaces the old metrics.
   // Equivalent polls, receipts and older pages never reclaim the reader.
   useLayoutEffect(()=>{
-    let reason=arrival.observe({owner:host,ready:h.status==='ready'&&!h.busy,older:h.olderWindow,messages:arrivalMessages,presentedKeys,pendingId:v.pending[0]?.clientMessageId??null,nearEnd:nearRecentEnd(metrics.current),moving:motion.current.dragging||motion.current.momentum});
+    let reason=arrival.observe({owner:host,ready:h.status==='ready'&&!h.busy,older:h.olderWindow,messages:arrivalMessages,presentedKeys,pendingId:v.pending[0]?.clientMessageId??null,nearEnd:endReader.observe(host,metrics.current),moving:motion.current.dragging||motion.current.momentum});
     if(reason==='entry'&&userInterrupted.current.value)reason=null;
     if(!reason&&scope.current?.rows===rows&&positionReady)return;
     cancelFollow();loadedEnd.current.geometry=null;publishLoadedEnd(false);
@@ -285,7 +286,7 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
     if(owner.current!==host||tailGeneration.current!==tailToken)return;
     report({event:'content-layout',contentHeight:height});
     if(owner.current!==host||tailGeneration.current!==tailToken)return;
-    if(metrics.current.contentHeight!==height){metrics.current.contentHeight=height;geometry();}
+    if(metrics.current.contentHeight!==height){metrics.current.contentHeight=height;endReader.observe(host,metrics.current);geometry();}
     if(Number.isFinite(height)&&height>0&&metrics.current.height>0)loadedEnd.current.geometry=tailToken;
     updateLoadedEnd();publishImageCells();
   },[visibilityObserver,host,tailToken,report,geometry,updateLoadedEnd,publishImageCells]);
@@ -299,7 +300,7 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
         // Scroll ACKs may carry pre-layout extents. The layout/content-size
         // callbacks are authoritative; never roll their newer sizes backward.
         // Keep the physical offset and remeasure on an owned resize/ACK.
-        metrics.current.offset=offset;
+        metrics.current.offset=offset;endReader.observe(host,metrics.current);
         loadedEnd.current.geometry=[offset,metrics.current.height,metrics.current.contentHeight].every(Number.isFinite)&&metrics.current.height>0&&metrics.current.contentHeight>0?tailToken:null;
         // Native accessibility scrolling need not emit beginDrag. Preserve its
         // native action and stop latest following before any later layout/RAF.
@@ -402,7 +403,7 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
     {h.busy&&(historyCancellation||h.cancelling)&&<View style={s.historyProgress}>{h.cancelling&&<AudioBusy label="Cancelando…"/>}{historyCancellation&&<Button label="Cancelar carregamento" onPress={()=>{void historyCancellation.cancel();}}/>}</View>}
     <StableMessageViewport ref={anchorViewport} owner={host} messages={rows} preserve={userInterrupted.current.value} observe={report} intent={()=>scrollIntent.current} manual={()=>owner.current===host&&userInterrupted.current.value} scroll={offset=>list.current?.scrollToOffset({offset,animated:false})} viewport={()=>viewport.current}><View onTouchStart={()=>visibilityObserver?.setActive(false)} onTouchEnd={resumeVisibility} onTouchCancel={resumeVisibility} ref={viewport} collapsable={false} style={[s.list,(expanded||searching)&&s.hiddenHistory]} accessibilityElementsHidden={expanded||searching} importantForAccessibility={expanded||searching?'no-hide-descendants':'auto'} onLayout={event=>{anchorViewport.current?.geometry();visibilityObserver?.invalidate();
       if(owner.current!==host||tailGeneration.current!==tailToken)return;
-      const {width,height}=event.nativeEvent.layout;metrics.current.width=width;metrics.current.height=height;
+      const {width,height}=event.nativeEvent.layout;metrics.current.width=width;metrics.current.height=height;endReader.observe(host,metrics.current);
       if([width,height,metrics.current.contentHeight].every(Number.isFinite)&&width>0&&height>0&&metrics.current.contentHeight>0)loadedEnd.current.geometry=tailToken;
       report({event:'viewport-layout',width,height});
       // onScroll may already have reported the new viewport size. A genuine

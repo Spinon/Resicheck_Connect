@@ -129,7 +129,7 @@ async function attach(lab?:Lab){
  }
  throw Error('Attach ignored');
 }
-async function deliver(lab:Lab,p:number,colour:readonly number[],name:string){
+async function deliver(lab:Lab,p:number,colour:readonly number[],name:string,reading=false){
  // The composer needs the finished preview, not the picker frame.
  let shown:readonly {colour:readonly number[]}[]=[];
  const slow=setTimeout(()=>{void probe.describe().then(images=>log('SLOW_COMPOSER',{name,state:lab.state(),images}));},8000);
@@ -140,6 +140,10 @@ async function deliver(lab:Lab,p:number,colour:readonly number[],name:string){
  await until(async()=>{if(lab.places[p].items.length>before)return true;if(!await probe.tapLabel('Usar arquivo original'))await probe.tapLabel('Enviar imagem');await wait(300);return false;},'accepted',30000);
  const where='recent-message-'+lab.places[p].items.at(-1).sequence;sent.set(where,colour);
  let bubble:readonly {colour:readonly number[]}[]=[];
+ if(reading){// Someone reading old messages stays there; they then go down on their own.
+  await wait(3000);if(await probe.rowOnScreen(where))log('PULLED',{name,where});
+  await until(async()=>{await probe.fling(9000);await wait(600);return probe.rowOnScreen(where);},'own way down',20000);
+ }
  const started=Date.now();let nudged=0,onScreen=false;
  // Nothing scrolls here: a scroll now would tell the app to keep the reader's place.
  // A bubble still empty after 6 s is reported, with whether its row is on screen, then nudged.
@@ -155,9 +159,10 @@ async function send(lab:Lab){
   if(n%4===1){// Choose one, discard it, then choose another.
    const other=photos[(n*7+5)%photos.length];lab.queue.push({name:'descartada.png',bytes:decode(other.base64)});await attach(lab);
    await until(async()=>(await at('image-composer-active')).length>0,'discarded preview');await until(()=>probe.tapLabel('Cancelar imagem'),'discard');await until(async()=>!(await at('image-composer-active')).length,'discarded');replaced++;}
-  if(n%4>1){await probe.fling(9000);await wait(1500);}// Half of the sends start after the reader scrolled to the end.
+  // Half of the sends start after the reader scrolled to the end, and some while reading old messages.
+  const reading=n%8===4;if(reading){await probe.fling(-9000);await wait(1500);}else if(n%4>1){await probe.fling(9000);await wait(1500);}
   const photo=photos[(2*PER_PLACE+n)%photos.length];lab.queue.push({name:'foto-'+n+'.png',bytes:decode(photo.base64)});await attach(lab);
-  if(await deliver(lab,p,photo.colour,'foto-'+n))good++;
+  if(await deliver(lab,p,photo.colour,'foto-'+n,reading))good++;
  }
  log('SEND',{attempts:SENDS,good,replaced,...await probe.stats()});
 }

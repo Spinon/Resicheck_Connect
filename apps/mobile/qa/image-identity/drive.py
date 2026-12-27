@@ -82,7 +82,8 @@ checks = {
     'no wrong thumbnail while browsing': browse.get('wrong') == [],
     'opened photos match': browse.get('opened', 0) >= 5 and browse.get('wrongOpened') == 0,
     'sent photos match': send.get('attempts', 0) > 0 and send.get('good') == send.get('attempts') and send.get('wrong') == [],
-    'sent photos load without scrolling': not any(x['onScreen'] for x in results.get('LATE_BUBBLE', [])),
+    'sent photos come into view and load': 'LATE_BUBBLE' not in results,
+    'readers of old messages stay there': 'PULLED' not in results,
     'picked photos match': picked.get('attempts', 0) > 0 and picked.get('good') == picked.get('attempts') and picked.get('wrong') == [],
 }
 print('RESULT ' + json.dumps(checks, indent=1)); sys.exit(0 if all(checks.values()) else 1)
