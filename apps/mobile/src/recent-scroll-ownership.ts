@@ -38,12 +38,12 @@ export function createRecentScrollOwnership(browserAnchors=false){
       // onLayout restores the original after content grows. Keep only those
       // unreachable originals; a clamp is not proof their positioning finished.
       // Fully reachable/coalesced destinations are consumed, never AX credit.
-      if(ack!==-1){offset=next;acked=pending[ack];pending=pending.filter((target,index)=>index>ack||target>maxOffset+1);return 'command';}
-      // Native can report the same command again, rounded to the other side of it.
-      if(acked!==null&&same(next,acked)){offset=next;return 'command';}
+      if(ack!==-1){offset=next;acked=clamp(pending[ack],maxOffset);pending=pending.filter((target,index)=>index>ack||target>maxOffset+1);return 'command';}
       // A native clamp caused by a smaller content/viewport extent is not a user action.
       // Keep the baseline: repeated fractional steps must not hide real travel.
       if(same(next,previous)){offset=previous;return 'stationary';}
+      // Native can report the same command again, rounded to the other side of it.
+      if(acked!==null&&same(next,acked)){offset=next;return 'command';}
       // A browser clamps during layout, but its event can already carry the next,
       // larger extent. The last reported layout explains that move, not the user.
       if(finite(layoutMax)&&offset>layoutMax+1&&same(next,layoutMax)){offset=next;return 'stationary';}
