@@ -2346,7 +2346,7 @@
       "acceptance": [
         "[R12] Testes negativos passam; sem conta privilegiada compartilhada; recuperação não contorna controles de identidade."
       ],
-      "nextAction": "Avisos públicos seguros agora integrados e comprovados no Phone8 em APP-203, preservando confirmação e recuperação. Auth individual/Keystore/restore explícito têm provas próprias. APP-204 registra expiração com app continuamente ativo; Recuperação de senha por código implementada e provada em Auth local e na Web exportada, sem publicação. Antes de publicar: aplicar o modelo de e-mail no projeto hospedado, conferir o remetente e testar no APK candidato. Reenvio da confirmação e demais critérios R12 continuam pendentes, sem contornar identidade.",
+      "nextAction": "Avisos públicos seguros agora integrados e comprovados no Phone8 em APP-203, preservando confirmação e recuperação. Auth individual/Keystore/restore explícito têm provas próprias. APP-204 registra expiração com app continuamente ativo; Recuperação de senha por código implementada e provada em Auth local, na Web exportada e em APK de bancada no emulador API 30, sem publicação. Antes de publicar: aplicar o modelo de e-mail no projeto hospedado, conferir o remetente e testar no APK candidato. Reenvio da confirmação e demais critérios R12 continuam pendentes, sem contornar identidade.",
       "evidence": [
         "apps/mobile/tests/password-reset.test.ts",
         "tests/password-reset-qa/README.md",

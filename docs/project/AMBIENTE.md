@@ -2,7 +2,7 @@
 
 ## 27/12/2026 - Recuperação de senha por código (APP-024)
 
-Implementada sobre a 0.1.4, sem bump, build ou publicação. A tela Entrar da Web e do Android oferece Esqueci minha senha. O fluxo passou com GoTrue e PostgreSQL descartáveis e na Web exportada em navegador. O bundle Android foi gerado, mas a tela não foi aberta em emulador nem aparelho. O projeto hospedado não foi alterado. [Preparação e limites](../../supabase/maintenance/app024/README.md) e [prova](../../tests/password-reset-qa/README.md).
+Implementada sobre a 0.1.4, sem bump, build oficial ou publicação. A tela Entrar da Web e do Android oferece Esqueci minha senha. O fluxo passou com GoTrue e PostgreSQL descartáveis e na Web exportada em navegador. Um APK de bancada x86_64 também passou no fluxo inteiro em emulador API 30. Aparelho físico e APK oficial continuam sem prova. O projeto hospedado não foi alterado. [Preparação e limites](../../supabase/maintenance/app024/README.md) e [prova](../../tests/password-reset-qa/README.md).
 
 ## 06/12/2026 - Fechamento local do candidato integrado
 
