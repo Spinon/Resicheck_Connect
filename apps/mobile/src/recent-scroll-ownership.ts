@@ -6,7 +6,7 @@ export function isOwnedScrollResize(result:'inactive'|'stationary'|'command'|'ex
   return (result==='command'||result==='stationary')&&[previousHeight,previousContentHeight,height,contentHeight].every(Number.isFinite)
     &&height>0&&contentHeight>0&&(height!==previousHeight||contentHeight!==previousContentHeight);
 }
-export function createRecentScrollOwnership(){
+export function createRecentScrollOwnership(browserAnchors=false){
   type Ticket=Readonly<{generation:number}>;
   let generation=0,owner:Ticket|null=null,offset=0,pending:number[]=[];
   const finite=(n:number)=>Number.isFinite(n)&&n>=0;
@@ -29,7 +29,7 @@ export function createRecentScrollOwnership(){
       if(pending.length>=16)return false;
       pending.push(destination);return true;
     },
-    observe(ticket:Ticket|null,next:number,maxOffset:number):'inactive'|'stationary'|'command'|'external'{
+    observe(ticket:Ticket|null,next:number,maxOffset:number,layoutMax=maxOffset,settling=false):'inactive'|'stationary'|'command'|'external'{
       if(!ticket||ticket!==owner)return 'inactive';
       if(!finite(next)||!finite(maxOffset)){owner=null;pending=[];return 'external';}
       const previous=clamp(offset,maxOffset);let ack=-1;
@@ -42,6 +42,13 @@ export function createRecentScrollOwnership(){
       // A native clamp caused by a smaller content/viewport extent is not a user action.
       // Keep the baseline: repeated fractional steps must not hide real travel.
       if(same(next,previous)){offset=previous;return 'stationary';}
+      // A browser clamps during layout, but its event can already carry the next,
+      // larger extent. The last reported layout explains that move, not the user.
+      if(finite(layoutMax)&&offset>layoutMax+1&&same(next,layoutMax)){offset=next;return 'stationary';}
+      // Scroll anchoring moves down when content above grows. While following the
+      // end, moving down is never leaving it. While a new last message settles,
+      // the caller also vouches that nobody touched the scroll.
+      if(browserAnchors&&(settling||next>previous)){offset=next;return 'stationary';}
       owner=null;pending=[];return 'external';
     },
   };

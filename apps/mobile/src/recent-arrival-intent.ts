@@ -6,11 +6,15 @@ export function nearRecentEnd(m:Readonly<{offset:number;height:number;contentHei
  * After that, only going down to the end returns: photos above that shrink for a
  * moment also bring the end near, and must not claim someone reading old messages. */
 export function createEndReader(){
- let owner:object|null=null,end:number|null=null,left=false,last=0;
+ let owner:object|null=null,end:number|null=null,left=false,last=0,low=Infinity;
  return Object.freeze({observe(next:object,m:Readonly<{offset:number;height:number;contentHeight:number}>){
-  if(owner!==next){owner=next;end=null;left=false;last=0;}
-  const near=nearRecentEnd(m);
-  if(near&&(!left||m.offset>last)){end=Math.max(0,m.contentHeight-m.height);left=false;}
+  if(owner!==next){owner=next;end=null;left=false;last=0;low=Infinity;}
+  const near=nearRecentEnd(m),max=Math.max(0,m.contentHeight-m.height);
+  // Content that shrinks for a moment makes a browser pull the scroll back to the
+  // lowest end since the last move. That is the page moving, not the reader.
+  if(end!==null&&m.offset<last&&last>low+1&&Math.abs(m.offset-low)<=1)end=m.offset;
+  low=m.offset===last?Math.min(low,max):max;
+  if(near&&(!left||m.offset>last)){end=max;left=false;}
   else if(end!==null&&!(m.offset>=end-RECENT_END_DISTANCE)){end=null;left=true;}
   else if(end!==null)end=Math.max(end,m.offset);
   last=m.offset;

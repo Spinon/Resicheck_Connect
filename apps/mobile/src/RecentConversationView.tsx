@@ -4,6 +4,7 @@ import {ConversationIdentity} from './ConversationIdentity.tsx';
 import{createConversationTimeline,timelineAcceptedAt,type ConversationTimelineRow}from'./conversation-timeline.ts';
 import{createEndReader,createRecentArrivalIntent,nearRecentEnd,RECENT_END_DISTANCE}from'./recent-arrival-intent.ts';
 import type{RecentProvisionalMessage}from'../../../packages/chat-client/src/recent-conversation.ts';
+import{createWebScrollGesture}from'./web-scroll-gesture.ts';
 import{endWithinOneScreen,visibleConversationImages}from'./visible-conversation-images.ts';
 import{PrivateImageMessage,type ImageMessageFactory}from'./PrivateImageMessage.tsx';
 import{MessageRemovalBar,MessageRemovalDialog}from './MessageRemovalControls.tsx';
@@ -30,7 +31,7 @@ import type {QueueEntry} from '../../../packages/chat-client/src/text-send-queue
 import {messageCalendar,messageDayHeading} from './message-calendar.ts';
 import type {DraftExitPrompt} from './draft-exit-guard.ts';
 import {ConnectIcon} from './ConnectIcon.tsx';
-import React,{useCallback,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
+import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {AccessibilityInfo,AppState,BackHandler,FlatList,ScrollView,Keyboard,KeyboardAvoidingView,Platform,Pressable,StyleSheet,Text,TextInput,View,type NativeScrollEvent,type NativeSyntheticEvent,type ViewToken} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {analyzeMessage,messageInputError} from '../../../packages/text/src/message-text.ts';
@@ -141,9 +142,11 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
 
   const metrics=useRef({offset:0,contentHeight:0,height:0,width:0});
   const endReader=useRef(createEndReader()).current;
+  const webGesture=useRef(createWebScrollGesture()).current;
+  useEffect(()=>{const node=Platform.OS==='web'?viewport.current as unknown as HTMLElement|null:null;return node?.addEventListener?webGesture.listen(node,document):undefined;},[webGesture]);
   const keyboardIntent=useRef(createKeyboardLatestIntent()).current,keyboardFrame=useRef<number|null>(null);
   const scrollIntent=useRef<object>({});
-  const scrollOwnership=useRef(createRecentScrollOwnership()).current;
+  const scrollOwnership=useRef(createRecentScrollOwnership(Platform.OS==='web')).current;
   const scrollOwner=useRef<ReturnType<typeof scrollOwnership.arm>|null>(null);
   const followRef=useRef<ReturnType<typeof createRecentLatestFollow>|null>(null);
   if(!followRef.current)followRef.current=createRecentLatestFollow(()=>{const s=scope.current;if(!s||owner.current!==s.host)return false;const state=s.host.history.snapshot();return positionGate.current.host===s.host&&positionGate.current.ready&&positionGate.current.rows===s.rows&&state.messages===s.historyRows;});
@@ -231,7 +234,7 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
     cancelFollow();loadedEnd.current.geometry=null;publishLoadedEnd(false);
     if(!positionReady||!reason||h.readCancelled){scope.current=null;loadedEnd.current.manual=userInterrupted.current.value||!nearRecentEnd(metrics.current);loadedEnd.current.geometry=tailToken;updateLoadedEnd();return;}
     userInterrupted.current={host,value:false};loadedEnd.current.manual=false;
-    const captured:Scope={host,historyRows:h.messages,rows,lastId:rows.at(-1)!.key};scope.current=captured;scrollOwner.current=scrollOwnership.arm(metrics.current.offset);follow.arm();measureTail();
+    const captured:Scope={host,historyRows:h.messages,rows,lastId:rows.at(-1)!.key};scope.current=captured;scrollOwner.current=scrollOwnership.arm(metrics.current.offset);webGesture.arm();follow.arm();measureTail();
     report({event:'arm',rows:rows.length,offset:metrics.current.offset});
   },[host,rows,positionReady,h.status,h.busy,h.olderWindow,h.messages,h.readCancelled,v.pending,arrivalMessages,presentedKeys,arrival,report,cancelFollow,follow,measureTail,scrollOwnership,publishLoadedEnd,tailToken,updateLoadedEnd]);
   useLayoutEffect(()=>()=>{scope.current=null;cancelFollow('cleanup');},[host,cancelFollow]);
@@ -293,20 +296,23 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
   const onScroll=useCallback((event:NativeSyntheticEvent<NativeScrollEvent>)=>{visibilityObserver?.invalidate();
         if(owner.current!==host||tailGeneration.current!==tailToken)return;
         const e=event.nativeEvent,offset=Math.max(0,e.contentOffset.y);
-        const result=scrollOwnership.observe(scrollOwner.current,offset,Math.max(0,e.contentSize.height-e.layoutMeasurement.height));
+        const result=scrollOwnership.observe(scrollOwner.current,offset,Math.max(0,e.contentSize.height-e.layoutMeasurement.height),Math.max(0,metrics.current.contentHeight-metrics.current.height),Platform.OS==='web'&&webGesture.settling());
         const resized=isOwnedScrollResize(result,metrics.current.height,metrics.current.contentHeight,e.layoutMeasurement.height,e.contentSize.height);
         report({event:'scroll',scroll:result,offset,height:e.layoutMeasurement.height,contentHeight:e.contentSize.height,owner:!!scope.current,ticket:!!scrollOwner.current});
         if(owner.current!==host||tailGeneration.current!==tailToken)return;
         // Scroll ACKs may carry pre-layout extents. The layout/content-size
         // callbacks are authoritative; never roll their newer sizes backward.
         // Keep the physical offset and remeasure on an owned resize/ACK.
+        const browserMoved=Platform.OS==='web'&&result==='stationary'&&offset!==metrics.current.offset;
+        // The event's own extents tell a scroll clamped to a shorter page from a reader going up.
+        endReader.observe(host,{offset,height:e.layoutMeasurement.height,contentHeight:e.contentSize.height});
         metrics.current.offset=offset;endReader.observe(host,metrics.current);
         loadedEnd.current.geometry=[offset,metrics.current.height,metrics.current.contentHeight].every(Number.isFinite)&&metrics.current.height>0&&metrics.current.contentHeight>0?tailToken:null;
         // Native accessibility scrolling need not emit beginDrag. Preserve its
         // native action and stop latest following before any later layout/RAF.
         if(result==='external'){loadedEnd.current.manual=true;cancelFollow('external');}
         else if(resized)geometry();
-        else if(result==='command')measureTail();
+        else if(result==='command'||browserMoved)measureTail();
         // A normal offset change never requests correction. An owned scroll
         // event can carry newer extent information than the last content layout.
         // Only that geometry change schedules measurement; AX never rearms.
