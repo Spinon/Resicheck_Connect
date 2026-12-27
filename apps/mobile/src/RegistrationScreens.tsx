@@ -8,10 +8,10 @@ import {registrationAuthNotice} from './registration-auth-notice.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Keyboard,KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { IdentityBadge } from './IdentityBadge.tsx';
-import { validateCompany, validateEmailProfile, validateProfile,validateCredentials, type CompanyForm, type CompanyStatus, type ProfileForm, type ProfileStatus,type RegistrationField } from './registration-forms.ts';
+import { validateCompany, validateEmailProfile, validateProfile,validateCredentials,validateEmail,validateNewPassword, type CompanyForm, type CompanyStatus, type ProfileForm, type ProfileStatus,type RegistrationField } from './registration-forms.ts';
 import {createIdentifierEditor,editRegistrationInput,formatRegistrationIdentifier,selectRegistrationIdentifier,beginRegistrationIdentifierSelection,type RegistrationIdentifier,type IdentifierSelection,type IdentifierEditor} from './registration-identifiers.ts';
 
-type Stage='login'|'signup'|'profile'|'company'|'status'|'profile-correction'|'company-correction'|'withdraw-profile'|'withdraw-company';
+type Stage='login'|'signup'|'forgot-password'|'reset-password'|'profile'|'company'|'status'|'profile-correction'|'company-correction'|'withdraw-profile'|'withdraw-company';
 type Credentials=Readonly<{email:string;password:string}>;
 export type RegistrationScreenProps={
   /** Explicit connected test cut; offline copy remains the default. */
@@ -26,6 +26,10 @@ export type RegistrationScreenProps={
   scopeKey:string; stage:Stage; profile:ProfileStatus|null; company:CompanyStatus|null;
   companies?:readonly CompanyStatus[]; loading?:boolean; statusNotice?:'loading'|'unavailable'|null;
   afterCompanyWithdrawal?:boolean;companySubmissionUncertain?:boolean;companySubmissionRejected?:boolean;onRetryCompany?:(signal:AbortSignal)=>Promise<void>;
+  /** Present only when the host has a password reset port. */
+  resetStep?:null|'code'|'password'|'changed'; resetNotice?:string|null;
+  onForgotPassword?:(email:string,signal:AbortSignal)=>Promise<void>;onHaveCode?:(email:string)=>void;
+  onResetPassword?:(input:Readonly<{code:string;password:string}>,signal:AbortSignal)=>Promise<void>;
   signupOutcome?:'submitted'|'uncertain'|null; onRestartSignup?:()=>void;
   onStage:(stage:Stage)=>void; onSignIn:(input:Credentials,signal:AbortSignal)=>Promise<void>;
   onSignUp:(input:Credentials,signal:AbortSignal)=>Promise<void>;
@@ -43,17 +47,17 @@ export type RegistrationScreenProps={
   onWithdrawProfile?:(signal:AbortSignal)=>Promise<void>;onWithdrawCompany?:(signal:AbortSignal)=>Promise<void>;
 };
 // The public receipt must not reveal whether this email already has an account.
-const signupSteps='Conta nova? Confira a caixa de entrada e o spam. Se nada chegar, confira se digitou o endereço certo antes de tentar de novo.\n\nJá confirmou o e-mail? Não será enviada outra confirmação. Entre com a senha que já usava. Esqueceu a senha? Confira as senhas salvas no aparelho ou fale com quem coordena o teste.';
+const signupSteps='Conta nova? Confira a caixa de entrada e o spam. Se nada chegar, confira se digitou o endereço certo antes de tentar de novo.\n\nJá confirmou o e-mail? Não será enviada outra confirmação. Entre com a senha que já usava. Esqueceu a senha? Toque em Ir para entrar e depois em Esqueci minha senha.';
 const signupReceipt='Solicitação recebida. '+signupSteps;
 const signupUncertain='Não foi possível confirmar o resultado. Antes de tentar de novo, confira seu e-mail ou tente entrar.\n\n'+signupSteps;
 
-const labels={login:'Entrar',signup:'Criar conta',profile:'Seus dados',company:'Cadastrar empresa',status:'Andamento do cadastro','profile-correction':'Corrigir meus dados','company-correction':'Corrigir dados da empresa','withdraw-profile':'Desistir deste cadastro','withdraw-company':'Desistir da solicitação da empresa'};
+const labels={login:'Entrar',signup:'Criar conta','forgot-password':'Recuperar senha','reset-password':'Criar nova senha',profile:'Seus dados',company:'Cadastrar empresa',status:'Andamento do cadastro','profile-correction':'Corrigir meus dados','company-correction':'Corrigir dados da empresa','withdraw-profile':'Desistir deste cadastro','withdraw-company':'Desistir da solicitação da empresa'};
 const states={pending:'Em análise',approved:'Aprovado',rejected:'Não aprovado'};
 /** Shared registration screens; the connected assembly supplies admitted Auth ports. */
 export function RegistrationScreens(props:RegistrationScreenProps){
   const form=props.stage==='company'||props.stage==='company-correction';
   const stage=form&&!profileAllowsMembership(props.profile)?'status':props.stage;
-  return <Fields key={props.scopeKey+':'+stage+':'+(props.selectedCompanyRequestId??'')+':'+(props.signupOutcome??'')} {...props} stage={stage}/>;
+  return <Fields key={props.scopeKey+':'+stage+':'+(props.selectedCompanyRequestId??'')+':'+(props.signupOutcome??'')+':'+(props.resetStep??'')} {...props} stage={stage}/>;
 }
 function useIdentifierInput(kind:RegistrationIdentifier){
   const [editor,setEditor]=useState(createIdentifierEditor),current=useRef(editor);
@@ -78,6 +82,8 @@ function Fields(props:RegistrationScreenProps){
   const [tradeName,setTradeName]=useState('');
   const cpfInput=useIdentifierInput('cpf'),cnpjInput=useIdentifierInput('cnpj'),cpf=cpfInput.text;
   const cnpj=formatRegistrationIdentifier('cnpj',cnpjInput.text);
+  const [code,setCode]=useState('');
+  const resetForm=props.stage==='forgot-password'||props.stage==='reset-password'&&props.resetStep!=='changed';
   const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState(props.stage==='profile-correction'&&props.profile?.kind==='profile'?props.profile.name:props.stage==='company-correction'?props.selectedCompany?.name??'':''),[address,setAddress]=useState(props.stage==='company-correction'?props.selectedCompany?.address??'':''),[phone,setPhone]=useState(props.stage==='company-correction'?props.selectedCompany?.phone??'':'');
   const previewDraft=useRef<ReturnType<typeof createCompanyPreviewDraft>|null>(null);
   if(!previewDraft.current)previewDraft.current=createCompanyPreviewDraft({cnpj,name,address,phone});
@@ -155,6 +161,12 @@ function Fields(props:RegistrationScreenProps){
     if(props.stage==='login'||props.stage==='signup'){
       const checked=validateCredentials({email,password});if(!checked.ok){invalid(checked);return;}const credentials=checked.value;
       action=s=>props.stage==='login'?props.onSignIn(credentials,s):props.onSignUp(credentials,s);
+    }else if(props.stage==='forgot-password'){
+      const checked=validateEmail(email);if(!checked.ok){invalid(checked);return;}
+      action=s=>props.onForgotPassword?props.onForgotPassword(checked.value,s):Promise.reject(Error('Registration unavailable'));
+    }else if(props.stage==='reset-password'){
+      const checked=validateNewPassword({code,password},props.resetStep!=='password');if(!checked.ok){invalid(checked);return;}
+      action=s=>props.onResetPassword?props.onResetPassword(checked.value,s):Promise.reject(Error('Registration unavailable'));
     }else if(props.stage==='profile'||props.stage==='profile-correction'){
       const result=props.stage==='profile'?validateEmailProfile(name):validateProfile({name,cpf});if(!result.ok){invalid(result);return;}const handler=props.stage==='profile-correction'?props.onResubmitProfile:props.onProfile;action=s=>handler?handler(result.value,s):Promise.reject(Error('Registration unavailable'));
     }else if(props.stage==='company'||props.stage==='company-correction'){
@@ -168,6 +180,8 @@ function Fields(props:RegistrationScreenProps){
     const controller=new AbortController();current.current=controller;setBusy(true);setNotice('');setProblem(null);
     try{
       await action(controller.signal);if(current.current!==controller||controller.signal.aborted)return;
+      // The host owns this result, so it survives leaving the app to read the e-mail.
+      if(resetForm)return;
       setPassword('');setPasswordVisible(false);cpfInput.clear();cnpjInput.clear();
       setNotice(props.stage==='signup'?signupReceipt:props.stage==='status'?'Andamento atualizado.':props.connectedPending?'Solicitação pendente recebida. Consulte o andamento.':'Etapa recebida no teste. Confira o andamento.');
     }catch{if(current.current===controller&&!controller.signal.aborted){setNotice(props.stage==='login'?'Não foi possível entrar. Confira e-mail, senha e confirmação do e-mail.':props.stage==='signup'?signupUncertain:'Não foi possível confirmar esta etapa. Consulte o andamento antes de tentar enviar novamente.');setRecoveryNeeded(props.stage==='profile'||props.stage==='company'||props.stage==='profile-correction'||props.stage==='company-correction'||props.stage==='withdraw-profile'||props.stage==='withdraw-company');}}
@@ -208,6 +222,10 @@ function Fields(props:RegistrationScreenProps){
         {company.state==='pending'&&company.representation==='unconfirmed'&&props.onChooseCompanyWithdrawal&&props.companyRequestIds?.[index]&&props.profile?.kind==='profile'&&props.profile.state!=='rejected'&&props.profile.identity!=='disputed'&&button('Desistir da solicitação de '+company.name,()=>props.onChooseCompanyWithdrawal!(props.companyRequestIds![index]!),true)}
       </View>;
   const companyForm=props.stage==='company'||props.stage==='company-correction';
+  const passwordField=(label:string,isNew:boolean)=>field('password',label,password,setPassword,null,{secureTextEntry:!passwordVisible,autoCapitalize:'none',autoComplete:isNew?'new-password':'current-password',onSelectionChange:event=>{passwordSelection.current=event.nativeEvent.selection;}},
+        <Pressable testID="password-visibility" accessibilityRole="button" accessibilityLabel={passwordVisible?'Ocultar senha':'Mostrar senha'} accessibilityState={{disabled:busy}} disabled={busy} onPress={togglePassword} style={[s.passwordToggle,busy&&s.disabled]}>
+          <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={s.eyeFrame}><View style={s.eyeOutline}><View style={s.eyePupil}/></View>{passwordVisible&&<View style={s.eyeSlash}/>}</View>
+        </Pressable>);
   return <KeyboardAvoidingView testID={'registration-'+props.scopeKey} style={s.page} behavior={Platform.OS==='ios'?'padding':undefined}><View ref={viewport} collapsable={false} style={s.page}><ScrollView ref={scroll} contentOffset={{x:0,y:0}} contentContainerStyle={[s.content,companyForm&&{gap:10,paddingTop:16},{paddingBottom:40+keyboardInset}]} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={event=>{scrollOffset.current=event.nativeEvent.contentOffset.y;}} onContentSizeChange={()=>{if(Platform.OS!=='web'&&Keyboard.metrics()&&focusedInput.current)requestAnimationFrame(()=>{if(focusedInput.current)reveal(focusedInput.current);});}}>
     {!companyForm&&<View style={[s.brandBlock,{flexDirection:'row',alignItems:'center',gap:8}]}>
       <Image source={require('../assets/resicheck-icon-round.png')} accessible={false} style={{width:48,height:48}}/>
@@ -222,16 +240,31 @@ function Fields(props:RegistrationScreenProps){
     {authFeedback&&<Text testID="registration-auth-notice" accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>{authFeedback}</Text>}
     {(props.stage==='login'||(props.stage==='signup'&&!props.signupOutcome))&&<>
       {field('email','E-mail',email,setEmail,'password',{keyboardType:'email-address',autoCapitalize:'none',autoComplete:'email'})}
-      {field('password','Senha',password,setPassword,null,{secureTextEntry:!passwordVisible,autoCapitalize:'none',autoComplete:props.stage==='signup'?'new-password':'current-password',onSelectionChange:event=>{passwordSelection.current=event.nativeEvent.selection;}},
-        <Pressable testID="password-visibility" accessibilityRole="button" accessibilityLabel={passwordVisible?'Ocultar senha':'Mostrar senha'} accessibilityState={{disabled:busy}} disabled={busy} onPress={togglePassword} style={[s.passwordToggle,busy&&s.disabled]}>
-          <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={s.eyeFrame}><View style={s.eyeOutline}><View style={s.eyePupil}/></View>{passwordVisible&&<View style={s.eyeSlash}/>}</View>
-        </Pressable>)}
+      {passwordField('Senha',props.stage==='signup')}
       {recoverable&&button('Tentar recuperar entrada',()=>{setPassword('');setPasswordVisible(false);setProblem(null);setNotice('');Keyboard.dismiss();props.restoreSession!.retry();},true)}
       {button(props.stage==='signup'?'Criar conta':'Entrar',()=>{void submit();})}
+      {props.stage==='login'&&props.onForgotPassword&&button('Esqueci minha senha',()=>props.onStage('forgot-password'),true)}
       {button(props.stage==='signup'?'Já tenho conta':'Criar uma conta',()=>props.onStage(props.stage==='signup'?'login':'signup'),true)}
       {props.connectedPending && props.stage==='login' && Platform.OS==='android' &&
         button('Primeiro acesso administrativo',()=>{void Linking.openURL('https://connect.resicheck.com.br/primeiro-acesso-adm/').catch(()=>setNotice('Não foi possível abrir o Connect no navegador.'));},true)}
     </>}
+    {!!props.resetNotice&&<Text testID="password-reset-notice" accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>{props.resetNotice}</Text>}
+    {props.stage==='forgot-password'&&<>
+      <Text style={s.body}>Informe o e-mail da sua conta. Vamos enviar um código para você criar outra senha.</Text>
+      {field('email','E-mail',email,setEmail,null,{keyboardType:'email-address',autoCapitalize:'none',autoComplete:'email'})}
+      {button('Enviar código',()=>{void submit();})}
+      {button('Já tenho um código',()=>{const checked=validateEmail(email);if(!checked.ok){invalid(checked);return;}props.onHaveCode?.(checked.value);},true)}
+    </>}
+    {props.stage==='reset-password'&&(props.resetStep==='changed'
+      ?<Text testID="password-changed" accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>Senha alterada. Entre com a nova senha. Nos outros aparelhos, será preciso entrar de novo.</Text>
+      :<>
+        {props.resetStep==='password'?<Text style={s.body}>Código confirmado. Escolha a nova senha.</Text>
+          :field('code','Código recebido por e-mail',code,setCode,'password',{keyboardType:'number-pad',autoComplete:'one-time-code',maxLength:20})}
+        {passwordField('Nova senha',true)}
+        {button('Salvar nova senha',()=>{void submit();})}
+        {button('Pedir outro código',()=>props.onStage('forgot-password'),true)}
+      </>)}
+    {(props.stage==='forgot-password'||props.stage==='reset-password')&&button(props.resetStep==='changed'?'Ir para entrar':'Voltar para entrar',()=>props.onStage('login'),props.resetStep!=='changed')}
     {props.stage==='login'&&<ConnectVersionFooter/>}
     {(props.stage==='profile'||props.stage==='profile-correction')&&<>
       <Text style={s.body}>{props.stage==='profile'?'E-mail confirmado. Escolha o nome que as pessoas verão nas conversas.':'A checagem dos dígitos do CPF confere apenas o formato.'}</Text>
@@ -306,7 +339,7 @@ function Fields(props:RegistrationScreenProps){
     {props.statusNotice&&!(props.stage==='status'&&!props.profile)&&<Text accessibilityLiveRegion="polite" style={s.notice}>{props.statusNotice==='loading'?'Consultando seu andamento.':'Não foi possível consultar seu andamento. Tente atualizar.'}</Text>}
     {!!notice&&!(props.stage==='signup'&&props.signupOutcome)&&!(props.stage==='status'&&!props.profile&&props.statusNotice)&&<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
     {recoveryNeeded&&<><Text style={s.body}>Confira o andamento antes de reenviar.</Text>{button('Consultar andamento',()=>{void checkStatus();},true)}</>}
-    {!companyForm&&props.stage!=='login'&&props.stage!=='signup'&&button('Sair',leave,true,true)}
+    {!companyForm&&!['login','signup','forgot-password','reset-password'].includes(props.stage)&&button('Sair',leave,true,true)}
     <Text style={s.test}>{props.connectedPending?'Versão de testes • use somente dados fictícios.':'Prévia isolada • use somente dados fictícios. Sem conexão ao servidor.'}</Text>
   </ScrollView></View></KeyboardAvoidingView>;
 }

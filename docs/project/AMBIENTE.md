@@ -1,5 +1,9 @@
 # Connect: current context
 
+## 27/12/2026 - Recuperação de senha por código (APP-024)
+
+Implementada sobre a 0.1.4, sem bump, build ou publicação. A tela Entrar da Web e do Android oferece Esqueci minha senha. O fluxo passou com GoTrue e PostgreSQL descartáveis e na Web exportada em navegador. O bundle Android foi gerado, mas a tela não foi aberta em emulador nem aparelho. O projeto hospedado não foi alterado. [Preparação e limites](../../supabase/maintenance/app024/README.md) e [prova](../../tests/password-reset-qa/README.md).
+
 ## 06/12/2026 - Fechamento local do candidato integrado
 
 O caso `previous-company-revoked` em `apps/mobile/tests/staff-inbox-return.test.ts` percorre Norte, escolhe Sul e retoma a caixa após a revogação de Norte durante a releitura do diretório. Com a resposta pendente, a caixa está vazia. A resposta atualizada permite uma única consulta a Sul. Voltar passa pela ficha de Sul até a lista sem consultar Norte. O teste executa a navegação e o controlador em Node com transporte sintético. O toque no SystemUI já foi medido no emulador com Norte ainda ativa.

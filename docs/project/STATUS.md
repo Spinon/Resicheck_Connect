@@ -2,7 +2,7 @@
 
 > Gerado de project-board.json. Não editar manualmente.
 
-Atualizado em: 2026-11-22
+Atualizado em: 2026-12-27
 
 Hotfix0.0.34 APP267 entregue:APK assinado privado/hash,Web34 e PNG/inbox verificados;checkpoint46c369a publicado e retomado do GitHub. Notas finais apenas;main preservada. Sem prova fisica.
 
@@ -387,9 +387,9 @@ Estado: in_progress
 
 - [R12] Testes negativos passam; sem conta privilegiada compartilhada; recuperação não contorna controles de identidade.
 
-Próxima ação: Avisos públicos seguros agora integrados e comprovados no Phone8 em APP-203, preservando confirmação e recuperação. Auth individual/Keystore/restore explícito têm provas próprias. APP-204 registra expiração com app continuamente ativo; recuperar senha esquecida/reenvio/callback e demais critérios R12 continuam pendentes, sem contornar identidade.
+Próxima ação: Avisos públicos seguros agora integrados e comprovados no Phone8 em APP-203, preservando confirmação e recuperação. Auth individual/Keystore/restore explícito têm provas próprias. APP-204 registra expiração com app continuamente ativo; Recuperação de senha por código implementada e provada em Auth local e na Web exportada, sem publicação. Antes de publicar: aplicar o modelo de e-mail no projeto hospedado, conferir o remetente e testar no APK candidato. Reenvio da confirmação e demais critérios R12 continuam pendentes, sem contornar identidade.
 
-Evidências: docs/research/INTEGRACAO.md, historical/ec477bbd67cc0c50c7bee296cf77ba1dc6da0487c44a929df38067a7f1ba5b26.ref, historical/7cdb94454a4808d9a1146313827744014f53cde6150a636b291f982dae97cb7e.ref, historical/ae3d4c28d8b334584405da7d9c649c26d8fa6e5965022e827b6e6fefd66c19a4.ref, historical/1fd6c388e31922c782b6c32f96ec97b4b1dca5a066f560789e4f03486edff89d.ref
+Evidências: apps/mobile/tests/password-reset.test.ts, tests/password-reset-qa/README.md, supabase/maintenance/app024/README.md, docs/research/INTEGRACAO.md, historical/ec477bbd67cc0c50c7bee296cf77ba1dc6da0487c44a929df38067a7f1ba5b26.ref, historical/7cdb94454a4808d9a1146313827744014f53cde6150a636b291f982dae97cb7e.ref, historical/ae3d4c28d8b334584405da7d9c649c26d8fa6e5965022e827b6e6fefd66c19a4.ref, historical/1fd6c388e31922c782b6c32f96ec97b4b1dca5a066f560789e4f03486edff89d.ref
 
 ## APP-025 — Revogar sessões e dispositivos
 
