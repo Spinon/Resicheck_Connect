@@ -9,7 +9,7 @@ O Auth decide tudo: validade e uso único do código, força da senha, encerrame
 Mudanças no projeto hospedado, ainda **não aplicadas**, que dependem de autorização:
 
 1. Em Authentication → Email Templates → Reset Password, usar `../../templates/recovery.html` e o assunto que está em `../../config.toml`. O modelo padrão traz um link e não mostra o código, então a tela não funcionaria. Guardar o modelo atual para reverter.
-2. Conferir em Authentication → SMTP Settings se há um remetente próprio. O remetente embutido do Supabase é limitado e serve só para testes.
+2. Conferir em Authentication → SMTP Settings se há um remetente próprio. Em 27/12/2026, a [documentação do Supabase](https://supabase.com/docs/guides/auth/auth-smtp) diz que o remetente embutido só entrega para membros da equipe do projeto, com 2 mensagens por hora. Projetos gratuitos criados desde 03/06/2026 também [não editam o modelo](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier) sem remetente próprio.
 3. Conferir validade do código (até 1 hora), limites de verificação e tamanho. O cliente aceita de 6 a 10 números. Oito dificultam tentativas por adivinhação.
 4. Pedir um código com conta de teste não reservada, trocar a senha e entrar. Depois repetir no APK candidato.
 
