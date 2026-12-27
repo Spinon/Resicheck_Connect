@@ -8,7 +8,7 @@ import {registrationAuthNotice} from './registration-auth-notice.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Keyboard,KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { IdentityBadge } from './IdentityBadge.tsx';
-import { validateCompany, validateEmailProfile, validateProfile,validateCredentials,validateEmail,validateNewPassword, type CompanyForm, type CompanyStatus, type ProfileForm, type ProfileStatus,type RegistrationField } from './registration-forms.ts';
+import { validateCompany, validateProfile,validateCredentials,validateEmail,validateNewPassword, type CompanyForm, type CompanyStatus, type ProfileForm, type ProfileStatus,type RegistrationField } from './registration-forms.ts';
 import {createIdentifierEditor,editRegistrationInput,formatRegistrationIdentifier,selectRegistrationIdentifier,beginRegistrationIdentifierSelection,type RegistrationIdentifier,type IdentifierSelection,type IdentifierEditor} from './registration-identifiers.ts';
 
 type Stage='login'|'signup'|'forgot-password'|'reset-password'|'profile'|'company'|'status'|'profile-correction'|'company-correction'|'withdraw-profile'|'withdraw-company';
@@ -25,7 +25,7 @@ export type RegistrationScreenProps={
   /** Opaque local session generation, changed at logout/account switch. Never use a token. */
   scopeKey:string; stage:Stage; profile:ProfileStatus|null; company:CompanyStatus|null;
   companies?:readonly CompanyStatus[]; loading?:boolean; statusNotice?:'loading'|'unavailable'|null;
-  afterCompanyWithdrawal?:boolean;companySubmissionUncertain?:boolean;companySubmissionRejected?:boolean;onRetryCompany?:(signal:AbortSignal)=>Promise<void>;
+  afterCompanyWithdrawal?:boolean;companySubmissionUncertain?:boolean;companySubmissionRejected?:boolean;profileSubmissionRefused?:boolean;onRetryCompany?:(signal:AbortSignal)=>Promise<void>;
   /** Present only when the host has a password reset port. */
   resetStep?:null|'code'|'password'|'changed'; resetNotice?:string|null;
   onForgotPassword?:(email:string,signal:AbortSignal)=>Promise<void>;onHaveCode?:(email:string)=>void;
@@ -48,6 +48,8 @@ export type RegistrationScreenProps={
 };
 // The public receipt must not reveal whether this email already has an account.
 const signupSteps='Conta nova? Confira a caixa de entrada e o spam. Se nada chegar, confira se digitou o endereço certo antes de tentar de novo.\n\nJá confirmou o e-mail? Não será enviada outra confirmação. Entre com a senha que já usava. Esqueceu a senha? Toque em Ir para entrar e depois em Esqueci minha senha.';
+// Same words for every refusal: never confirm that a CPF already has an account.
+const profileRefusal='Não foi possível criar a conta com estes dados. Confira o CPF. Se você já tem uma conta no Connect, toque em Sair e entre com o e-mail dela.';
 const signupReceipt='Solicitação recebida. '+signupSteps;
 const signupUncertain='Não foi possível confirmar o resultado. Antes de tentar de novo, confira seu e-mail ou tente entrar.\n\n'+signupSteps;
 
@@ -70,7 +72,7 @@ function useIdentifierInput(kind:RegistrationIdentifier){
       return edit.formatted;
     },
     finish(){
-      if(!android||kind!=='cnpj')return;
+      if(!android)return;
       const text=formatRegistrationIdentifier(kind,current.current.text);
       if(text!==current.current.text)publish({...current.current,text});
     },
@@ -80,7 +82,8 @@ function useIdentifierInput(kind:RegistrationIdentifier){
 }
 function Fields(props:RegistrationScreenProps){
   const [tradeName,setTradeName]=useState('');
-  const cpfInput=useIdentifierInput('cpf'),cnpjInput=useIdentifierInput('cnpj'),cpf=cpfInput.text;
+  const cpfInput=useIdentifierInput('cpf'),cnpjInput=useIdentifierInput('cnpj');
+  const cpf=formatRegistrationIdentifier('cpf',cpfInput.text);
   const cnpj=formatRegistrationIdentifier('cnpj',cnpjInput.text);
   const [code,setCode]=useState('');
   const resetForm=props.stage==='forgot-password'||props.stage==='reset-password'&&props.resetStep!=='changed';
@@ -114,7 +117,8 @@ function Fields(props:RegistrationScreenProps){
     setPasswordVisible(value=>!value);
     requestAnimationFrame(()=>{if(alive.current&&inputs.current.password===node)node?.setNativeProps({selection});});
   }
-  const [recoveryNeeded,setRecoveryNeeded]=useState(false);
+  const [uncertain,setRecoveryNeeded]=useState(false);
+  const refused=props.stage==='profile'&&props.profileSubmissionRefused===true,recoveryNeeded=uncertain&&!refused;
   const [problem,setProblem]=useState<{field:RegistrationField;error:string}|null>(null);
   const inputs=useRef<Partial<Record<RegistrationField,TextInput|null>>>({}),alive=useRef(true);
   const scroll=useRef<ScrollView|null>(null),focusedInput=useRef<RegistrationField|null>(null);
@@ -168,7 +172,7 @@ function Fields(props:RegistrationScreenProps){
       const checked=validateNewPassword({code,password},props.resetStep!=='password');if(!checked.ok){invalid(checked);return;}
       action=s=>props.onResetPassword?props.onResetPassword(checked.value,s):Promise.reject(Error('Registration unavailable'));
     }else if(props.stage==='profile'||props.stage==='profile-correction'){
-      const result=props.stage==='profile'?validateEmailProfile(name):validateProfile({name,cpf});if(!result.ok){invalid(result);return;}const handler=props.stage==='profile-correction'?props.onResubmitProfile:props.onProfile;action=s=>handler?handler(result.value,s):Promise.reject(Error('Registration unavailable'));
+      const result=validateProfile({name,cpf});if(!result.ok){invalid(result);return;}const handler=props.stage==='profile-correction'?props.onResubmitProfile:props.onProfile;action=s=>handler?handler(result.value,s):Promise.reject(Error('Registration unavailable'));
     }else if(props.stage==='company'||props.stage==='company-correction'){
       if(!canonicalRegistryCnpj(cnpj)){invalid({field:'cnpj',error:'Confira as 14 posições do CNPJ, incluindo os dois números finais.'});return;}
       if(lookup&&!previewNotice){await previewCompany();return;}
@@ -207,7 +211,7 @@ function Fields(props:RegistrationScreenProps){
     finally{if(current.current===controller){current.current=null;setBusy(false);}}
   }
   function button(title:string,onPress:()=>void,secondary=false,allowDuringBusy=false,blocked=false){const disabled=(busy&&!allowDuringBusy)||blocked;return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[s.button,secondary&&s.secondary,disabled&&s.disabled]}><Text style={[s.buttonText,secondary&&s.secondaryText]}>{title}</Text></Pressable>;}
-  function field(key:RegistrationField,label:string,value:string,onChange:(v:string)=>void,next:RegistrationField|null,options:React.ComponentProps<typeof TextInput>={},trailing?:React.ReactNode){const error=problem?.field===key?problem.error:null;return <View style={s.field}><Text style={s.label}>{label}</Text>{error&&<Text testID={'registration-error-'+key} accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.fieldError}>{error}</Text>}<View style={s.inputFrame}><TextInput ref={node=>{inputs.current[key]=node;}} onFocus={()=>{focusedInput.current=key;requestAnimationFrame(()=>reveal(key));}} onBlur={()=>{if(focusedInput.current===key)focusedInput.current=null;if(key==='cnpj')cnpjInput.finish();}} accessibilityLabel={label} accessibilityHint={error??undefined} aria-invalid={!!error} value={value} onChangeText={v=>{onChange(v);if(problem?.field===key)setProblem(null);setNotice('');}} editable={!busy} style={[s.input,key==='password'&&s.passwordInput,error&&s.invalidInput]} autoCorrect={false} returnKeyType={next?'next':'done'} submitBehavior="submit" onSubmitEditing={()=>{if(busy)return;if(next)inputs.current[next]?.focus();else void submit();}} {...options}/>{trailing}</View></View>;}
+  function field(key:RegistrationField,label:string,value:string,onChange:(v:string)=>void,next:RegistrationField|null,options:React.ComponentProps<typeof TextInput>={},trailing?:React.ReactNode){const error=problem?.field===key?problem.error:null;return <View style={s.field}><Text style={s.label}>{label}</Text>{error&&<Text testID={'registration-error-'+key} accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.fieldError}>{error}</Text>}<View style={s.inputFrame}><TextInput ref={node=>{inputs.current[key]=node;}} onFocus={()=>{focusedInput.current=key;requestAnimationFrame(()=>reveal(key));}} onBlur={()=>{if(focusedInput.current===key)focusedInput.current=null;if(key==='cnpj')cnpjInput.finish();if(key==='cpf')cpfInput.finish();}} accessibilityLabel={label} accessibilityHint={error??undefined} aria-invalid={!!error} value={value} onChangeText={v=>{onChange(v);if(problem?.field===key)setProblem(null);setNotice('');}} editable={!busy} style={[s.input,key==='password'&&s.passwordInput,error&&s.invalidInput]} autoCorrect={false} returnKeyType={next?'next':'done'} submitBehavior="submit" onSubmitEditing={()=>{if(busy)return;if(next)inputs.current[next]?.focus();else void submit();}} {...options}/>{trailing}</View></View>;}
   const [showHistory,setShowHistory]=useState(false);
   const companyAllowed=profileAllowsMembership(props.profile);
   const hasCurrentCompany=companies.some(company=>company.state!=='rejected');
@@ -267,10 +271,11 @@ function Fields(props:RegistrationScreenProps){
     {(props.stage==='forgot-password'||props.stage==='reset-password')&&button(props.resetStep==='changed'?'Ir para entrar':'Voltar para entrar',()=>props.onStage('login'),props.resetStep!=='changed')}
     {props.stage==='login'&&<ConnectVersionFooter/>}
     {(props.stage==='profile'||props.stage==='profile-correction')&&<>
-      <Text style={s.body}>{props.stage==='profile'?'E-mail confirmado. Escolha o nome que as pessoas verão nas conversas.':'A checagem dos dígitos do CPF confere apenas o formato.'}</Text>
-      {field('name','Nome',name,setName,props.stage==='profile'?null:'cpf',{autoComplete:'name'})}
-      {props.stage==='profile-correction'&&field('cpf','CPF',cpf,cpfInput.change,null,{keyboardType:'number-pad',autoComplete:'off',selection:cpfInput.selection,onPressIn:cpfInput.beginSelection,onSelectionChange:event=>cpfInput.select(event.nativeEvent.selection)})}
-      {button(props.stage==='profile-correction'?'Reenviar dados':'Salvar nome',()=>{void submit();},false,false,recoveryNeeded)}
+      <Text style={s.body}>{props.stage==='profile'?'E-mail confirmado. Informe o nome que as pessoas verão nas conversas e o seu CPF. Cada CPF pode ter uma conta. O CPF não aparece para outras pessoas.':'A checagem dos dígitos do CPF confere apenas o formato.'}</Text>
+      {field('name','Nome',name,setName,'cpf',{autoComplete:'name'})}
+      {field('cpf','CPF',cpfInput.text,cpfInput.change,null,{keyboardType:'number-pad',autoComplete:'off',placeholder:'000.000.000-00',
+        ...(Platform.OS==='android'?{}:{selection:cpfInput.selection,onPressIn:cpfInput.beginSelection,onSelectionChange:event=>cpfInput.select(event.nativeEvent.selection)})})}
+      {button(props.stage==='profile-correction'?'Reenviar dados':'Criar minha conta',()=>{void submit();},false,false,recoveryNeeded)}
       {props.stage==='profile-correction'&&button('Voltar sem enviar',()=>props.onStage('status'),true)}
     </>}
     {(props.stage==='company'||props.stage==='company-correction')&&<>
@@ -337,7 +342,8 @@ function Fields(props:RegistrationScreenProps){
     </>}
     {busy&&<ActivityIndicator accessibilityLabel="Aguarde, estamos salvando" color="#185C45"/>}
     {props.statusNotice&&!(props.stage==='status'&&!props.profile)&&<Text accessibilityLiveRegion="polite" style={s.notice}>{props.statusNotice==='loading'?'Consultando seu andamento.':'Não foi possível consultar seu andamento. Tente atualizar.'}</Text>}
-    {!!notice&&!(props.stage==='signup'&&props.signupOutcome)&&!(props.stage==='status'&&!props.profile&&props.statusNotice)&&<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
+    {refused&&!busy&&!problem&&<Text testID="profile-refused" accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>{profileRefusal}</Text>}
+    {!!notice&&!refused&&!(props.stage==='signup'&&props.signupOutcome)&&!(props.stage==='status'&&!props.profile&&props.statusNotice)&&<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
     {recoveryNeeded&&<><Text style={s.body}>Confira o andamento antes de reenviar.</Text>{button('Consultar andamento',()=>{void checkStatus();},true)}</>}
     {!companyForm&&!['login','signup','forgot-password','reset-password'].includes(props.stage)&&button('Sair',leave,true,true)}
     <Text style={s.test}>{props.connectedPending?'Versão de testes • use somente dados fictícios.':'Prévia isolada • use somente dados fictícios. Sem conexão ao servidor.'}</Text>

@@ -1,5 +1,5 @@
 import type { SubjectBoundOnboardingRpc, OnboardingCommand } from '../../../packages/chat-client/src/onboarding-rpc.ts';
-import { validateEmailProfile,validateProfile,validateCompany,projectProfileStatus,projectCompanyStatus,type ProfileForm,type CompanyForm,type ProfileStatus,type CompanyStatus } from './registration-forms.ts';
+import { validateProfile,validateCompany,projectProfileStatus,projectCompanyStatus,type ProfileForm,type CompanyForm,type ProfileStatus,type CompanyStatus } from './registration-forms.ts';
 export type OnboardingLease=Readonly<{userId:string;sessionKey:string;onboarding:SubjectBoundOnboardingRpc;close:()=>void}>;
 export type CompanyRecoveryPage=Readonly<{companies:readonly CompanyStatus[];requestIds:readonly string[];nextCursor:string|null}>;
 export type RegistrationRecovery=Readonly<{profile:ProfileStatus;profileRequestId:string|null;companies:readonly CompanyStatus[];companyRequestIds:readonly string[];nextCompanyCursor:string|null}>;
@@ -10,7 +10,7 @@ const failure=()=>Error('Registration unavailable');
 // retained only for in-process retries; restart recovers IDs from the server.
 export function createOnboardingAdapter(lease:OnboardingLease,createRequestId:()=>string){
   if(!uuid(lease.userId)||!lease.sessionKey||typeof lease.onboarding!=='function')throw failure();
-  let profileRequest:string|null=null,companyRequest:string|null=null;
+  let profileRefused=false,profileRequest:string|null=null,companyRequest:string|null=null;
   let companyConfirmed=false,companyRejected=false,companyInput:CompanyForm|null=null;
   let withdrawal:string|null=null,correction:Readonly<{previous:string;request:string;confirmed:boolean}>|null=null;
   const companyWithdrawals=new Map<string,string>(),companyCorrections=new Map<string,Readonly<{request:string;confirmed:boolean}>>();
@@ -62,7 +62,8 @@ export function createOnboardingAdapter(lease:OnboardingLease,createRequestId:()
     loadCompanyPage:companyPage,
     confirmedCompanyRequestId:()=>companyConfirmed?companyRequest:null,
     hasUnconfirmedCompanyRequest:()=>companyRequest!==null&&!companyConfirmed,
-    companyRequestRejected:()=>companyRejected,
+    companyRequestRejected:()=>companyRejected,
+    profileRequestRefused:()=>profileRefused,
     beginCompanyRequest(){
       if(companyRequest!==null&&!companyConfirmed)return false;
       companyRequest=null;companyInput=null;companyConfirmed=false;companyRejected=false;return true;
@@ -111,10 +112,13 @@ export function createOnboardingAdapter(lease:OnboardingLease,createRequestId:()
       const status=projectProfileStatus(await call({name:'resubmit_profile',params:{p_previous:correction.previous,p_request:correction.request,p_name:checked.value.name,p_cpf:checked.value.cpf}},signal),lease.userId);if(!status||status.kind==='not_started')throw failure();correction=Object.freeze({...correction,confirmed:true});profileRequest=correction.request;withdrawal=null;return status;
     },
     async registerProfile(input:ProfileForm,signal:AbortSignal){
-      const checked=input.cpf===''?validateEmailProfile(input.name):validateProfile(input);if(!checked.ok)throw failure();
+      profileRefused=false;const checked=validateProfile(input);if(!checked.ok)throw failure();
       profileRequest??=requestId();
       const raw=await call({name:'register_profile',params:{p_request:profileRequest,p_name:checked.value.name,p_cpf:checked.value.cpf}},signal);
-      const status=projectProfileStatus(raw,lease.userId);if(!status||status.kind==='not_started')throw failure();return status;
+      const status=projectProfileStatus(raw,lease.userId);
+      // The server answered and created nothing. It never says which rule refused.
+      if(status?.kind==='not_started')profileRefused=true;
+      if(!status||status.kind==='not_started')throw failure();return status;
     },
     async requestCompany(input:CompanyForm,signal:AbortSignal){
       return submitCompany(input,signal);
