@@ -24,6 +24,27 @@ Implementada sobre a 0.1.4, sem bump, build oficial ou publicação. A tela Entr
 
 O cadastro volta a pedir o CPF e o servidor recusa um CPF já usado por outra conta. A conta continua abrindo na hora, sem análise. Contas existentes não mudam. A migração `20261227150000_connect_unique_cpf.sql` não foi aplicada ao banco hospedado. Publicar Web e APK antes dela. [Regra, ordem e reversão](../../supabase/maintenance/app007/README.md). Provado com Auth, API e PostgreSQL locais e na Web exportada. Falta o Android do APK candidato.
 
+## 27/12/2026 - Relato de miniatura que mostra outra foto
+
+Aberto e não reproduzido. Nenhum commit entre a 0.0.40 e a 0.1.4 (54) registra uma correção para o relato. O relato não levou a mudança no aplicativo.
+
+O [teste de identidade](../../apps/mobile/tests/image-thumbnail-identity.test.ts) grava empresa, conversa e mensagem nos bytes de cada foto sintética e confere o conteúdo exibido durante trocas de conversa, rolagem, atualização, remoção, falhas e respostas fora de ordem. Passou na 0.1.4 e, com adaptações temporárias, no código das versões 0.0.36 a 0.0.40. Trocas plantadas no leitor foram detectadas. Uma montagem temporária no Chromium, com a miniatura, o codec e o cache Web reais e transporte sintético, também não mostrou troca.
+
+Na leitura do SQL candidato, cada anexo pertence a uma única mensagem e a consulta exige a mesma empresa e conversa. O banco hospedado não foi consultado.
+
+No emulador Android 14 (x86_64), um [app de ensaio](../../apps/mobile/qa/image-identity/App.tsx) usou a tela real da conversa, os módulos Kotlin, o cache em disco e os codecs reais, com servidor e contas sintéticos. A cada quadro, um módulo de teste conferiu a cor desenhada em cada miniatura. Na rodada completa de 27/12 foram 37.582 conferências, sem troca, incluindo rolagem, atualização, duas conversas e três idas à tela inicial. Também coincidiram as 10 fotos abertas, os 20 envios (5 deles após descartar outra foto) e as 6 fotos escolhidas no seletor do Android. O verificador detectou a troca plantada. O workflow `android-image-identity.yml` repete o ensaio sem publicar nada.
+
+Dois problemas à parte, na exibição da foto recém-enviada, foram corrigidos:
+
+- Na Web, a foto visível às vezes ficava só com o ícone de carregar, porque a lista guarda a posição antiga de uma mensagem que mudou de lugar. [`visible-conversation-images.ts`](../../apps/mobile/src/visible-conversation-images.ts) libera também as mensagens entre as visíveis e as últimas oito quando a conversa está no fim. No Android esse problema não apareceu.
+- A conversa não descia até a foto enviada quando a pessoa já tinha rolado até o fim, porque a prévia da foto encolhe a lista e a tela entendia que a pessoa saiu do fim. `createEndReader`, em [`recent-arrival-intent.ts`](../../apps/mobile/src/recent-arrival-intent.ts), guarda esse fim até a pessoa subir.
+
+No emulador, sem a correção, os 16 envios feitos a partir do fim deixaram a foto abaixo da tela. Com ela, em três rodadas, isso ocorreu em 0 de 48, e a conversa ficou parada nos 24 envios feitos durante a leitura de mensagens antigas. Rodadas anteriores acusaram a conversa descendo durante a leitura; nos dois casos com registro de rolagem, o ensaio não tinha conseguido subir a conversa, e passou a exigir a subida.
+
+Pendente na Web: no Chromium, a conversa ainda deixa de descer em alguns envios (com a correção, 9 em 5 rodadas e depois 3 em 4; sem ela, 17 em 5), quando o navegador ajusta a rolagem durante a montagem da tela e o app interpreta isso como gesto da pessoa.
+
+Não verificados: câmera, aparelho físico, servidor real e versões anteriores à 0.1.4 no Android. Se o relato voltar, registrar versão, aparelho, tela e se a foto aberta coincide com a miniatura.
+
 ## 06/12/2026 - Fechamento local do candidato integrado
 
 O caso `previous-company-revoked` em `apps/mobile/tests/staff-inbox-return.test.ts` percorre Norte, escolhe Sul e retoma a caixa após a revogação de Norte durante a releitura do diretório. Com a resposta pendente, a caixa está vazia. A resposta atualizada permite uma única consulta a Sul. Voltar passa pela ficha de Sul até a lista sem consultar Norte. O teste executa a navegação e o controlador em Node com transporte sintético. O toque no SystemUI já foi medido no emulador com Norte ainda ativa.

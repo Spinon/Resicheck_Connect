@@ -1,6 +1,21 @@
 import type{HistoryMessage}from'../../../packages/chat-client/src/text-history.ts';
 export const RECENT_END_DISTANCE=96;
 export function nearRecentEnd(m:Readonly<{offset:number;height:number;contentHeight:number}>){return[m.offset,m.height,m.contentHeight].every(Number.isFinite)&&m.height>0&&m.contentHeight>0&&Math.max(0,m.contentHeight-m.height-m.offset)<=RECENT_END_DISTANCE;}
+/** Whether the reader is at the end. A composer that opens or a photo that grows
+ * moves the end away without the reader moving, so only going up counts as leaving.
+ * After that, only going down to the end returns: photos above that shrink for a
+ * moment also bring the end near, and must not claim someone reading old messages. */
+export function createEndReader(){
+ let owner:object|null=null,end:number|null=null,left=false,last=0;
+ return Object.freeze({observe(next:object,m:Readonly<{offset:number;height:number;contentHeight:number}>){
+  if(owner!==next){owner=next;end=null;left=false;last=0;}
+  const near=nearRecentEnd(m);
+  if(near&&(!left||m.offset>last)){end=Math.max(0,m.contentHeight-m.height);left=false;}
+  else if(end!==null&&!(m.offset>=end-RECENT_END_DISTANCE)){end=null;left=true;}
+  last=m.offset;
+  return near||end!==null;
+ }});
+}
 /** Arrival classification precedes geometry updates. Receipts/edits/pagination
  * are not arrivals, and manual intent is never inferred from sender identity. */
 export function createRecentArrivalIntent(){
