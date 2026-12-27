@@ -36,3 +36,10 @@ test('photos above that shrink for a moment do not claim someone reading old mes
  assert.equal(reader.observe(owner,at(3750,555,4305)),true);
  assert.equal(reader.observe(owner,at(3750,280,4305)),true);
 });
+test('going up after going further down counts as leaving, even above the old end',()=>{
+ const reader=createEndReader(),owner={};
+ assert.equal(reader.observe(owner,{offset:3000,height:555,contentHeight:3555}),true);
+ assert.equal(reader.observe(owner,{offset:3000,height:280,contentHeight:3555}),true,'composer opens');
+ assert.equal(reader.observe(owner,{offset:3100,height:280,contentHeight:3555}),true,'reader follows the end down');
+ assert.equal(reader.observe(owner,{offset:3000,height:280,contentHeight:3555}),false,'reader goes back up');
+});
