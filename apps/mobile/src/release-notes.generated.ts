@@ -13,7 +13,7 @@ export const releaseNotes = [
       },
       {
         "title": "Fotos enviadas mais fáceis de ver.",
-        "description": "No Android, se você está no fim da conversa, ela desce até a foto que você acabou de enviar. Na Web, corrigimos casos em que a foto ficava só com o ícone de carregar."
+        "description": "Se você está no fim da conversa, ela desce até a foto que você acabou de enviar. Na Web, também corrigimos casos em que a foto ficava só com o ícone de carregar."
       }
     ],
     "availability": "A versão 0.1.5 está disponível na Web e no Android. Se você usa a 0.1.4 oficial, instale a atualização por cima dela, sem desinstalar."
