@@ -6,7 +6,7 @@ O Auth decide tudo: validade e uso único do código, força da senha, encerrame
 
 ## Antes de publicar um cliente com esta tela
 
-Mudanças no projeto hospedado, ainda **não aplicadas**, que dependem de autorização:
+Os passos 1 a 3 foram feitos em 27/12/2026, com autorização de Lucas: modelo trocado, remetente próprio conferido, código de 8 números com validade de 1 hora. O passo 4 está pendente.
 
 1. Em Authentication → Email Templates → Reset Password, usar `../../templates/recovery.html` e o assunto que está em `../../config.toml`. O modelo padrão traz um link e não mostra o código, então a tela não funcionaria. Guardar o modelo atual para reverter.
 2. Conferir em Authentication → SMTP Settings se há um remetente próprio. Em 27/12/2026, a [documentação do Supabase](https://supabase.com/docs/guides/auth/auth-smtp) diz que o remetente embutido só entrega para membros da equipe do projeto, com 2 mensagens por hora. Projetos gratuitos criados desde 03/06/2026 também [não editam o modelo](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier) sem remetente próprio.

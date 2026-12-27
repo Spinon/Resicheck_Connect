@@ -1,5 +1,13 @@
 # Connect: current context
 
+## 27/12/2026 - Lote 0.1.5 build 55 em integração
+
+A branch `claude/project-thread-fv2sey` parte de `release/connect-0.1.4-app` e junta os PRs 1, 2 e 3, com versão e notas da 0.1.5. Nada foi mesclado na release ou na main, publicado ou alterado no banco hospedado.
+
+Num só APK de bancada, em emulador API 30 com Auth, banco e API locais, passaram: criar conta, abrir o link de confirmação, CPF ausente, inválido e repetido, abrir a conta, trocar a senha com código de 8 números, recusa da senha antiga e entrada com a nova. [Como montar e limites](../../tests/android-qa/README.md). Faltam o APK oficial assinado, um aparelho físico e um e-mail real.
+
+O pacote Web medido ficou em cerca de 410 mil bytes. O transporte da publicação aceita 414 mil. Conferir o tamanho antes de fechar o próximo lote.
+
 ## 27/12/2026 - Fila conferida com commits e notas
 
 A versão atual é a 0.1.4 build 54, na branch `release/connect-0.1.4-app`. O board foi conferido com os commits e as notas da 0.0.36 à 0.1.4 e com as execuções do Connect Web manual. As notas dizem que as versões estão disponíveis no Android. O repositório não registra a prova em emulador ou aparelho das entregas posteriores à 0.0.36, exceto o ensaio da 0.0.39 com transporte sintético (commit bba334a) e os ensaios locais de 04/12 descritos abaixo.
@@ -10,7 +18,7 @@ Decisões de Lucas em 27/12: a regra de conta única por CPF continua valendo (A
 
 ## 27/12/2026 - Recuperação de senha por código (APP-024)
 
-Implementada sobre a 0.1.4, sem bump, build oficial ou publicação. A tela Entrar da Web e do Android oferece Esqueci minha senha. O fluxo passou com GoTrue e PostgreSQL descartáveis e na Web exportada em navegador. Um APK de bancada x86_64 também passou no fluxo inteiro em emulador API 30. Aparelho físico e APK oficial continuam sem prova. O projeto hospedado não foi alterado. [Preparação e limites](../../supabase/maintenance/app024/README.md) e [prova](../../tests/password-reset-qa/README.md).
+Implementada sobre a 0.1.4, sem bump, build oficial ou publicação. A tela Entrar da Web e do Android oferece Esqueci minha senha. O fluxo passou com GoTrue e PostgreSQL descartáveis e na Web exportada em navegador. Um APK de bancada x86_64 também passou no fluxo inteiro em emulador API 30. Aparelho físico e APK oficial continuam sem prova. O modelo de e-mail hospedado foi trocado em 27/12, com autorização de Lucas. [Preparação e limites](../../supabase/maintenance/app024/README.md) e [prova](../../tests/password-reset-qa/README.md).
 
 ## 27/12/2026 - Conta única por CPF (APP-007), no lote aberto
 

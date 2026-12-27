@@ -786,8 +786,11 @@
         "[R05] Consulta cadastral não comprova identidade; existência de empresa não comprova representação; evidência e prazo de guarda definidos.",
         "Andamento e próximo passo do próprio cadastro ficam compreensíveis após reinício, sem confundir login, solicitação recebida e identidade ativa, nem expor motivos internos ou logs."
       ],
-      "nextAction": "Lucas confirmou em 27/12/2026 que a regra de conta única por CPF continua valendo. A 0.1.0 passou a ativar a conta por e-mail confirmado, com o selo de identidade opcional e separado das permissões (commit e23a913). A 0.1.2 orienta quem já confirmou o cadastro (commits 341621d e c119bef). Próximo: exigir de novo a conta única por CPF no cadastro, definir a transição das contas criadas só com e-mail e testar a jornada em emulador Android.",
+      "nextAction": "Lucas confirmou em 27/12/2026 que a regra de conta única por CPF continua valendo. A 0.1.0 passou a ativar a conta por e-mail confirmado, com o selo de identidade opcional e separado das permissões (commit e23a913). A 0.1.2 orienta quem já confirmou o cadastro (commits 341621d e c119bef). O cadastro voltou a exigir CPF e o servidor recusa CPF repetido. Contas existentes não mudam. Provado em servidor local, na Web exportada e em APK de bancada no emulador API 30, na branch do lote 0.1.5. Falta testar no APK candidato, publicar Web e APK e só então aplicar a migração 20261227150000.",
       "evidence": [
+        "supabase/maintenance/app007/README.md",
+        "tests/unique-cpf-qa/README.md",
+        "tests/android-qa/README.md",
         "docs/product/FLUXOS-E-IDENTIDADE.md",
         "docs/research/INTEGRACAO.md",
         "docs/architecture/LOGIN-BASE-RESICHECK.md",
@@ -2372,11 +2375,12 @@
       "acceptance": [
         "[R12] Testes negativos passam; sem conta privilegiada compartilhada; recuperação não contorna controles de identidade."
       ],
-      "nextAction": "Avisos públicos seguros agora integrados e comprovados no Phone8 em APP-203, preservando confirmação e recuperação. Auth individual/Keystore/restore explícito têm provas próprias. APP-204 registra expiração com app continuamente ativo; Recuperação de senha por código implementada e provada em Auth local, na Web exportada e em APK de bancada no emulador API 30, sem publicação. Antes de publicar: aplicar o modelo de e-mail no projeto hospedado, conferir o remetente e testar no APK candidato. Reenvio da confirmação e demais critérios R12 continuam pendentes, sem contornar identidade.",
+      "nextAction": "Avisos públicos seguros agora integrados e comprovados no Phone8 em APP-203, preservando confirmação e recuperação. Auth individual/Keystore/restore explícito têm provas próprias. APP-204 registra expiração com app continuamente ativo; Recuperação de senha por código implementada e provada em Auth local, na Web exportada e em APK de bancada no emulador API 30, sem publicação. Em 27/12/2026 o modelo de e-mail foi aplicado no projeto hospedado e o remetente conferido. O emulador repetiu a jornada com código de 8 números, como no hospedado. Antes de publicar: testar com e-mail real e no APK candidato. Reenvio da confirmação e demais critérios R12 continuam pendentes, sem contornar identidade.",
       "evidence": [
         "apps/mobile/tests/password-reset.test.ts",
         "tests/password-reset-qa/README.md",
         "supabase/maintenance/app024/README.md",
+        "tests/android-qa/README.md",
         "docs/research/INTEGRACAO.md",
         "historical/ec477bbd67cc0c50c7bee296cf77ba1dc6da0487c44a929df38067a7f1ba5b26.ref",
         "historical/7cdb94454a4808d9a1146313827744014f53cde6150a636b291f982dae97cb7e.ref",
