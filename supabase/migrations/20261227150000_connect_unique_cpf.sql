@@ -75,7 +75,11 @@ begin
  if exists(select 1 from private.hmac_model_pending_aliases a where a.request_id=new.request_id
    and a.key_version=new.key_version and a.fingerprint=new.fingerprint) then return new;end if;
  select p.subject into strict v_subject from private.hmac_model_pending p where p.request_id=new.request_id;
+ -- Duplicates older than this rule already share a claim. They may receive the
+ -- same CPF under a new key version. A new claim never shares one.
  if private.cpf_fingerprint_held(v_subject,new.key_version,new.fingerprint)
+  and not exists(select 1 from private.hmac_model_pending_aliases a where a.request_id=new.request_id
+   and private.cpf_fingerprint_held(v_subject,a.key_version,a.fingerprint))
  then perform private.hmac_model_fail('P0001');end if;
  return new;
 end$$;

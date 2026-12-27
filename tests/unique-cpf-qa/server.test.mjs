@@ -97,6 +97,13 @@ test('existing accounts and duplicates survive the migration and its rollback',a
   assert(opened(await bare.rpc('my_profile_registration')));
   assert(opened(await register(bare,'',requests[0])));assert(opened(await register(two,cpf,requests[2])));
   assert.deepEqual((await register(await old.person(),cpf)).body,REFUSED);
+  // A new key version must reach both duplicates, or the old key could never retire.
+  old.query(`with s as (select vault.create_secret(encode(extensions.gen_random_bytes(32),'hex'),'','') id)
+   insert into private.hmac_ops_key_sources(ref,secret_id,scope,purpose,encoding) select '${requests[0]}',id,private.hmac_ops_expected_scope(),'cpf-hmac','hex32' from s;
+   select private.hmac_model_stage(2,'${requests[0]}');select private.hmac_model_promote(2)`,'supabase_admin');
+  for(const [person,request] of [[one,requests[1]],[two,requests[2]]])assert(opened(await register(person,cpf,request)));
+  assert.equal(old.query('select private.hmac_model_covered(2)','supabase_admin'),'t');
+  assert.deepEqual((await register(await old.person(),cpf)).body,REFUSED);
   // An account without a CPF can still receive one, but not a CPF in use.
   assert.deepEqual((await register(bare,cpf,requests[0])).body,REFUSED);
   assert(opened(await register(bare,syntheticCpf(),requests[0])));
