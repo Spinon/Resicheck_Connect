@@ -21,6 +21,7 @@
     "chat:test": "npm --prefix packages/chat test",
     "db:test:postgres": "pwsh -NoProfile -File scripts/test-postgres-local.ps1",
     "db:verify-candidate": "node scripts/verify-deployment-candidate.mjs",
+    "test:mjs": "node --experimental-strip-types --test \"apps/mobile/tests/!(*.browser).test.mjs\" \"packages/*/tests/*.test.mjs\"",
     "chat-client:test": "npm --prefix packages/chat-client test",
     "chat-client:typecheck": "npm --prefix packages/chat-client run typecheck",
     "mobile:prepare:33": "pwsh -NoProfile -File apps/mobile/scripts/build-messaging33-android.ps1 -PrepareOnly",

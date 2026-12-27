@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {filterUnreadInbox} from '../src/inbox-unread-filter.ts';
+test('unread projection preserves loaded order and distinguishes unknown from zero without mutating or crossing windows',()=>{
+ const rows=[0,3,undefined,1,-1,NaN,2.5].map((unreadCount,i)=>Object.freeze({conversationId:String(i),unreadCount}));const original=JSON.stringify(rows),result=filterUnreadInbox(rows);assert.deepEqual(result.rows,[rows[1],rows[3]]);assert.equal(result.unknown,4);assert.equal(result.conversations,2);assert.equal(JSON.stringify(rows),original);assert.equal(result.rows[0],rows[1]);assert.deepEqual(filterUnreadInbox([{conversationId:'other-company',unreadCount:0}]).rows,[]);assert.deepEqual(filterUnreadInbox([]),{rows:[],unknown:0,conversations:0});assert.deepEqual(filterUnreadInbox([{...rows[1],unreadCount:0},rows[3]]).rows,[rows[3]]);
+});

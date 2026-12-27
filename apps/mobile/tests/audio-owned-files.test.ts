@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {isOwnedAudioDraftName,requireOwnedAudioUri} from '../src/audio-owned-files.ts';
+const root='file:///data/user/0/example/cache/',name='recording-01234567-89ab-cdef-0123-456789abcdef.m4a';
+test('disposal accepts only known generated draft names within exact private cache folder',()=>{assert(isOwnedAudioDraftName(name));assert.equal(requireOwnedAudioUri(root,root+'Audio/'+name),root+'Audio/'+name);for(const uri of [root+'Audio/../'+name,root+'Audio/nested/'+name,root+'other/'+name,'content://'+name,'https://example.invalid/'+name,root+'Audio/original.m4a',root+'Audio/'+name+'?secret',root+'Audio/%2e%2e/'+name])assert.throws(()=>requireOwnedAudioUri(root,uri));});

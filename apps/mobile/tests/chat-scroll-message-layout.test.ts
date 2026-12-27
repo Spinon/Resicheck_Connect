@@ -1,0 +1,14 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {createChatScrollFollow} from '../src/chat-scroll-follow.ts';
+function fixture(){const p=createChatScrollFollow(()=>true);p.messages(['a']);p.layout(500);p.content(1500);p.take();return p;}
+test('old cell and arbitrary content cannot acknowledge a new send',()=>{const p=fixture();p.ownSend('b');p.messages(['a','b']);p.messageLayout('a');p.content(1800);assert.equal(p.take(),null);p.messageLayout('b');assert.equal(p.take(),'own-send');});
+test('cell layout and content before IDs are retained for the matching tail',()=>{const p=fixture();p.ownSend('b');p.messageLayout('b');p.content(1800);assert.equal(p.take(),null);p.messages(['a','b']);assert.equal(p.take(),'own-send');});
+test('already measured current tail can be targeted without extra content',()=>{const p=fixture();p.messages(['a','b']);p.messageLayout('b');p.content(1800);p.take();p.scroll(100,500,1800);p.ownSend('b');assert.equal(p.take(),'own-send');});
+test('incoming burst follows the latest target, not the earlier measured cell',()=>{const p=fixture();p.messages(['a','b']);p.messageLayout('b');p.messages(['a','b','c']);p.content(1900);assert.equal(p.take(),null);p.messageLayout('c');assert.equal(p.take(),'messages');});
+test('acknowledgement of another pending target cannot release a replacement send',()=>{const p=fixture();p.ownSend('b');p.ownSend('c');p.messages(['a','b','c']);p.messageLayout('b');p.content(1900);assert.equal(p.take(),null);p.messageLayout('c');assert.equal(p.take(),'own-send');});
+test('revoked cell acknowledgements fail closed and removed targets cannot execute',()=>{let live=true;const p=createChatScrollFollow(()=>live);p.layout(500);p.content(1500);p.messages(['a']);p.take();p.ownSend('b');p.messages(['a','b']);p.messageLayout('b');p.messages(['a']);assert.equal(p.take(),null);live=false;assert.equal(p.messageLayout('b'),false);assert.equal(p.take(),null);});
+test('invalid own-send target cannot replace entry and invalid acknowledgements are refused',()=>{const p=createChatScrollFollow(()=>true);assert.equal(p.ownSend(''),false);assert.equal(p.messageLayout(''),false);p.layout(500);p.content(1000);assert.equal(p.take(),'entry');});
+
+test('incoming during a pending keyboard resize upgrades to the measured text target',()=>{const p=fixture();p.scroll(1000,500,1500);p.layout(280);assert(p.pending());assert(p.messages(['a','b']));p.content(1700);assert.equal(p.take(),null);p.messageLayout('b');assert.equal(p.take(),'messages');});
+
+test('an intermediate media resize cannot strand a pending incoming burst on an older target',()=>{const p=fixture();assert(p.messages(['a','b']));p.content(1900);assert(p.messages(['a','b','c']));p.messageLayout('b');assert.equal(p.take(),null);p.messageLayout('c');assert.equal(p.take(),'messages');});

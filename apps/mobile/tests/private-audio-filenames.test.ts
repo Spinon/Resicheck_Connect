@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {isOwnedChatAudioFile} from '../src/private-audio-filenames.ts';
+test('private cache cleanup accepts only generated clip basenames and never paths or originals',()=>{for(const n of ['clip-1.m4a','clip-12345.m4a'])assert(isOwnedChatAudioFile(n));for(const n of ['../clip-1.m4a','/clip-1.m4a','clip-01.m4a','original.m4a','clip-1.wav','clip-1.m4a?x','clip-1000000000.m4a'])assert(!isOwnedChatAudioFile(n));});
