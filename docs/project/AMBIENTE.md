@@ -1,5 +1,15 @@
 # Connect: current context
 
+## 27/12/2026 - Relato de miniatura que mostra outra foto
+
+Aberto e não reproduzido. Nenhum commit entre a 0.0.40 e a 0.1.4 (54) registra uma correção para o relato. Nenhum código do aplicativo foi alterado nesta verificação.
+
+O [teste de identidade](../../apps/mobile/tests/image-thumbnail-identity.test.ts) grava empresa, conversa e mensagem nos bytes de cada foto sintética e confere o conteúdo exibido durante trocas de conversa, rolagem, atualização, remoção, falhas e respostas fora de ordem. Passou na 0.1.4 e, com adaptações temporárias, no código das versões 0.0.36 a 0.0.40. Trocas plantadas no leitor foram detectadas. Uma montagem temporária no Chromium, com a miniatura, o codec e o cache Web reais e transporte sintético, também não mostrou troca.
+
+Na leitura do SQL candidato, cada anexo pertence a uma única mensagem e a consulta exige a mesma empresa e conversa. O banco hospedado não foi consultado.
+
+Falta verificar a exibição no Android (Fresco, codec nativo e aparelho físico) e o envio de ponta a ponta. Para retomar: versão e aparelho do relato, tela em que ocorreu e se a foto aberta coincide com a miniatura. Se a foto aberta for a correta, investigar a exibição. Se ambas forem a foto errada, investigar a seleção e o envio.
+
 ## 06/12/2026 - Fechamento local do candidato integrado
 
 O caso `previous-company-revoked` em `apps/mobile/tests/staff-inbox-return.test.ts` percorre Norte, escolhe Sul e retoma a caixa após a revogação de Norte durante a releitura do diretório. Com a resposta pendente, a caixa está vazia. A resposta atualizada permite uma única consulta a Sul. Voltar passa pela ficha de Sul até a lista sem consultar Norte. O teste executa a navegação e o controlador em Node com transporte sintético. O toque no SystemUI já foi medido no emulador com Norte ainda ativa.
