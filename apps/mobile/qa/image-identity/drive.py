@@ -61,8 +61,8 @@ while time.time() < end:
     except queue.Empty:
         if time.time() - last > 420: print('no output for 7 minutes'); break
         continue
-    last = time.time(); print(line.rstrip()[:3000], flush=True)
-    m = re.search(r'IMAGE_QA (\w+) (\{.*\})', line)
+    last = time.time(); print(line.rstrip()[:4000], flush=True)
+    m = re.search(r'IMAGE_QA (\w+) ([\[{].*[\]}])', line)
     if not m:
         if 'FATAL EXCEPTION' in line or 'runtime not ready' in line: end = min(end, time.time() + 5)
         continue

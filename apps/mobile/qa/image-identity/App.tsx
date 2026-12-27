@@ -8,6 +8,7 @@ import {imageHeaderBounds} from '../../src/image-header-bounds.ts';
 import {MediaWindowHost} from '../../src/MediaWindow.tsx';
 import {NormalImageComposer} from '../../src/NormalImageComposer.tsx';
 import {RecentConversationView} from '../../src/RecentConversationView.tsx';
+import type {RecentScrollObservation} from '../../src/recent-scroll-observation.ts';
 import type {ImageDescriptor} from '../../../../packages/chat-client/src/image-contract.ts';
 import {createId,createPort,createResource,createThumbnail,digest,log,probe,store,type Probe} from './ports';
 import {photos} from './photos.generated';
@@ -83,6 +84,11 @@ async function build(){
  return{places,bridge,subscribe,shown:()=>shown,images,queue,open,intend(c:readonly number[]){intended=c;},state:()=>({shown,foreground,focused,app:AppState.currentState,route:bridge.snapshot().route,queue:queue.length}),flicker(on:boolean){foreground=on;visibility();}};
 }
 function row(p:Place,messageId:string,sequence:number,own:boolean){return{id:messageId,company_id:p.companyId,conversation_id:p.conversationId,sender_id:own?user:id(7),sender_role:own?'patient':'staff',sequence,accepted_at:new Date(Date.UTC(2026,10,1)+sequence*60000).toISOString().replace('Z','000Z'),kind:'image',body:null,important:false,removed_scope:null};}
+// Scroll decisions of the real screen since the last mark, printed when a reader is moved.
+let trace:string[]=[];
+const mark=(name:string)=>{trace.push(Date.now()%1000000+' == '+name);};
+const observe=(e:RecentScrollObservation)=>{if(['tail-ref','frame-scheduled','frame-start','frame-skipped','viewport-measured','geometry'].includes(e.event))return;
+ trace.push(Date.now()%1000000+' '+Object.entries(e).map(([k,v])=>typeof v==='number'?k+'='+Math.round(v):k==='event'?v:k+'='+v).join(' '));if(trace.length>600)trace.shift();};
 async function until(check:()=>boolean|Promise<boolean>,what:string,ms=20000){const end=Date.now()+ms;while(!await check()){if(Date.now()>end)throw Error('Timed out: '+what);await wait(60);}}
 type Lab=Awaited<ReturnType<typeof build>>;
 const near=(a:readonly number[],b:readonly number[])=>a.every((v,i)=>Math.abs(v-b[i])<=14);
@@ -93,7 +99,7 @@ async function selfTest(lab:Lab){
  let rows:Awaited<ReturnType<Probe['scan']>>=[];
  await until(async()=>(rows=(await probe.scan()).filter(s=>s.where.startsWith('recent-message-'))).length>0,'first thumbnails',60000);
  const where=rows[0].where,right=expectedOf(lab,where),other=photos.find(p=>!near(p.colour,right))!.colour;
- probe.expect(where,other);await wait(1500);const detected=(await probe.stats()).wrong.length>0;
+ probe.expect(where,other);await until(async()=>(await probe.stats()).wrong.length>0,'planted fault',15000).catch(()=>{});const detected=(await probe.stats()).wrong.length>0;
  probe.expect(where,right);await wait(100);probe.reset();
  if(!detected)throw Error('Checker missed the planted fault');log('SELFTEST',{detected});
 }
@@ -135,13 +141,14 @@ async function deliver(lab:Lab,p:number,colour:readonly number[],name:string,rea
  const slow=setTimeout(()=>{void probe.describe().then(images=>log('SLOW_COMPOSER',{name,state:lab.state(),images}));},8000);
  await until(async()=>(shown=await at('image-composer-active')).length>0,'composer preview',60000).finally(()=>clearTimeout(slow));await wait(250);shown=await at('image-composer-active');
  const composer=shown.length>0&&near(shown[0].colour,colour);if(!composer)log('WRONG_COMPOSER',{name,expected:colour,seen:shown});
- lab.intend(colour);const before=lab.places[p].items.length;
+ mark('send tap');lab.intend(colour);const before=lab.places[p].items.length;
  // Small photos ask for the original first; that is the app's normal path.
  await until(async()=>{if(lab.places[p].items.length>before)return true;if(!await probe.tapLabel('Usar arquivo original'))await probe.tapLabel('Enviar imagem');await wait(300);return false;},'accepted',30000);
  const where='recent-message-'+lab.places[p].items.at(-1).sequence;sent.set(where,colour);
  let bubble:readonly {colour:readonly number[]}[]=[];
  if(reading){// Someone reading old messages stays there; they then go down on their own.
-  const before=await probe.rowOnScreen('recent-message-'+(Number(where.split('-').pop())-1));await wait(3000);log(await probe.rowOnScreen(where)?'PULLED':'STAYED',{name,where,before});
+  const before=await probe.rowOnScreen('recent-message-'+(Number(where.split('-').pop())-1));mark('sent');await wait(3000);const pulled=await probe.rowOnScreen(where);log(pulled?'PULLED':'STAYED',{name,where,before});
+  if(pulled)for(let k=0;k<trace.length;k+=25)log('TRACE',trace.slice(k,k+25));
   await until(async()=>{await probe.fling(9000);await wait(600);return probe.rowOnScreen(where);},'own way down',20000);
  }
  const started=Date.now();let nudged=0,onScreen=false;
@@ -162,7 +169,8 @@ async function send(lab:Lab){
    await until(async()=>(await at('image-composer-active')).length>0,'discarded preview');await until(()=>probe.tapLabel('Cancelar imagem'),'discard');await until(async()=>!(await at('image-composer-active')).length,'discarded');replaced++;}
   // Half of the sends start after the reader scrolled to the end, and some while reading old messages.
   const reading=n%4===0,last='recent-message-'+lab.places[p].items.at(-1).sequence;
-  if(reading)await until(async()=>{await probe.fling(-9000);await wait(1500);return !await probe.rowOnScreen(last);},'old messages');else if(n%4>1){await probe.fling(9000);await wait(1500);}
+  trace=[];mark('open');
+  if(reading)await until(async()=>{mark('fling up');await probe.fling(-9000);await wait(1500);return !await probe.rowOnScreen(last);},'old messages');else if(n%4>1){await probe.fling(9000);await wait(1500);}
   const photo=photos[(2*PER_PLACE+n)%photos.length];lab.queue.push({name:'foto-'+n+'.png',bytes:decode(photo.base64)});await attach(lab);
   if(await deliver(lab,p,photo.colour,'foto-'+n,reading))good++;
  }
@@ -181,7 +189,7 @@ function Screen({lab}:{lab:Lab}){
  const recent=useSyncExternalStore(lab.bridge.subscribe,lab.bridge.snapshot,lab.bridge.snapshot);
  const shown=useSyncExternalStore(lab.subscribe,lab.shown,lab.shown);
  if(!shown||recent.route!=='chat'||!recent.host)return <View/>;const host=recent.host;
- return <RecentConversationView host={host} imageMessageFactory={lab.images.readerFor(host)} messageRemoval={lab.bridge.messageRemovalFor(host)} connected currentUserId={user}
+ return <RecentConversationView observeScroll={observe} host={host} imageMessageFactory={lab.images.readerFor(host)} messageRemoval={lab.bridge.messageRemovalFor(host)} connected currentUserId={user}
   title={recent.heading?.title} subtitle={recent.heading?.subtitle} identityKind={recent.heading?.identityKind} onBack={()=>{}} onLogout={()=>{}}
   renderComposer={controls=><NormalImageComposer images={lab.images} host={host} controls={controls}/>}/>;
 }
