@@ -48,6 +48,29 @@ pwsh -File apps/mobile/scripts/inspect-messaging39-apk.ps1 -CandidateRoot $PWD -
 
 O APK assinado precisa estar dentro do clone. Conferir também o SHA-256 do APK oficial anterior com `ops/connect-web/release.json`, na `main`, e o certificado dele com `apksigner verify --print-certs`. Depois, instalar por cima do APK oficial anterior num emulador, sem desinstalar, e repetir a entrada e a recuperação de senha.
 
+## Exportar a Web e fechar o par
+
+No mesmo clone, depois do `prepare-web.mjs`:
+
+```powershell
+npm --prefix apps/mobile run web:export
+$W='output/connect-web-local'; $P='output/messaging39-candidate/web/public'
+Copy-Item "$P/connect-public-config.json" $W
+Copy-Item "$P/third-party" $W -Recurse
+```
+
+Com o APK assinado e conferido, num clone da `main` com a automação já ajustada para esta versão:
+
+```powershell
+$env:VERSION='0.1.5'; $env:BUILD='55'; $env:SOURCE_SHA='SHA_COMPLETO_DO_LOTE'
+$env:CONNECT_BUILD_TOOLS="$env:ANDROID_HOME\build-tools\36.0.0"
+python -B ops/connect-web/pack.py EXPORTACAO_WEB APK_ASSINADO NOTAS-0.1.5.md PASTA_NOVA
+python -B ops/connect-web/release.py PASTA_NOVA
+python -B ops/connect-web/test_release.py
+```
+
+`pack.py` monta o ZIP no formato que a publicação exige, recusa configuração pública diferente da que está no ar, confere o APK e só então grava `release.json`. Depois seguir `docs/delivery/CONNECT-WEB.md`, na `main`.
+
 ## O que foi ensaiado
 
-Em 27/12/2026, no Linux, a sequência de preparação passou num clone limpo com Firebase e chave pública fictícios. Com chaves descartáveis e o APK de bancada, a assinatura com chave única passou no `ConnectFinal.java`, e a com linhagem foi recusada. A atualização por cima passou no emulador API 30. A leitura do APK anterior, a compilação no Windows, a chave definitiva e o Android 7 e 8 não foram testados.
+Em 27/12/2026, no Linux, a sequência de preparação passou num clone limpo com Firebase e chave pública fictícios. Com chaves descartáveis e o APK de bancada, a assinatura com chave única passou no `ConnectFinal.java`, e a com linhagem foi recusada. A atualização por cima passou no emulador API 30. A exportação e a montagem do pacote Web também passaram. A leitura do APK anterior, a compilação no Windows, a chave definitiva e o Android 7 e 8 não foram testados.
