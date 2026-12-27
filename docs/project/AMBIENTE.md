@@ -2,7 +2,7 @@
 
 ## 27/12/2026 - Fila conferida com commits e notas
 
-A versão atual é a 0.1.4 build 54, na branch `release/connect-0.1.4-app`. O board foi conferido com os commits e as notas da 0.0.36 à 0.1.4 e com as execuções do Connect Web manual. As notas dizem que as versões estão disponíveis no Android. O repositório não registra a prova em emulador ou aparelho das entregas posteriores à 0.0.36, exceto os ensaios locais de 04/12 descritos abaixo.
+A versão atual é a 0.1.4 build 54, na branch `release/connect-0.1.4-app`. O board foi conferido com os commits e as notas da 0.0.36 à 0.1.4 e com as execuções do Connect Web manual. As notas dizem que as versões estão disponíveis no Android. O repositório não registra a prova em emulador ou aparelho das entregas posteriores à 0.0.36, exceto o ensaio da 0.0.39 com transporte sintético (commit bba334a) e os ensaios locais de 04/12 descritos abaixo.
 
 Os itens novos do board, entre APP-272 e APP-290, foram reconstruídos a partir de commits e notas. O campo `provenance` identifica cada um. A fila de planejamento citada no registro de 04/12 não está neste repositório.
 
