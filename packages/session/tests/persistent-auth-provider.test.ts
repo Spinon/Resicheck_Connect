@@ -20,7 +20,7 @@ function memory(initial:SecureSessionRecord|null=null){
 }
 function base(user=a){
  let next=1,hold:ReturnType<typeof deferred<AuthSession>>|null=null,fail=false;const calls:{kind:string;token?:string}[]=[];
- const provider={signIn:async()=>{calls.push({kind:'signIn'});if(hold){const result=hold;hold=null;return result.promise;}return fresh(user,next++);},refresh:async(token:string)=>{calls.push({kind:'refresh',token});if(hold){const result=hold;hold=null;return result.promise;}if(fail)throw Error('Private network failure');return fresh(user,++next);},revoke:async()=>{calls.push({kind:'revoke'});return true;},signUp:async()=>({status:'submitted' as const}),dispose:()=>{calls.push({kind:'dispose'});}};
+ const provider={passwordReset:{} as ReturnType<typeof createSupabaseAuthProvider>['passwordReset'],signIn:async()=>{calls.push({kind:'signIn'});if(hold){const result=hold;hold=null;return result.promise;}return fresh(user,next++);},refresh:async(token:string)=>{calls.push({kind:'refresh',token});if(hold){const result=hold;hold=null;return result.promise;}if(fail)throw Error('Private network failure');return fresh(user,++next);},revoke:async()=>{calls.push({kind:'revoke'});return true;},signUp:async()=>({status:'submitted' as const}),dispose:()=>{calls.push({kind:'dispose'});}};
  return{provider:provider as ReturnType<typeof createSupabaseAuthProvider>,calls,hold(){hold=deferred<AuthSession>();return hold;},fail(){fail=true;}};
 }
 const own=(m:ReturnType<typeof memory>,p=base())=>({p,wrapped:createPersistentAuthProvider({base:p.provider,store:m.store,now:()=>1000})});

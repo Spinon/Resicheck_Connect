@@ -6,7 +6,7 @@ Nenhum caminho local, senha, chave, `google-services.json` ou `INPUT.json` entra
 
 ## Preparar
 
-Usar um clone limpo do commit do lote, dentro da pasta `output` de outro clone limpo. Os scripts recusam qualquer outro lugar. Precisa de Node 24, JDK 17 e SDK Android com `platforms;android-36`, `build-tools;36.0.0`, `ndk;27.1.12297006` e `cmake;3.30.5`.
+Usar um clone limpo do commit do lote, dentro da pasta `output` de outro clone limpo. Os scripts recusam qualquer outro lugar. Clonar com `git -c core.autocrlf=false clone`, para os arquivos ficarem iguais aos do repositório. Precisa de Node 24, JDK 17 e SDK Android com `platforms;android-36`, `build-tools;36.0.0`, `ndk;27.1.12297006` e `cmake;3.30.5`.
 
 1. Rodar `npm ci --ignore-scripts` em `apps/mobile` e em `packages/text`.
 2. Criar no clone `output/messaging39-candidate/owner.json` com `purpose` igual a `messaging39-candidate-clone` e `mainCheckout` com o caminho do outro clone.
@@ -62,4 +62,4 @@ O APK assinado precisa estar dentro do clone. Depois, instalar por cima do APK o
 
 ## O que foi ensaiado
 
-Em 27/12/2026, com chaves descartáveis e o APK de bancada: os dois modos de assinatura, a recusa sem a chave antiga e a atualização por cima no emulador API 30. A compilação no Windows, a chave definitiva e o Android 7 e 8 não foram testados.
+Em 27/12/2026, no Linux, a sequência de preparação passou num clone limpo com Firebase e chave pública fictícios. Com chaves descartáveis e o APK de bancada, passaram os dois modos de assinatura, a recusa sem a chave antiga e a atualização por cima no emulador API 30. A leitura do APK anterior, a compilação no Windows, a chave definitiva e o Android 7 e 8 não foram testados.
