@@ -4,6 +4,7 @@ import {ConversationIdentity} from './ConversationIdentity.tsx';
 import{createConversationTimeline,timelineAcceptedAt,type ConversationTimelineRow}from'./conversation-timeline.ts';
 import{createRecentArrivalIntent,nearRecentEnd,RECENT_END_DISTANCE}from'./recent-arrival-intent.ts';
 import type{RecentProvisionalMessage}from'../../../packages/chat-client/src/recent-conversation.ts';
+import{endWithinOneScreen,visibleConversationImages}from'./visible-conversation-images.ts';
 import{PrivateImageMessage,type ImageMessageFactory}from'./PrivateImageMessage.tsx';
 import{MessageRemovalBar,MessageRemovalDialog}from './MessageRemovalControls.tsx';
 import type{MessageRemovalController}from './message-removal-controller.ts';
@@ -265,9 +266,19 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
   const visibleMessageIds=useMemo(()=>new Set(h.messages.map(row=>row.id)),[h.messages]);
   const candidateScope=useRef({host,ids:visibleMessageIds,observer:visibilityObserver});candidateScope.current={host,ids:visibleMessageIds,observer:visibilityObserver};
   const viewabilityConfig=useRef({itemVisiblePercentThreshold:1,minimumViewTime:0}).current;
+  const viewableRows=useRef<{host:Host;keys:ReadonlySet<string>}>({host,keys:new Set()});
+  const imageRows=useRef(rows);imageRows.current=rows;
+  const publishImageCells=useCallback(()=>{
+   if(owner.current!==host||host.snapshot().status!=='active')return;
+   const ids=visibleConversationImages(imageRows.current,viewableRows.current.host===host?viewableRows.current.keys:new Set(),endWithinOneScreen(metrics.current));
+   setImageCells(old=>old.host===host&&old.ids.size===ids.size&&[...ids].every(id=>old.ids.has(id))?old:{host,ids});
+  },[host]);
+  const publishCells=useRef(publishImageCells);publishCells.current=publishImageCells;
+  // New rows and a changed viewport can put a photo on screen without a list report.
+  useLayoutEffect(()=>{publishImageCells();},[publishImageCells,rows]);
   const onViewableItemsChanged=useRef(({viewableItems}:{viewableItems:ViewToken<ConversationTimelineRow>[]})=>{
    const gate=candidateScope.current;if(owner.current!==gate.host||gate.host.snapshot().status!=='active')return;
-   const ids=new Set(viewableItems.filter(row=>row.isViewable&&row.item.message?.kind==='image'&&gate.ids.has(row.item.message.id)).map(row=>row.item.message!.id));setImageCells(old=>old.host===gate.host&&old.ids.size===ids.size&&[...ids].every(id=>old.ids.has(id))?old:{host:gate.host,ids});
+   viewableRows.current={host:gate.host,keys:new Set(viewableItems.filter(row=>row.isViewable).map(row=>row.item.key))};publishCells.current();
    gate.observer?.setCandidates?.(viewableItems.filter(row=>row.isViewable&&row.item.message&&gate.ids.has(row.item.message.id)).map(row=>row.item.message!.id));
   }).current;
   const onContentSizeChange=useCallback((_width:number,height:number)=>{anchorViewport.current?.geometry();visibilityObserver?.invalidate();
@@ -276,8 +287,8 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
     if(owner.current!==host||tailGeneration.current!==tailToken)return;
     if(metrics.current.contentHeight!==height){metrics.current.contentHeight=height;geometry();}
     if(Number.isFinite(height)&&height>0&&metrics.current.height>0)loadedEnd.current.geometry=tailToken;
-    updateLoadedEnd();
-  },[visibilityObserver,host,tailToken,report,geometry,updateLoadedEnd]);
+    updateLoadedEnd();publishImageCells();
+  },[visibilityObserver,host,tailToken,report,geometry,updateLoadedEnd,publishImageCells]);
   const onScroll=useCallback((event:NativeSyntheticEvent<NativeScrollEvent>)=>{visibilityObserver?.invalidate();
         if(owner.current!==host||tailGeneration.current!==tailToken)return;
         const e=event.nativeEvent,offset=Math.max(0,e.contentOffset.y);
@@ -299,8 +310,8 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
         // event can carry newer extent information than the last content layout.
         // Only that geometry change schedules measurement; AX never rearms.
 
-        updateLoadedEnd();olderGesture.check(offset);
-  },[visibilityObserver,host,tailToken,report,scrollOwnership,cancelFollow,geometry,measureTail,updateLoadedEnd,olderGesture]);
+        updateLoadedEnd();publishImageCells();olderGesture.check(offset);
+  },[visibilityObserver,host,tailToken,report,scrollOwnership,cancelFollow,geometry,measureTail,updateLoadedEnd,publishImageCells,olderGesture]);
   const onScrollBeginDrag=useCallback(()=>{motion.current.dragging=true;keyboardIntent.cancel();visibilityObserver?.setActive(false);if(owner.current!==host||tailGeneration.current!==tailToken)return;loadedEnd.current.manual=true;cancelFollow('drag');updateLoadedEnd();olderGesture.begin();olderGesture.check(metrics.current.offset);},[visibilityObserver,host,tailToken,cancelFollow,updateLoadedEnd,olderGesture]);
   const onMomentumScrollBegin=useCallback(()=>{motion.current.momentum=true;keyboardIntent.cancel();visibilityObserver?.setActive(false);if(owner.current!==host||tailGeneration.current!==tailToken)return;loadedEnd.current.manual=true;cancelFollow('momentum');updateLoadedEnd();},[visibilityObserver,host,tailToken,cancelFollow,updateLoadedEnd]);
   // Reuse the exact list element on draft/banner-only renders. Row ownership,
@@ -396,7 +407,7 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
       report({event:'viewport-layout',width,height});
       // onScroll may already have reported the new viewport size. A genuine
       // layout still needs its own measurement; retired follow stays retired.
-      geometry();updateLoadedEnd();
+      geometry();updateLoadedEnd();publishImageCells();
     }}>
     <TeamAuthors directory={active?authorDirectory:undefined} messages={h.messages}>{messageList}</TeamAuthors></View></StableMessageViewport>
     {showLoadedEnd&&!expanded&&!searching&&<View style={s.loadedEnd}><Pressable accessibilityRole="button" accessibilityLabel="Ir para o fim das mensagens carregadas" onPress={jumpLoadedEnd} style={s.button}><Text style={s.buttonText}>Ir para o fim</Text></Pressable></View>}

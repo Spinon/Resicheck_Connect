@@ -2,7 +2,7 @@ name: Android image identity (emulator)
 # Test only: synthetic photos, no secrets, nothing published.
 on:
   push:
-    branches: [claude/project-thread-eioycx]
+    branches: ['claude/**']
     paths: ['apps/mobile/qa/image-identity/**', '.github/workflows/android-image-identity.yml']
 permissions:
   contents: read

@@ -13,6 +13,7 @@ export type Probe=Readonly<{
  scan:()=>Promise<readonly Seen[]>;
  describe:()=>Promise<readonly string[]>;
  stats:()=>Promise<Readonly<{frames:number;images:number;rows:number;transient:number;wrong:readonly string[]}>>;
+ rowOnScreen:(row:string)=>Promise<boolean>;
  tapRow:(row:string)=>Promise<boolean>;tapLabel:(label:string)=>Promise<boolean>;fling:(velocity:number)=>Promise<boolean>;
 }>;
 // The same ports as previews/connected-membership-management.android.tsx.

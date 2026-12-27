@@ -110,6 +110,7 @@ class ImageIdentityQaModule(context: ReactApplicationContext) : ReactContextBase
       putArray("wrong", Arguments.createArray().apply { wrong.take(20).forEach { pushString(it) } })
     }
   }
+  @ReactMethod fun rowOnScreen(row: String, promise: Promise) = onUi(promise) { find { tagOf(it) == row } != null }
   @ReactMethod fun tapRow(row: String, promise: Promise) = onUi(promise) {
     tap(find { it is ReactImageView && placeOf(it) == row })
   }

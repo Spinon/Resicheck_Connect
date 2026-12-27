@@ -140,11 +140,12 @@ async function deliver(lab:Lab,p:number,colour:readonly number[],name:string){
  await until(async()=>{if(lab.places[p].items.length>before)return true;if(!await probe.tapLabel('Usar arquivo original'))await probe.tapLabel('Enviar imagem');await wait(300);return false;},'accepted',30000);
  const where='recent-message-'+lab.places[p].items.at(-1).sequence;sent.set(where,colour);
  let bubble:readonly {colour:readonly number[]}[]=[];
- const started=Date.now();let nudged=0;
- // Go to the end once. A bubble still empty after 6 s is reported, then nudged by a small scroll.
+ const started=Date.now();let nudged=0,onScreen=false;
+ // Go to the end once. A bubble still empty after 6 s is reported, with
+ // whether its row is on screen, then nudged by a small scroll.
  await probe.fling(6000);
- await until(async()=>{bubble=await at(where);if(!bubble.length&&Date.now()-started>6000+nudged*1500)await probe.fling(nudged++%2?6000:-900);return bubble.length>0;},'bubble '+where,40000);
- if(nudged)log('LATE_BUBBLE',{where,ms:Date.now()-started,nudged});
+ await until(async()=>{bubble=await at(where);if(!bubble.length&&Date.now()-started>6000+nudged*1500){if(!nudged)onScreen=await probe.rowOnScreen(where);await probe.fling(nudged++%2?6000:-900);}return bubble.length>0;},'bubble '+where,40000);
+ if(nudged)log('LATE_BUBBLE',{where,onScreen,ms:Date.now()-started,nudged});
  const ok=near(bubble[0].colour,colour);if(!ok)log('WRONG_BUBBLE',{name,where,expected:colour,seen:bubble[0].colour});
  await until(async()=>!(await at('image-composer-active')).length,'composer closed');return composer&&ok;
 }
