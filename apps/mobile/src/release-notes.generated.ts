@@ -1,6 +1,20 @@
 // Gerado por scripts/release-notes.mjs a partir de avisos publicados.
 export const releaseNotes = [
   {
+    "version": "0.1.5",
+    "changes": [
+      {
+        "title": "Esqueceu a senha? Crie outra pelo próprio Connect.",
+        "description": "Na tela Entrar, toque em Esqueci minha senha, informe seu e-mail e digite o código que você receber."
+      },
+      {
+        "title": "Cada CPF agora abre uma conta.",
+        "description": "Ao criar a conta, informe seu nome e seu CPF. O CPF não aparece para outras pessoas. Quem já tem conta continua entrando normalmente."
+      }
+    ],
+    "availability": "A versão 0.1.5 está disponível na Web e no Android. Se você usa a 0.1.4 oficial, instale a atualização por cima dela, sem desinstalar."
+  },
+  {
     "version": "0.1.4",
     "changes": [
       {
