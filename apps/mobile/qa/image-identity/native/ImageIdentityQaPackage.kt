@@ -53,7 +53,9 @@ class ImageIdentityQaModule(context: ReactApplicationContext) : ReactContextBase
       if (!started) { started = true; Choreographer.getInstance().postFrameCallback(this) }
     }
   }
-  @ReactMethod fun reset() = UiThreadUtil.runOnUiThread { wrong.clear(); rows.clear(); last.clear(); frames = 0; images = 0; transient = 0 }
+  @ReactMethod fun reset() {
+    UiThreadUtil.runOnUiThread { wrong.clear(); rows.clear(); last.clear(); frames = 0; images = 0; transient = 0 }
+  }
 
   override fun doFrame(time: Long) {
     frames++
@@ -109,8 +111,10 @@ class ImageIdentityQaModule(context: ReactApplicationContext) : ReactContextBase
     list != null
   }
 
-  private fun onUi(promise: Promise, action: () -> Any?) = UiThreadUtil.runOnUiThread {
-    try { promise.resolve(action()) } catch (e: Throwable) { promise.reject("IMAGE_QA", e.toString()) }
+  private fun onUi(promise: Promise, action: () -> Any?) {
+    UiThreadUtil.runOnUiThread {
+      try { promise.resolve(action()) } catch (e: Throwable) { promise.reject("IMAGE_QA", e.toString()) }
+    }
   }
   private fun each(action: (View) -> Unit) {
     fun walk(view: View) {

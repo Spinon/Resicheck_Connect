@@ -54,7 +54,7 @@ while time.time() < end:
     last = time.time(); print(line.rstrip()[:3000], flush=True)
     m = re.search(r'IMAGE_QA (\w+) (\{.*\})', line)
     if not m:
-        if 'FATAL EXCEPTION' in line: end = min(end, time.time() + 5)
+        if 'FATAL EXCEPTION' in line or 'runtime not ready' in line: end = min(end, time.time() + 5)
         continue
     event, value = m.group(1), json.loads(m.group(2)); results.setdefault(event, []).append(value)
     if event == 'SELFTEST': homes = [time.time() + s for s in (15, 40, 65)]
