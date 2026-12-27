@@ -106,11 +106,11 @@ export function editRegistrationIdentifier(kind:RegistrationIdentifier,previous:
  return Object.freeze({text:formatted,selection:mapped,pendingNativeSelection:same(nativeRange,mapped)?null:nativeRange});
 }
 
-/** On Android, changing the CNPJ mask or caret mid-burst can replay an old
+/** On Android, changing the mask or caret mid-burst can replay an old
  * selection into the next keystroke. Echo native text until blur. Preview and
  * submission must use the same formatted value, including before blur. */
 export function editRegistrationInput(kind:RegistrationIdentifier,previous:IdentifierEditor,text:string,android:boolean){
- if(android&&kind==='cnpj'){
+ if(android){
   return {editor:{...previous,text},formatted:formatRegistrationIdentifier(kind,text)};
  }
  const editor=editRegistrationIdentifier(kind,previous,text);

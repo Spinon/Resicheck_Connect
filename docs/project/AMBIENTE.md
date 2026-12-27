@@ -1,5 +1,9 @@
 # Connect: current context
 
+## 27/12/2026 - Conta única por CPF (APP-007), no lote aberto
+
+O cadastro volta a pedir o CPF e o servidor recusa um CPF já usado por outra conta. A conta continua abrindo na hora, sem análise. Contas existentes não mudam. A migração `20261227150000_connect_unique_cpf.sql` não foi aplicada ao banco hospedado. Publicar Web e APK antes dela. [Regra, ordem e reversão](../../supabase/maintenance/app007/README.md). Provado com Auth, API e PostgreSQL locais e na Web exportada. Falta o Android do APK candidato.
+
 ## 06/12/2026 - Fechamento local do candidato integrado
 
 O caso `previous-company-revoked` em `apps/mobile/tests/staff-inbox-return.test.ts` percorre Norte, escolhe Sul e retoma a caixa após a revogação de Norte durante a releitura do diretório. Com a resposta pendente, a caixa está vazia. A resposta atualizada permite uma única consulta a Sul. Voltar passa pela ficha de Sul até a lista sem consultar Norte. O teste executa a navegação e o controlador em Node com transporte sintético. O toque no SystemUI já foi medido no emulador com Norte ainda ativa.

@@ -18,10 +18,6 @@ export function validateCredentials(input:CredentialsForm):Result<CredentialsFor
   if(typeof input.password!=='string'||!input.password||input.password.length>1024)return fail('password','Informe sua senha, com até 1.024 caracteres.');
   return pass({email,password:input.password});
 }
-export function validateEmailProfile(name:string): Result<ProfileForm> {
-  name=trim(name);
-  return text(name,120)?pass({name,cpf:''}):fail('name','Informe seu nome em uma linha, com até 120 caracteres.');
-}
 export function validateProfile(input: ProfileForm): Result<ProfileForm> {
   const name=trim(input.name), raw=typeof input.cpf==='string'?input.cpf:'';
   const cpf=normalizeRegistrationIdentifier('cpf',raw)??raw;

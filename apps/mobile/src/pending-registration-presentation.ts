@@ -14,11 +14,11 @@ const unavailable=()=>Promise.reject(Error('Registration unavailable'));
 export function pendingRegistrationPresentation(source:RegistrationScreenProps):RegistrationScreenProps{
  const {scopeKey,stage:originalStage,profile,company,companies,loading,statusNotice,
   signupOutcome,authNotice,onRestartSignup,onStage,onSignIn,onSignUp,onProfile,onCompany,
-  onRefresh,onSignOut,companySubmissionUncertain,companySubmissionRejected,onRetryCompany,hasMoreCompanies,onMoreCompanies,companyRequestIds}=source;
+  onRefresh,onSignOut,companySubmissionUncertain,companySubmissionRejected,profileSubmissionRefused,onRetryCompany,hasMoreCompanies,onMoreCompanies,companyRequestIds}=source;
  const stage=stages.has(originalStage)?originalStage:'status';
  return Object.freeze({
   scopeKey,stage,profile,company,companies,loading,statusNotice,signupOutcome,authNotice:stage==='login'?authNotice:null,
-  companySubmissionUncertain,companySubmissionRejected,onRetryCompany:originalStage==='status'?onRetryCompany:undefined,
+  companySubmissionUncertain,companySubmissionRejected,profileSubmissionRefused,onRetryCompany:originalStage==='status'?onRetryCompany:undefined,
   companyRequestIds,hasMoreCompanies:!!hasMoreCompanies&&typeof onMoreCompanies==='function',
   onRestartSignup:originalStage==='signup'?onRestartSignup:undefined,
   onStage:(next:RegistrationScreenProps['stage'])=>{if(stages.has(next))onStage(next);},
