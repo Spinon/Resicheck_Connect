@@ -251,6 +251,11 @@ otp_expiry = 3600
 # subject = "You have been invited"
 # content_path = "./supabase/templates/invite.html"
 
+# The app asks for the code. No link, so mail scanners cannot consume it.
+[auth.email.template.recovery]
+subject = "Código para criar nova senha no ResiCheck Connect"
+content_path = "./supabase/templates/recovery.html"
+
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
 # enabled = true

@@ -2,8 +2,10 @@ import {TeamAuthors,useStaffName,type AuthorDirectory} from './TeamAuthors.tsx';
 import {CompanyHeading,type ChatCompany} from './CompanyGallery.tsx';
 import {ConversationIdentity} from './ConversationIdentity.tsx';
 import{createConversationTimeline,timelineAcceptedAt,type ConversationTimelineRow}from'./conversation-timeline.ts';
-import{createRecentArrivalIntent,nearRecentEnd,RECENT_END_DISTANCE}from'./recent-arrival-intent.ts';
+import{createEndReader,createRecentArrivalIntent,nearRecentEnd,RECENT_END_DISTANCE}from'./recent-arrival-intent.ts';
 import type{RecentProvisionalMessage}from'../../../packages/chat-client/src/recent-conversation.ts';
+import{createWebScrollGesture}from'./web-scroll-gesture.ts';
+import{endWithinOneScreen,visibleConversationImages}from'./visible-conversation-images.ts';
 import{PrivateImageMessage,type ImageMessageFactory}from'./PrivateImageMessage.tsx';
 import{MessageRemovalBar,MessageRemovalDialog}from './MessageRemovalControls.tsx';
 import type{MessageRemovalController}from './message-removal-controller.ts';
@@ -29,7 +31,7 @@ import type {QueueEntry} from '../../../packages/chat-client/src/text-send-queue
 import {messageCalendar,messageDayHeading} from './message-calendar.ts';
 import type {DraftExitPrompt} from './draft-exit-guard.ts';
 import {ConnectIcon} from './ConnectIcon.tsx';
-import React,{useCallback,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
+import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {AccessibilityInfo,AppState,BackHandler,FlatList,ScrollView,Keyboard,KeyboardAvoidingView,Platform,Pressable,StyleSheet,Text,TextInput,View,type NativeScrollEvent,type NativeSyntheticEvent,type ViewToken} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {analyzeMessage,messageInputError} from '../../../packages/text/src/message-text.ts';
@@ -139,9 +141,12 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
   const autoAttempt=useRef<{host:Host;id:string|null}|null>(null);
 
   const metrics=useRef({offset:0,contentHeight:0,height:0,width:0});
+  const endReader=useRef(createEndReader()).current;
+  const webGesture=useRef(createWebScrollGesture()).current;
+  useEffect(()=>{const node=Platform.OS==='web'?viewport.current as unknown as HTMLElement|null:null;return node?.addEventListener?webGesture.listen(node,document):undefined;},[webGesture]);
   const keyboardIntent=useRef(createKeyboardLatestIntent()).current,keyboardFrame=useRef<number|null>(null);
   const scrollIntent=useRef<object>({});
-  const scrollOwnership=useRef(createRecentScrollOwnership()).current;
+  const scrollOwnership=useRef(createRecentScrollOwnership(Platform.OS==='web')).current;
   const scrollOwner=useRef<ReturnType<typeof scrollOwnership.arm>|null>(null);
   const followRef=useRef<ReturnType<typeof createRecentLatestFollow>|null>(null);
   if(!followRef.current)followRef.current=createRecentLatestFollow(()=>{const s=scope.current;if(!s||owner.current!==s.host)return false;const state=s.host.history.snapshot();return positionGate.current.host===s.host&&positionGate.current.ready&&positionGate.current.rows===s.rows&&state.messages===s.historyRows;});
@@ -223,13 +228,13 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
   // Classify a committed arrival before layout replaces the old metrics.
   // Equivalent polls, receipts and older pages never reclaim the reader.
   useLayoutEffect(()=>{
-    let reason=arrival.observe({owner:host,ready:h.status==='ready'&&!h.busy,older:h.olderWindow,messages:arrivalMessages,presentedKeys,pendingId:v.pending[0]?.clientMessageId??null,nearEnd:nearRecentEnd(metrics.current),moving:motion.current.dragging||motion.current.momentum});
+    let reason=arrival.observe({owner:host,ready:h.status==='ready'&&!h.busy,older:h.olderWindow,messages:arrivalMessages,presentedKeys,pendingId:v.pending[0]?.clientMessageId??null,nearEnd:endReader.observe(host,metrics.current),moving:motion.current.dragging||motion.current.momentum});
     if(reason==='entry'&&userInterrupted.current.value)reason=null;
     if(!reason&&scope.current?.rows===rows&&positionReady)return;
     cancelFollow();loadedEnd.current.geometry=null;publishLoadedEnd(false);
     if(!positionReady||!reason||h.readCancelled){scope.current=null;loadedEnd.current.manual=userInterrupted.current.value||!nearRecentEnd(metrics.current);loadedEnd.current.geometry=tailToken;updateLoadedEnd();return;}
     userInterrupted.current={host,value:false};loadedEnd.current.manual=false;
-    const captured:Scope={host,historyRows:h.messages,rows,lastId:rows.at(-1)!.key};scope.current=captured;scrollOwner.current=scrollOwnership.arm(metrics.current.offset);follow.arm();measureTail();
+    const captured:Scope={host,historyRows:h.messages,rows,lastId:rows.at(-1)!.key};scope.current=captured;scrollOwner.current=scrollOwnership.arm(metrics.current.offset);webGesture.arm();follow.arm();measureTail();
     report({event:'arm',rows:rows.length,offset:metrics.current.offset});
   },[host,rows,positionReady,h.status,h.busy,h.olderWindow,h.messages,h.readCancelled,v.pending,arrivalMessages,presentedKeys,arrival,report,cancelFollow,follow,measureTail,scrollOwnership,publishLoadedEnd,tailToken,updateLoadedEnd]);
   useLayoutEffect(()=>()=>{scope.current=null;cancelFollow('cleanup');},[host,cancelFollow]);
@@ -265,42 +270,55 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
   const visibleMessageIds=useMemo(()=>new Set(h.messages.map(row=>row.id)),[h.messages]);
   const candidateScope=useRef({host,ids:visibleMessageIds,observer:visibilityObserver});candidateScope.current={host,ids:visibleMessageIds,observer:visibilityObserver};
   const viewabilityConfig=useRef({itemVisiblePercentThreshold:1,minimumViewTime:0}).current;
+  const viewableRows=useRef<{host:Host;keys:ReadonlySet<string>}>({host,keys:new Set()});
+  const imageRows=useRef(rows);imageRows.current=rows;
+  const publishImageCells=useCallback(()=>{
+   if(owner.current!==host||host.snapshot().status!=='active')return;
+   const ids=visibleConversationImages(imageRows.current,viewableRows.current.host===host?viewableRows.current.keys:new Set(),endWithinOneScreen(metrics.current));
+   setImageCells(old=>old.host===host&&old.ids.size===ids.size&&[...ids].every(id=>old.ids.has(id))?old:{host,ids});
+  },[host]);
+  const publishCells=useRef(publishImageCells);publishCells.current=publishImageCells;
+  // New rows and a changed viewport can put a photo on screen without a list report.
+  useLayoutEffect(()=>{publishImageCells();},[publishImageCells,rows]);
   const onViewableItemsChanged=useRef(({viewableItems}:{viewableItems:ViewToken<ConversationTimelineRow>[]})=>{
    const gate=candidateScope.current;if(owner.current!==gate.host||gate.host.snapshot().status!=='active')return;
-   const ids=new Set(viewableItems.filter(row=>row.isViewable&&row.item.message?.kind==='image'&&gate.ids.has(row.item.message.id)).map(row=>row.item.message!.id));setImageCells(old=>old.host===gate.host&&old.ids.size===ids.size&&[...ids].every(id=>old.ids.has(id))?old:{host:gate.host,ids});
+   viewableRows.current={host:gate.host,keys:new Set(viewableItems.filter(row=>row.isViewable).map(row=>row.item.key))};publishCells.current();
    gate.observer?.setCandidates?.(viewableItems.filter(row=>row.isViewable&&row.item.message&&gate.ids.has(row.item.message.id)).map(row=>row.item.message!.id));
   }).current;
   const onContentSizeChange=useCallback((_width:number,height:number)=>{anchorViewport.current?.geometry();visibilityObserver?.invalidate();
     if(owner.current!==host||tailGeneration.current!==tailToken)return;
     report({event:'content-layout',contentHeight:height});
     if(owner.current!==host||tailGeneration.current!==tailToken)return;
-    if(metrics.current.contentHeight!==height){metrics.current.contentHeight=height;geometry();}
+    if(metrics.current.contentHeight!==height){metrics.current.contentHeight=height;endReader.observe(host,metrics.current);geometry();}
     if(Number.isFinite(height)&&height>0&&metrics.current.height>0)loadedEnd.current.geometry=tailToken;
-    updateLoadedEnd();
-  },[visibilityObserver,host,tailToken,report,geometry,updateLoadedEnd]);
+    updateLoadedEnd();publishImageCells();
+  },[visibilityObserver,host,tailToken,report,geometry,updateLoadedEnd,publishImageCells]);
   const onScroll=useCallback((event:NativeSyntheticEvent<NativeScrollEvent>)=>{visibilityObserver?.invalidate();
         if(owner.current!==host||tailGeneration.current!==tailToken)return;
         const e=event.nativeEvent,offset=Math.max(0,e.contentOffset.y);
-        const result=scrollOwnership.observe(scrollOwner.current,offset,Math.max(0,e.contentSize.height-e.layoutMeasurement.height));
+        const result=scrollOwnership.observe(scrollOwner.current,offset,Math.max(0,e.contentSize.height-e.layoutMeasurement.height),Math.max(0,metrics.current.contentHeight-metrics.current.height),Platform.OS==='web'&&webGesture.settling());
         const resized=isOwnedScrollResize(result,metrics.current.height,metrics.current.contentHeight,e.layoutMeasurement.height,e.contentSize.height);
         report({event:'scroll',scroll:result,offset,height:e.layoutMeasurement.height,contentHeight:e.contentSize.height,owner:!!scope.current,ticket:!!scrollOwner.current});
         if(owner.current!==host||tailGeneration.current!==tailToken)return;
         // Scroll ACKs may carry pre-layout extents. The layout/content-size
         // callbacks are authoritative; never roll their newer sizes backward.
         // Keep the physical offset and remeasure on an owned resize/ACK.
-        metrics.current.offset=offset;
+        const browserMoved=Platform.OS==='web'&&result==='stationary'&&offset!==metrics.current.offset;
+        // The event's own extents tell a scroll clamped to a shorter page from a reader going up.
+        endReader.observe(host,{offset,height:e.layoutMeasurement.height,contentHeight:e.contentSize.height});
+        metrics.current.offset=offset;endReader.observe(host,metrics.current);
         loadedEnd.current.geometry=[offset,metrics.current.height,metrics.current.contentHeight].every(Number.isFinite)&&metrics.current.height>0&&metrics.current.contentHeight>0?tailToken:null;
         // Native accessibility scrolling need not emit beginDrag. Preserve its
         // native action and stop latest following before any later layout/RAF.
         if(result==='external'){loadedEnd.current.manual=true;cancelFollow('external');}
         else if(resized)geometry();
-        else if(result==='command')measureTail();
+        else if(result==='command'||browserMoved)measureTail();
         // A normal offset change never requests correction. An owned scroll
         // event can carry newer extent information than the last content layout.
         // Only that geometry change schedules measurement; AX never rearms.
 
-        updateLoadedEnd();olderGesture.check(offset);
-  },[visibilityObserver,host,tailToken,report,scrollOwnership,cancelFollow,geometry,measureTail,updateLoadedEnd,olderGesture]);
+        updateLoadedEnd();publishImageCells();olderGesture.check(offset);
+  },[visibilityObserver,host,tailToken,report,scrollOwnership,cancelFollow,geometry,measureTail,updateLoadedEnd,publishImageCells,olderGesture]);
   const onScrollBeginDrag=useCallback(()=>{motion.current.dragging=true;keyboardIntent.cancel();visibilityObserver?.setActive(false);if(owner.current!==host||tailGeneration.current!==tailToken)return;loadedEnd.current.manual=true;cancelFollow('drag');updateLoadedEnd();olderGesture.begin();olderGesture.check(metrics.current.offset);},[visibilityObserver,host,tailToken,cancelFollow,updateLoadedEnd,olderGesture]);
   const onMomentumScrollBegin=useCallback(()=>{motion.current.momentum=true;keyboardIntent.cancel();visibilityObserver?.setActive(false);if(owner.current!==host||tailGeneration.current!==tailToken)return;loadedEnd.current.manual=true;cancelFollow('momentum');updateLoadedEnd();},[visibilityObserver,host,tailToken,cancelFollow,updateLoadedEnd]);
   // Reuse the exact list element on draft/banner-only renders. Row ownership,
@@ -391,12 +409,12 @@ export function RecentConversationView({authorDirectory,companyInfo,imageMessage
     {h.busy&&(historyCancellation||h.cancelling)&&<View style={s.historyProgress}>{h.cancelling&&<AudioBusy label="Cancelando…"/>}{historyCancellation&&<Button label="Cancelar carregamento" onPress={()=>{void historyCancellation.cancel();}}/>}</View>}
     <StableMessageViewport ref={anchorViewport} owner={host} messages={rows} preserve={userInterrupted.current.value} observe={report} intent={()=>scrollIntent.current} manual={()=>owner.current===host&&userInterrupted.current.value} scroll={offset=>list.current?.scrollToOffset({offset,animated:false})} viewport={()=>viewport.current}><View onTouchStart={()=>visibilityObserver?.setActive(false)} onTouchEnd={resumeVisibility} onTouchCancel={resumeVisibility} ref={viewport} collapsable={false} style={[s.list,(expanded||searching)&&s.hiddenHistory]} accessibilityElementsHidden={expanded||searching} importantForAccessibility={expanded||searching?'no-hide-descendants':'auto'} onLayout={event=>{anchorViewport.current?.geometry();visibilityObserver?.invalidate();
       if(owner.current!==host||tailGeneration.current!==tailToken)return;
-      const {width,height}=event.nativeEvent.layout;metrics.current.width=width;metrics.current.height=height;
+      const {width,height}=event.nativeEvent.layout;metrics.current.width=width;metrics.current.height=height;endReader.observe(host,metrics.current);
       if([width,height,metrics.current.contentHeight].every(Number.isFinite)&&width>0&&height>0&&metrics.current.contentHeight>0)loadedEnd.current.geometry=tailToken;
       report({event:'viewport-layout',width,height});
       // onScroll may already have reported the new viewport size. A genuine
       // layout still needs its own measurement; retired follow stays retired.
-      geometry();updateLoadedEnd();
+      geometry();updateLoadedEnd();publishImageCells();
     }}>
     <TeamAuthors directory={active?authorDirectory:undefined} messages={h.messages}>{messageList}</TeamAuthors></View></StableMessageViewport>
     {showLoadedEnd&&!expanded&&!searching&&<View style={s.loadedEnd}><Pressable accessibilityRole="button" accessibilityLabel="Ir para o fim das mensagens carregadas" onPress={jumpLoadedEnd} style={s.button}><Text style={s.buttonText}>Ir para o fim</Text></Pressable></View>}

@@ -3,7 +3,7 @@ import {signupEndpoint} from '../../../packages/session/src/supabase-auth-provid
 import {AUTH_DIAGNOSTIC_ORIGIN} from './auth-diagnostic-http.ts';
 
 const rpcNames=new Set(['register_profile','request_company','my_profile_registration','my_profile_registration_request','my_company_registration_page','my_company_registration']);
-const authRoutes=new Set(['/auth/v1'+signupEndpoint,'/auth/v1/token?grant_type=password','/auth/v1/token?grant_type=refresh_token','/auth/v1/user','/auth/v1/logout?scope=local']);
+const authRoutes=new Set(['/auth/v1'+signupEndpoint,'/auth/v1/recover','/auth/v1/verify','/auth/v1/token?grant_type=password','/auth/v1/token?grant_type=refresh_token','/auth/v1/user','/auth/v1/logout?scope=local']);
 const unavailable=()=>Error('Registration connection unavailable');
 const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const keys=(value:object)=>Object.keys(value).sort().join(',');
@@ -25,14 +25,14 @@ export function createPendingRegistrationFetch(nativeFetch:typeof fetch,publisha
       const {method,body,headers:rawHeaders,signal,redirect,credentials}=init;
       if(!(signal instanceof AbortSignal)||signal.aborted||redirect!=='error'||credentials!=='omit')throw unavailable();
       const route=url.slice(AUTH_DIAGNOSTIC_ORIGIN.length),rpc=route.startsWith('/rest/v1/rpc/')?route.slice('/rest/v1/rpc/'.length):null;
-      if(!(rpc!==null?rpcNames.has(rpc):authRoutes.has(route))||method!==(route==='/auth/v1/user'?'GET':'POST'))throw unavailable();
+      if(!(rpc!==null?rpcNames.has(rpc):authRoutes.has(route))||!(method===(route==='/auth/v1/user'?'GET':'POST')||method==='PUT'&&route==='/auth/v1/user'))throw unavailable();
       const headers=new Headers(rawHeaders),allowed=new Set(['apikey','accept','content-type','authorization']);
       headers.forEach((_,name)=>{if(!allowed.has(name))throw unavailable();});
       if(headers.get('apikey')!==publishableKey||headers.get('accept')!=='application/json')throw unavailable();
       const authenticated=rpc!==null||route==='/auth/v1/user'||route==='/auth/v1/logout?scope=local';
       if(authenticated?!bearer(headers.get('authorization')):headers.has('authorization'))throw unavailable();
       let projectedBody:string|undefined;
-      if(route==='/auth/v1/user'||route==='/auth/v1/logout?scope=local'){
+      if(route==='/auth/v1/user'&&method==='GET'||route==='/auth/v1/logout?scope=local'){
         if(body!==undefined||headers.has('content-type'))throw unavailable();
       }else{
         if(typeof body!=='string'||body.length>12000||new TextEncoder().encode(body).length>12000||headers.get('content-type')!=='application/json')throw unavailable();
@@ -46,6 +46,16 @@ export function createPendingRegistrationFetch(nativeFetch:typeof fetch,publisha
           const token=parsed.refresh_token;
           if(keys(parsed)!=='refresh_token'||typeof token!=='string'||!token||token.length>8192||/[\u0000-\u0020\u007f]/.test(token)||token.startsWith('sb_'))throw unavailable();
           projectedBody=JSON.stringify({refresh_token:token});
+        }else if(route==='/auth/v1/user'){
+          // Password reset only: no e-mail, phone or metadata change passes here.
+          const {password}=parsed;
+          if(keys(parsed)!=='password'||typeof password!=='string'||!password||password.length>1024)throw unavailable();
+          projectedBody=JSON.stringify({password});
+        }else if(route==='/auth/v1/recover'||route==='/auth/v1/verify'){
+          const {email,token,type}=parsed,verify=route==='/auth/v1/verify';
+          if(keys(parsed)!==(verify?'email,token,type':'email')||typeof email!=='string'||email.length>320||!/^\S+@\S+$/.test(email))throw unavailable();
+          if(verify&&(type!=='recovery'||typeof token!=='string'||!/^\d{6,10}$/.test(token)))throw unavailable();
+          projectedBody=JSON.stringify(verify?{type,email,token}:{email});
         }else{
           const {email,password}=parsed;
           if(keys(parsed)!=='email,password'||typeof email!=='string'||email.length>320||!/^\S+@\S+\.\S+$/.test(email)||typeof password!=='string'||!password||password.length>1024)throw unavailable();

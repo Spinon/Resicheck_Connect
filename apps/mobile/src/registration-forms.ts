@@ -2,7 +2,8 @@ import {normalizeRegistrationIdentifier} from './registration-identifiers.ts';
 export type ProfileForm = Readonly<{ name: string; cpf: string }>;
 export type CompanyForm = Readonly<{ name: string; tradeName?: string; cnpj: string; address: string; phone: string }>;
 export type CredentialsForm=Readonly<{email:string;password:string}>;
-export type RegistrationField='email'|'password'|'name'|'tradeName'|'cpf'|'cnpj'|'address'|'phone';
+export type NewPasswordForm=Readonly<{code:string;password:string}>;
+export type RegistrationField='email'|'password'|'code'|'name'|'tradeName'|'cpf'|'cnpj'|'address'|'phone';
 type Result<T> = Readonly<{ ok: true; value: T } | { ok: false; error: string;field:RegistrationField }>;
 const fail = (field:RegistrationField,error: string) => Object.freeze({ ok: false as const,field,error });
 const pass = <T>(value: T): Result<T> => Object.freeze({ ok: true, value: Object.freeze(value) });
@@ -12,15 +13,22 @@ const trim = (v: unknown) => typeof v === 'string' ? v.replace(/^ +| +$/g, '') :
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const dv = (sum: number) => sum % 11 < 2 ? 0 : 11 - sum % 11;
+export function validateEmail(input:string):Result<string>{
+  const email=typeof input==='string'?input.trim():'';
+  return email.length>320||!/^[^\s@]+@[^\s@]+$/.test(email)||/[\u0000-\u001f\u007f]/.test(email)?fail('email','Informe um e-mail válido.'):pass(email);
+}
+/** Strength rules belong to the server. Its hash accepts at most 72 bytes. */
+export function validateNewPassword(input:NewPasswordForm,needsCode:boolean):Result<NewPasswordForm>{
+  const code=typeof input.code==='string'?input.code.replace(/\s/g,''):'';
+  if(needsCode&&!/^\d{6,10}$/.test(code))return fail('code','Digite todos os números do código recebido por e-mail.');
+  if(typeof input.password!=='string'||!input.password)return fail('password','Informe a nova senha.');
+  if(new TextEncoder().encode(input.password).length>72)return fail('password','Use uma senha mais curta, com até 72 caracteres. Letras com acento contam em dobro.');
+  return pass({code,password:input.password});
+}
 export function validateCredentials(input:CredentialsForm):Result<CredentialsForm>{
-  const email=typeof input.email==='string'?input.email.trim():'';
-  if(email.length>320||!/^[^\s@]+@[^\s@]+$/.test(email)||/[\u0000-\u001f\u007f]/.test(email))return fail('email','Informe um e-mail válido.');
+  const checked=validateEmail(input.email);if(!checked.ok)return checked;const email=checked.value;
   if(typeof input.password!=='string'||!input.password||input.password.length>1024)return fail('password','Informe sua senha, com até 1.024 caracteres.');
   return pass({email,password:input.password});
-}
-export function validateEmailProfile(name:string): Result<ProfileForm> {
-  name=trim(name);
-  return text(name,120)?pass({name,cpf:''}):fail('name','Informe seu nome em uma linha, com até 120 caracteres.');
 }
 export function validateProfile(input: ProfileForm): Result<ProfileForm> {
   const name=trim(input.name), raw=typeof input.cpf==='string'?input.cpf:'';

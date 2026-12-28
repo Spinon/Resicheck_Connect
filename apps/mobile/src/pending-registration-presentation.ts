@@ -5,7 +5,7 @@ export const PENDING_REGISTRATION_CAPABILITIES=Object.freeze({
  signup:true,login:true,initialProfile:true,initialCompany:true,recovery:true,
  correction:false,withdrawal:false,activation:false,businessAccess:false,
 });
-const stages=new Set<RegistrationScreenProps['stage']>(['login','signup','profile','company','status']);
+const stages=new Set<RegistrationScreenProps['stage']>(['login','signup','forgot-password','reset-password','profile','company','status']);
 const unavailable=()=>Promise.reject(Error('Registration unavailable'));
 
 /** Whitelist the existing screen contract without editing the legacy host or
@@ -14,12 +14,13 @@ const unavailable=()=>Promise.reject(Error('Registration unavailable'));
 export function pendingRegistrationPresentation(source:RegistrationScreenProps):RegistrationScreenProps{
  const {scopeKey,stage:originalStage,profile,company,companies,loading,statusNotice,
   signupOutcome,authNotice,onRestartSignup,onStage,onSignIn,onSignUp,onProfile,onCompany,
-  onRefresh,onSignOut,companySubmissionUncertain,companySubmissionRejected,onRetryCompany,hasMoreCompanies,onMoreCompanies,companyRequestIds}=source;
+  onRefresh,onSignOut,companySubmissionUncertain,companySubmissionRejected,profileSubmissionRefused,onRetryCompany,resetStep,resetNotice,onForgotPassword,onHaveCode,onResetPassword,hasMoreCompanies,onMoreCompanies,companyRequestIds}=source;
  const stage=stages.has(originalStage)?originalStage:'status';
  return Object.freeze({
   scopeKey,stage,profile,company,companies,loading,statusNotice,signupOutcome,authNotice:stage==='login'?authNotice:null,
-  companySubmissionUncertain,companySubmissionRejected,onRetryCompany:originalStage==='status'?onRetryCompany:undefined,
+  companySubmissionUncertain,companySubmissionRejected,profileSubmissionRefused,onRetryCompany:originalStage==='status'?onRetryCompany:undefined,
   companyRequestIds,hasMoreCompanies:!!hasMoreCompanies&&typeof onMoreCompanies==='function',
+  ...(onForgotPassword&&onHaveCode&&onResetPassword?{resetStep,resetNotice,onForgotPassword,onHaveCode,onResetPassword}:{}),
   onRestartSignup:originalStage==='signup'?onRestartSignup:undefined,
   onStage:(next:RegistrationScreenProps['stage'])=>{if(stages.has(next))onStage(next);},
   onSignIn:(input,signal)=>originalStage==='login'?onSignIn(input,signal):unavailable(),

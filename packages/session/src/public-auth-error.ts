@@ -5,6 +5,8 @@ const publicMessages: Readonly<Record<string, string>> = Object.freeze({
   over_request_rate_limit: 'Muitas tentativas. Aguarde um pouco e tente novamente.',
   over_email_send_rate_limit: 'Aguarde um pouco antes de solicitar outro e-mail.',
   weak_password: 'Escolha uma senha mais forte.',
+  same_password: 'Essa já é a senha da conta. Tente entrar com ela ou escolha outra.',
+  insufficient_aal: 'Esta conta usa verificação em duas etapas. Para trocar a senha, fale com a equipe do Connect.',
   session_expired: 'Sua sessão expirou. Entre novamente.',
   session_not_found: 'Sua sessão expirou. Entre novamente.',
 });

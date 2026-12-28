@@ -32,3 +32,5 @@ apps/mobile/app.config.js
 apps/mobile/output/
 
 apps/mobile/candidates/messaging35/*.INPUT.json
+
+apps/mobile/candidates/messaging39/*.INPUT.json

@@ -4,7 +4,7 @@ import {createIdentifierEditor, editRegistrationInput, formatRegistrationIdentif
 import {createCompanyPreviewDraft,matchesLegalSpelling} from '../src/company-preview-draft.ts';
 import {createCompanyRegistryBinding} from '../src/company-registry-binding.ts';
 import {createOnboardingAdapter} from '../src/onboarding-adapter.ts';
-import {validateCompany} from '../src/registration-forms.ts';
+import {validateCompany,validateProfile} from '../src/registration-forms.ts';
 
 const raw='12ABC34501DE35', masked='12.ABC.345/01DE-35';
 for(const android of [true,false]){
@@ -37,6 +37,18 @@ for(const android of [true,false]){
   assert.equal(edit('12.ABC34501DE35'),raw);
  });
 }
+
+for(const android of [true,false])test('CPF '+(android?'Android':'Web')+' typed or pasted reaches the server as the same 11 digits',()=>{
+ for(const steps of [[...'12345678909'],['12345678909'],['123.456.789-09'],['123.','456789','-09']]){
+  let editor=createIdentifierEditor();
+  for(const step of steps){
+   const text=editor.text+step;editor=editRegistrationInput('cpf',editor,text,android).editor;
+   // Android keeps the native text while typing, so the caret cannot jump.
+   if(android)assert.equal(editor.text,text);
+  }
+  assert.deepEqual(validateProfile({name:'Ana',cpf:formatRegistrationIdentifier('cpf',editor.text)}),{ok:true,value:{name:'Ana',cpf:'12345678909'}});
+ }
+});
 
 const official='ACAO SERVICOS MEDICOS LTDA';
 test('APP-289: official spelling can omit accents and cedilla, in NFC or NFD',()=>{

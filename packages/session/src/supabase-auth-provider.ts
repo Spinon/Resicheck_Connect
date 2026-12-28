@@ -9,7 +9,7 @@ type Options = { projectUrl: string; publishableKey: string; fetch: typeof globa
   schedule: (callback: () => void, ms: number) => () => void; timeoutMs: number; factorFetch?: typeof globalThis.fetch; maxPending?: number };
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const safeCodes = new Set(['invalid_credentials','email_not_confirmed','otp_expired','over_request_rate_limit','over_email_send_rate_limit','weak_password','session_expired','session_not_found','refresh_token_not_found','refresh_token_already_used']);
+const safeCodes = new Set(['invalid_credentials','email_not_confirmed','otp_expired','over_request_rate_limit','over_email_send_rate_limit','weak_password','session_expired','session_not_found','refresh_token_not_found','refresh_token_already_used','same_password','insufficient_aal']);
 const failure = (code = 'auth_unavailable') => Object.freeze({ code: safeCodes.has(code) ? code : 'auth_unavailable' });
 const opaque = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 8192 && !/[\u0000-\u0020\u007f]/.test(v) && !v.startsWith('sb_');
 const access = (v: unknown): v is string => opaque(v) && /^[A-Za-z0-9_.-]+$/.test(v);
@@ -20,6 +20,12 @@ function credentials(input: Credentials) {
   return Object.freeze({ email: email.trim(), password });
 }
 
+const resetEmail = (v: unknown) => {
+  const email = typeof v === 'string' ? v.trim() : '';
+  if (email.length > 320 || !/^[^\s@]+@[^\s@]+$/.test(email)) throw failure();
+  return email;
+};
+
 // Candidate stateless provider. No SDK session mutation, storage, metadata,
 // default fetch, automatic retry or auth activation from a signup response.
 export function createSupabaseAuthProvider({ projectUrl, publishableKey, fetch: fetchRequest, now, schedule, timeoutMs, factorFetch, maxPending = 4 }: Options) {
@@ -27,7 +33,7 @@ export function createSupabaseAuthProvider({ projectUrl, publishableKey, fetch: 
     || typeof fetchRequest !== 'function' || (factorFetch !== undefined && typeof factorFetch !== 'function') || typeof now !== 'function' || typeof schedule !== 'function'
     || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000 || !Number.isSafeInteger(maxPending) || maxPending < 1 || maxPending > 16) throw failure();
   const pending = new Set<() => void>(); let disposed = false;
-  async function request(endpoint: typeof signupEndpoint | '/token?grant_type=password' | '/token?grant_type=refresh_token' | '/logout?scope=local' | '/user' | `/factors/${string}/challenge` | `/factors/${string}/verify`, body: object | undefined, signal: AbortSignal, bearer?: string) {
+  async function request(endpoint: typeof signupEndpoint | '/recover' | '/verify' | '/token?grant_type=password' | '/token?grant_type=refresh_token' | '/logout?scope=local' | '/user' | `/factors/${string}/challenge` | `/factors/${string}/verify`, body: object | undefined, signal: AbortSignal, bearer?: string, method: 'GET' | 'POST' | 'PUT' = endpoint === '/user' ? 'GET' : 'POST') {
     if (disposed || signal.aborted || pending.size >= maxPending) throw failure();
     const controller = new AbortController(); let reject!: (e: unknown) => void, done = false, workStarted = false, cancel = () => {};
     const interrupted = new Promise<never>((_, r) => { reject = r; }); void interrupted.catch(() => {});
@@ -50,10 +56,10 @@ export function createSupabaseAuthProvider({ projectUrl, publishableKey, fetch: 
       const url = projectUrl + '/auth/v1' + endpoint;
       const operation = async () => {
         if (disposed || signal.aborted || controller.signal.aborted) throw failure();
-        const factorRoute = endpoint === '/user' || endpoint.startsWith('/factors/');
+        const factorRoute = endpoint === '/user' && method === 'GET' || endpoint.startsWith('/factors/');
         const send = factorRoute ? factorFetch : fetchRequest;
         if (!send) throw failure();
-        const response = await send(url, { method: endpoint === '/user' ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body),
+        const response = await send(url, { method, body: body === undefined ? undefined : JSON.stringify(body),
           headers: Object.freeze({ apikey: publishableKey, Accept: 'application/json', ...(factorRoute ? { 'Cache-Control': 'no-store' } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}) }),
           signal: controller.signal, redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
         stream.body = response.body;
@@ -62,6 +68,9 @@ export function createSupabaseAuthProvider({ projectUrl, publishableKey, fetch: 
           throw failure();
         }
         if (response.status === 204 && endpoint === '/logout?scope=local') return { status: 204, body: null, started };
+        // Auth answers differently for an existing account that asked twice or
+        // whose e-mail failed. Never read that answer, so no caller can tell.
+        if (endpoint === '/recover') return { status: 200, body: null, started };
         if (response.status === 429) throw failure('over_request_rate_limit');
         if (response.status >= 500) throw failure();
         if (!/^(?:application\/json)(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) throw failure();
@@ -166,7 +175,58 @@ export function createSupabaseAuthProvider({ projectUrl, publishableKey, fetch: 
       if (owner === generation) cancelFactor(!verified);
     }
   }
+  // Password reset by e-mailed code. The address and the one-purpose session
+  // stay in this closure and never become the app's session: after the change
+  // the person signs in normally, second factor included.
+  type Grant = { bearer: string; until: number };
+  let resetTarget: string | null = null, grant: Grant | null = null, resetOwner = 0;
+  function cancelReset() {
+    const captured = grant;
+    resetOwner++; resetTarget = null; grant = null;
+    if (captured) releaseProvisionalSession(captured.bearer);
+  }
+  const passwordReset = Object.freeze({
+    request: async (email: string, signal: AbortSignal) => {
+      const target = resetEmail(email);
+      cancelReset();
+      const owner = resetOwner;
+      await request('/recover', { email: target }, signal);
+      if (owner !== resetOwner) throw failure();
+      resetTarget = target;
+      // Same receipt whether or not the account exists.
+      return Object.freeze({ status: 'submitted' as const });
+    },
+    useCode: (email: string) => { const target = resetEmail(email); cancelReset(); resetTarget = target; },
+    codeAccepted: () => grant !== null && grant.until > now(),
+    confirm: async (input: Readonly<{ code: string; password: string }>, signal: AbortSignal) => {
+      const owner = resetOwner, email = resetTarget, { code, password: next } = input;
+      if (!email || typeof next !== 'string' || !next || next.length > 1024) throw failure();
+      if (grant && grant.until <= now()) grant = null;
+      if (!grant) {
+        if (typeof code !== 'string' || !/^\d{6,10}$/.test(code)) throw failure('otp_expired');
+        const reply = await request('/verify', { type: 'recovery', email, token: code }, signal);
+        const session = decode(reply.body, reply.started);
+        if (owner !== resetOwner) { releaseProvisionalSession(session.accessToken); throw failure(); }
+        grant = { bearer: session.accessToken, until: session.expiresAt };
+      }
+      const current = grant;
+      try {
+        const changed = (await request('/user', { password: next }, signal, current.bearer, 'PUT')).body;
+        if (!record(changed) || !uuid(changed.id)) throw failure();
+      } catch (error) {
+        // The server demands the second factor. An e-mailed code cannot replace it.
+        if (owner === resetOwner && record(error) && error.code === 'insufficient_aal') cancelReset();
+        throw error;
+      }
+      if (owner !== resetOwner) throw failure();
+      // Auth already ended every other session; end this one too.
+      cancelReset();
+      return Object.freeze({ status: 'changed' as const });
+    },
+    cancel: cancelReset,
+  });
   return Object.freeze({
+    passwordReset,
     signIn: password,
     ...(factorFetch ? {verifyCode, cancelFactor: () => cancelFactor(), secondFactor: Object.freeze({
       snapshot: () => challenge !== null,
@@ -183,6 +243,6 @@ export function createSupabaseAuthProvider({ projectUrl, publishableKey, fetch: 
       return Object.freeze({ status: 'submitted' as const });
     },
     revoke: async (session: AuthSession, signal: AbortSignal) => { try { if (!access(session.accessToken)) return false; return (await request('/logout?scope=local', undefined, signal, session.accessToken)).status === 204; } catch { return false; } },
-    dispose: () => { disposed = true; cancelFactor(); observers.clear(); for (const stop of [...pending]) stop(); },
+    dispose: () => { cancelReset(); disposed = true; cancelFactor(); observers.clear(); for (const stop of [...pending]) stop(); },
   });
 }

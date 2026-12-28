@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "project": "ResiCheck Connect (provisório)",
-  "updatedAt": "2026-11-22",
-  "currentFocus": "APP-270",
+  "updatedAt": "2026-12-27",
+  "currentFocus": "APP-290",
   "items": [
     {
       "id": "APP-001",
@@ -786,8 +786,11 @@
         "[R05] Consulta cadastral não comprova identidade; existência de empresa não comprova representação; evidência e prazo de guarda definidos.",
         "Andamento e próximo passo do próprio cadastro ficam compreensíveis após reinício, sem confundir login, solicitação recebida e identidade ativa, nem expor motivos internos ou logs."
       ],
-      "nextAction": "Revisão sintética conectada passou com MFA/atestação/finalização após compatibilidade autorizada; seis EXECUTEs e sessões fechados. CNPJ público real passou em piloto único. Definir operação/integração da revisão pessoal para cadastro geral; não apresentar identidade sintética como pessoa real verificada.",
+      "nextAction": "Lucas confirmou em 27/12/2026 que a regra de conta única por CPF continua valendo. A 0.1.0 passou a ativar a conta por e-mail confirmado, com o selo de identidade opcional e separado das permissões (commit e23a913). A 0.1.2 orienta quem já confirmou o cadastro (commits 341621d e c119bef). O cadastro voltou a exigir CPF e o servidor recusa CPF repetido. Contas existentes não mudam. Provado em servidor local, na Web exportada e em APK de bancada no emulador API 30, na branch do lote 0.1.5. Falta testar no APK candidato, publicar Web e APK e só então aplicar a migração 20261227150000.",
       "evidence": [
+        "supabase/maintenance/app007/README.md",
+        "tests/unique-cpf-qa/README.md",
+        "tests/android-qa/README.md",
         "docs/product/FLUXOS-E-IDENTIDADE.md",
         "docs/research/INTEGRACAO.md",
         "docs/architecture/LOGIN-BASE-RESICHECK.md",
@@ -914,7 +917,11 @@
         "historical/cee901ec30f31083c28e7264fb0f50f50333db480c079776feb6781f415df691.ref",
         "historical/67bf901204b2f85becdf01b594c24cc11ea709097d03ff1c9ab396cdfac15b38.ref",
         "historical/27c71457403c2b731893ad08cb43eb5db34307c94e6419bea35e485235cdf827.ref",
-        "historical/7e3665b73dd2d6ec7f800fa30ba84f010d2f74ed148c239c4cdd90f423758658.ref"
+        "historical/7e3665b73dd2d6ec7f800fa30ba84f010d2f74ed148c239c4cdd90f423758658.ref",
+        "docs/delivery/NOTAS-0.1.0.md",
+        "docs/delivery/NOTAS-0.1.2.md",
+        "supabase/migrations/20261214035525_connect_email_account.sql",
+        "apps/mobile/tests/email-account.test.ts"
       ],
       "regulatoryRequirements": [
         {
@@ -945,7 +952,8 @@
       ],
       "implementationEvidence": [],
       "deliveryPhase": "mvp-chat-or-applicable-release-stage",
-      "mvpBlocking": true
+      "mvpBlocking": true,
+      "lastReviewedAt": "2026-12-27"
     },
     {
       "id": "APP-008",
@@ -960,7 +968,7 @@
         "Conferir automaticamente existência do CNPJ e correspondência com nome oficial; consulta não equivale a prova de titularidade",
         "Titularidade contestável com documentos privados, análise humana de Lucas e transferência auditada no painel ADM; sem operação manual no banco"
       ],
-      "nextAction": "Integração local pronta em createCompanyPreviewLotWebRoot/createCompanyPreviewLotAndroidRoot, sem registro ou build; proofOrigin HTTPS loopback exato preparado. Próximo: na validação de entrega, usar essas entradas e janela de UI para formulário web real/Android, sem repetir a prova API nem criar empresa duplicada; depois revisar promoção/versão/empacotamento. Backend última auditoria OFFv5, sem alterações nesta fase. Convites e resumo SQL têm pendências separadas.",
+      "nextAction": "Cadastro pelo CNPJ entregue na 0.1.1, prévia corrigida na 0.1.2, aviso de acesso na 0.1.3 e novo pedido após desistência na 0.1.4 (commits cab7871, 0c71a14, ea92631 e 0fc0811). Testes em Node com dados sintéticos passaram em 27/12 (11 de 11). Falta a contestação de titularidade (APP-224) e a conferência da jornada no Android.",
       "evidence": [
         "docs/product/FLUXOS-E-IDENTIDADE.md",
         "docs/research/INTEGRACAO.md",
@@ -1080,7 +1088,13 @@
         "historical/e3566f2f003917bc92104f3b7f7534b9b1751f2e1cd93037f3bcecfac21fd35d.ref",
         "historical/96e68759472ec349e0bca2f6b2ed3bf4ec1418f8414a421393e5ff2a67e4ce50.ref",
         "historical/e5116a8c9381a1237b84d3d10f8d81b781e270e6220b8730618621134881095f.ref",
-        "historical/3b1aae7e4038331a38618831a08469798308ce6bb7c5075c33dfe81008e8226f.ref"
+        "historical/3b1aae7e4038331a38618831a08469798308ce6bb7c5075c33dfe81008e8226f.ref",
+        "docs/delivery/NOTAS-0.1.1.md",
+        "docs/delivery/NOTAS-0.1.2.md",
+        "docs/delivery/NOTAS-0.1.3.md",
+        "docs/delivery/NOTAS-0.1.4.md",
+        "apps/mobile/tests/company-registration-input.test.mjs",
+        "apps/mobile/tests/company-withdrawal.test.mjs"
       ],
       "regulatoryRequirements": [
         {
@@ -1271,7 +1285,8 @@
           "realBrowser": false,
           "defaultOffManifestUnchanged": true
         }
-      }
+      },
+      "lastReviewedAt": "2026-12-27"
     },
     {
       "id": "APP-009",
@@ -1288,7 +1303,7 @@
         "[R07] Sem acesso para vínculo pendente; pedido sem convite tem aceite auditável por ator autorizado; convite válido do gestor ativa vínculo diretamente sem segunda aprovação, com segurança técnica e trilha.",
         "Decisão provisória: funcionário ativo em uma empresa não solicita vínculo de funcionário em outra enquanto mantiver o vínculo atual; backend e UI devem aplicar, sem alterar paciente multivínculo ou conceder transferência automática."
       ],
-      "nextAction": "Checagem breve Chromium passou: emissão e aceite explícito de convite funcionário/cliente, empresa/conta visíveis, controles por papel e390px,9critérios com Auth/HTTP simulados. Contratos conectados históricos permanecem fechados e não foram repetidos. Candidatas normais web/Android em fonte; completar jornada normal/plataforma e regressões agrupadas perto da entrega. Sem APK/publicação/ativação agora.",
+      "nextAction": "Convite do gestor com entrada direta e pedido com aprovação entregues na 0.1.0 (commits f92ae83 e 711e13f). O ensaio Web local de aceite e repetição passou em 04/12. Falta registrar o resultado da prova hospedada com três contas e o aceite pelo link no Android.",
       "evidence": [
         "docs/product/FLUXOS-E-IDENTIDADE.md",
         "docs/research/INTEGRACAO.md",
@@ -1430,7 +1445,10 @@
         "historical/710be004ad460494a4f17530c67f3c5d7cf97d08bda0016abf398867351c07cf.ref",
         "historical/0d617c51a02cc3f55ef88ca60780f0ee0376b3fa27f3e201e6b0f8dbdd24b416.ref",
         "historical/e5116a8c9381a1237b84d3d10f8d81b781e270e6220b8730618621134881095f.ref",
-        "historical/3b1aae7e4038331a38618831a08469798308ce6bb7c5075c33dfe81008e8226f.ref"
+        "historical/3b1aae7e4038331a38618831a08469798308ce6bb7c5075c33dfe81008e8226f.ref",
+        "docs/delivery/NOTAS-0.1.0.md",
+        "supabase/candidates/staff-multi-company/README.md",
+        "supabase/candidates/invite-window-qa/managed/OPERACAO-QA.md"
       ],
       "regulatoryRequirements": [
         {
@@ -1505,7 +1523,8 @@
         "normalUiIntegrated": true,
         "currentEvidence": "apps/mobile/membership-invite-management-progress.json",
         "managementAfterReopen": true
-      }
+      },
+      "lastReviewedAt": "2026-12-27"
     },
     {
       "id": "APP-010",
@@ -1521,7 +1540,7 @@
         "Paciente só acessa nome/endereço/telefones públicos e próprio chat; troca de contexto separa API, realtime, cache, rascunhos e anexos sem agenda no MVP",
         "[R08] Encontrar empresa não dá acesso ao acervo; convite não revela saúde; geração só por funcionário aprovado com permissão."
       ],
-      "nextAction": "Checagem breve Chromium passou: emissão e aceite explícito de convite funcionário/cliente, empresa/conta visíveis, controles por papel e390px,9critérios com Auth/HTTP simulados. Contratos conectados históricos permanecem fechados e não foram repetidos. Candidatas normais web/Android em fonte; completar jornada normal/plataforma e regressões agrupadas perto da entrega. Sem APK/publicação/ativação agora.",
+      "nextAction": "Busca da empresa pelo nome fantasia na 0.0.43 e entrada como cliente por busca ou convite na 0.1.0 (commits d4b064e e f92ae83). Falta registrar o resultado da prova hospedada de convite de cliente e conferir a jornada no Android.",
       "evidence": [
         "docs/product/FLUXOS-E-IDENTIDADE.md",
         "docs/research/INTEGRACAO.md",
@@ -1649,7 +1668,10 @@
         "historical/710be004ad460494a4f17530c67f3c5d7cf97d08bda0016abf398867351c07cf.ref",
         "historical/0d617c51a02cc3f55ef88ca60780f0ee0376b3fa27f3e201e6b0f8dbdd24b416.ref",
         "historical/e5116a8c9381a1237b84d3d10f8d81b781e270e6220b8730618621134881095f.ref",
-        "historical/3b1aae7e4038331a38618831a08469798308ce6bb7c5075c33dfe81008e8226f.ref"
+        "historical/3b1aae7e4038331a38618831a08469798308ce6bb7c5075c33dfe81008e8226f.ref",
+        "docs/delivery/NOTAS-0.0.43.md",
+        "docs/delivery/NOTAS-0.1.0.md",
+        "supabase/candidates/invite-window-qa/managed/OPERACAO-QA.md"
       ],
       "regulatoryRequirements": [
         {
@@ -1690,12 +1712,13 @@
         "normalUiIntegrated": true,
         "currentEvidence": "apps/mobile/membership-invite-management-progress.json",
         "managementAfterReopen": true
-      }
+      },
+      "lastReviewedAt": "2026-12-27"
     },
     {
       "id": "APP-011",
       "title": "Implementar painel da plataforma com empresas, usuários, auditoria e logs",
-      "status": "backlog",
+      "status": "in_progress",
       "acceptance": [
         "Login administrativo separado do cadastro público, com autenticação reforçada e privilégios definidos",
         "Painel lista empresas e usuários e oferece auditoria e logs necessários com dados minimizados",
@@ -1705,12 +1728,17 @@
         "Dados exclusivos de ADM, logs restritos e informações de desenvolvimento não aparecem ao gestor, funcionário ou paciente por interface/API/push/exportação",
         "[R10] Gestor/admin não leem chat clínico por padrão; suporte excepcional tem finalidade, prazo e trilha."
       ],
-      "nextAction": "Após definir identidade e entidades, decidir superfície do painel, matriz de privilégios, concessão inicial e operações de suporte; implementar testes negativos antes de ampliar acesso.",
+      "nextAction": "O painel ADM com vínculos, moderação e feedback entrou na 0.0.39 (commits 6e8e5e7 e 7686280), e a busca de empresas, usuários e pendências na 0.0.40 (commit 33cf3ea). O fechamento da 0.0.39 (commit bba334a) registra consulta com MFA na prévia hospedada e deixa sem prova o uso administrativo na raiz pública. Faltam essa prova, a consulta de logs e a conferência no Android.",
       "evidence": [
         "docs/product/FLUXOS-E-IDENTIDADE.md",
         "docs/testing/ESTRATEGIA.md",
         "docs/architecture/CLASSIFICACAO-E-PERMISSOES.md",
-        "docs/research/INTEGRACAO.md"
+        "docs/research/INTEGRACAO.md",
+        "docs/delivery/NOTAS-0.0.39.md",
+        "docs/delivery/NOTAS-0.0.40.md",
+        "apps/mobile/src/AdminDirectory.tsx",
+        "apps/mobile/src/MembershipAdminSurface.tsx",
+        "apps/mobile/tests/moderation-menu-session.test.ts"
       ],
       "regulatoryRequirements": [
         {
@@ -1739,7 +1767,8 @@
       ],
       "implementationEvidence": [],
       "deliveryPhase": "mvp-chat-or-applicable-release-stage",
-      "mvpBlocking": true
+      "mvpBlocking": true,
+      "lastReviewedAt": "2026-12-27"
     },
     {
       "id": "APP-012",
@@ -2346,8 +2375,12 @@
       "acceptance": [
         "[R12] Testes negativos passam; sem conta privilegiada compartilhada; recuperação não contorna controles de identidade."
       ],
-      "nextAction": "Avisos públicos seguros agora integrados e comprovados no Phone8 em APP-203, preservando confirmação e recuperação. Auth individual/Keystore/restore explícito têm provas próprias. APP-204 registra expiração com app continuamente ativo; recuperar senha esquecida/reenvio/callback e demais critérios R12 continuam pendentes, sem contornar identidade.",
+      "nextAction": "Avisos públicos seguros agora integrados e comprovados no Phone8 em APP-203, preservando confirmação e recuperação. Auth individual/Keystore/restore explícito têm provas próprias. APP-204 registra expiração com app continuamente ativo; Recuperação de senha por código implementada e provada em Auth local, na Web exportada e em APK de bancada no emulador API 30, sem publicação. Em 27/12/2026 o modelo de e-mail foi aplicado no projeto hospedado e o remetente conferido. O emulador repetiu a jornada com código de 8 números, como no hospedado. Antes de publicar: testar com e-mail real e no APK candidato. Reenvio da confirmação e demais critérios R12 continuam pendentes, sem contornar identidade.",
       "evidence": [
+        "apps/mobile/tests/password-reset.test.ts",
+        "tests/password-reset-qa/README.md",
+        "supabase/maintenance/app024/README.md",
+        "tests/android-qa/README.md",
         "docs/research/INTEGRACAO.md",
         "historical/ec477bbd67cc0c50c7bee296cf77ba1dc6da0487c44a929df38067a7f1ba5b26.ref",
         "historical/7cdb94454a4808d9a1146313827744014f53cde6150a636b291f982dae97cb7e.ref",
@@ -2556,7 +2589,7 @@
         "[R19] Nível 1 não revela empresa, atendente ou mensagem; níveis superiores refletem escolha explícita e autorização. Logs analíticos permanecem minimizados e sem conteúdo sensível. Preferência no app não presume permissão Android/iOS.",
         "Preferência persistente de produção não é herdada por outra conta no aparelho, não se perde silenciosamente no refresh e é relida antes de novos envios; proposta de resolução usuário/dispositivo precisa de decisão explícita."
       ],
-      "nextAction": "Startup com erro seguro/retry explícito substitui logoeterno em montagemQA:10 testescontroller+4handoff/typechecks e5 critériosAndroid/12etapasfonte2. Bootstrapprivacy fechaantesdomain; factoryfailrestauraerro; tardioapósprazonãoabreappautomaticamente. Locktimeout500ms/processoparcial.newfailclosedprovados,semclaimpowerloss. Desktopreconectado,35hashes conferidos; cleanup1killreconciliadoreadonly(PID/serialausentes),CIMglobalindisponível,semrerun. BackendHTTP22checks/3waits pronto. Próximosgates: recuperaçãoassistidareal/quota/retenção/aparelhos eAuth/gatewayautorizados/OSpush. Phone0.1.11/remoto/políticaintactos;PostgREST 16.5 já instalado; preferências ainda não validadas nele.",
+      "nextAction": "O cliente de push com consentimento entrou no pacote Android da 0.1.0 (commit 711e13f). Em 04/12 o emulador API 36 mostrou o aviso genérico em segundo plano e com a tela bloqueada, com evento sintético. Falta registrar a instalação do despachante no servidor e provar a entrega real pelo FCM em aparelho físico. Só o nível mínimo de privacidade está coberto.",
       "evidence": [
         "docs/research/INTEGRACAO.md",
         "docs/product/NOTIFICACOES.md",
@@ -2586,7 +2619,12 @@
         "historical/cb4763663a76775809d7a049034ff3da481ebe29c2c4731edc033943498a1c87.ref",
         "historical/928f14ba0b985ef908faa8771a56e5c69c66c33f824c95c61021d6a9d5782a25.ref",
         "historical/5bc6ee6fec266c355532a5cfe92e9c3600baccbd2e492399e04b75ec6090e05c.ref",
-        "historical/3ef02a49a27d28f0c61d59503453d6b44a022751b16e2f5245e2e21b93eec8de.ref"
+        "historical/3ef02a49a27d28f0c61d59503453d6b44a022751b16e2f5245e2e21b93eec8de.ref",
+        "docs/testing/APP-028-051-ANDROID-AVISO-GENERICO.md",
+        "supabase/candidates/android-push/RECURRING.md",
+        "tools/android/notification-qa/fcm/README.md",
+        "apps/mobile/native/push/ConnectMessagingService.kt",
+        "apps/mobile/candidates/messaging39/release-plan.PREPARED.json"
       ],
       "implementationEvidence": [
         "packages/chat/src/notifications.ts",
@@ -2621,7 +2659,8 @@
         }
       ],
       "deliveryPhase": "mvp-chat-or-applicable-release-stage",
-      "mvpBlocking": true
+      "mvpBlocking": true,
+      "lastReviewedAt": "2026-12-27"
     },
     {
       "id": "APP-029",
@@ -3560,7 +3599,7 @@
       "mvpBlocking": true
     },
     {
-      "status": "backlog",
+      "status": "in_progress",
       "implementationEvidence": [],
       "deliveryPhase": "mvp-chat",
       "mvpBlocking": true,
@@ -3573,10 +3612,17 @@
         "Mensagens futuras de IA têm autoria distinta; participação nos indicadores permanece decisão futura",
         "Visibilidade inicial dos indicadores destinada à equipe; eventual apresentação ao paciente exige decisão explícita"
       ],
-      "nextAction": "Durante a fatia de chat APP-004, consolidar as decisões pendentes dos indicadores e testar com históricos sintéticos; não inventar política de desempate.",
+      "nextAction": "Indicadores de quem mais respondeu e da última resposta na caixa da equipe desde a 0.0.38, com autoria na conversa na 0.1.0 (commits be907be e 526cb16). O empate aparece como empate, sem desempate. Falta registrar a regra para funcionário desligado e mensagem removida, e conferir no Android.",
       "evidence": [
-        "docs/product/MVP-CHAT.md"
-      ]
+        "docs/product/MVP-CHAT.md",
+        "docs/delivery/NOTAS-0.0.38.md",
+        "docs/delivery/NOTAS-0.1.0.md",
+        "supabase/migrations/20261214035509_connect_team.sql",
+        "packages/chat-client/src/recent-inbox.ts",
+        "apps/mobile/src/MembershipHostView.tsx",
+        "apps/mobile/src/TeamAuthors.tsx"
+      ],
+      "lastReviewedAt": "2026-12-27"
     },
     {
       "status": "in_progress",
@@ -3597,7 +3643,7 @@
         "Preferências por usuário/dispositivo e permissão do sistema tratadas separadamente, sem herança indevida entre contas",
         "Importância inicial antes de marcação, renotificação, desmarcação e casos sem atendente são decisões validadas antes de implementar"
       ],
-      "nextAction": "Prioridade adiada até primeiro texto paciente↔empresa conforme decisão de Lucas em09/11; não é dependência desse ensaio. APP148 ligou importância àlease ehost comHTTPfictício (190client/435mobile). Permanecefora dajornadaonline; gatesreviewfinalbloqueada/APP147privacidade/Authreais/promoção. Persistênciaprefs/OS/push/renotificação/importânciaautomática continuam etapas próprias.",
+      "nextAction": "O cliente de push com consentimento entrou no pacote Android da 0.1.0 (commit 711e13f). Em 04/12 o emulador API 36 mostrou o aviso genérico em segundo plano e com a tela bloqueada, com evento sintético. Falta registrar a instalação do despachante no servidor e provar a entrega real pelo FCM em aparelho físico. Marcação de importância e os quatro níveis continuam como etapas próprias.",
       "evidence": [
         "docs/product/NOTIFICACOES.md",
         "docs/testing/ESTRATEGIA.md",
@@ -3606,9 +3652,15 @@
         "historical/e42f154760570e666ee3163a4e9e06be7559c6c631aada1e74dd995ee64c4b52.ref",
         "historical/9b2e9ae1ed944b6ef5e43b38d16827a331cb81aeb1c2291ff41e41fe6ecee44f.ref",
         "historical/3c3a437dd2c6d40c9c146ebf5106163f327280171295247b1c8d70ad5aeff99d.ref",
-        "historical/0930b44a956033c25c5ba4ebf8119fd2cf51bb2cf004c9577f8d1dbfd0b67bef.ref"
+        "historical/0930b44a956033c25c5ba4ebf8119fd2cf51bb2cf004c9577f8d1dbfd0b67bef.ref",
+        "docs/testing/APP-028-051-ANDROID-AVISO-GENERICO.md",
+        "supabase/candidates/android-push/RECURRING.md",
+        "tools/android/notification-qa/fcm/README.md",
+        "apps/mobile/native/push/ConnectMessagingService.kt",
+        "apps/mobile/candidates/messaging39/release-plan.PREPARED.json"
       ],
-      "scheduling": "Após texto piloto utilizável; não bloqueia a próxima fatia. Retomar antes se houver falha real impeditiva ou requisito aplicável."
+      "scheduling": "Após texto piloto utilizável; não bloqueia a próxima fatia. Retomar antes se houver falha real impeditiva ou requisito aplicável.",
+      "lastReviewedAt": "2026-12-27"
     },
     {
       "status": "in_progress",
@@ -4232,7 +4284,7 @@
         "Regressão, limites e trade-offs registrados; nenhum orçamento é apresentado como alcançado sem evidência",
         "Astra reformula efetivamente o frontend móvel de ponta a ponta, com linguagem visual coesa e fluxos preservados, medição antes/depois das transições e entrega conjunta web/APK."
       ],
-      "nextAction": "Consolidar as medidas de abertura/retomada já obtidas nos lotes26–29 e priorizar lacunas de desempenho com ganho demonstrável, sem repetir provas concluídas. Travamento original, acústica e aparelho modesto continuam sem confirmação física.",
+      "nextAction": "O reaproveitamento de miniaturas entrou na 0.0.39 (commits 442e727 e d45d36b). O relato de uma miniatura mostrar outra foto não foi reproduzido em teste, na Web montada nem no emulador Android 14 (PR 5). O mesmo PR corrige a foto presa no ícone na Web e a conversa que não descia até a foto enviada, e está na branch do lote 0.1.5. Falta testar câmera, aparelho físico, Safari e Firefox e medir em aparelho modesto.",
       "evidence": [
         "docs/project/PROTOTIPO-E-DESEMPENHO.md",
         "docs/testing/ESTRATEGIA.md",
@@ -4258,10 +4310,14 @@
         "historical/2839ff0820857110c286d4396d9903204d5dc3345808becae1591ff7c0d57627.ref",
         "historical/1a3219ea9657803ddc4a1c7619d33325dc69c2274d0c42b294bb9098477fba43.ref",
         "historical/5473ce1aecfc2b651e75f52866a34583cd6a12f3ac8a581c2e9875a38923694e.ref",
-        "historical/fa903dd693863bfc7cfa471526cfa3f688d4ef2716a7db23e1e909f42f800c43.ref"
+        "historical/fa903dd693863bfc7cfa471526cfa3f688d4ef2716a7db23e1e909f42f800c43.ref",
+        "docs/delivery/NOTAS-0.0.39.md",
+        "docs/delivery/NOTAS-0.0.40.md",
+        "apps/mobile/tests/image-cache-reentry.test.ts"
       ],
       "implementationEvidence": [],
-      "scheduling": "Próxima frente imediatamente após APP-200, por pedido explícito de Lucas em 16/11/2026."
+      "scheduling": "Próxima frente imediatamente após APP-200, por pedido explícito de Lucas em 16/11/2026.",
+      "lastReviewedAt": "2026-12-27"
     },
     {
       "id": "APP-055",
@@ -8814,19 +8870,24 @@
     {
       "id": "APP-163",
       "title": "Ativar e validar associação HTTPS do domínio no release Android",
-      "status": "backlog",
+      "status": "in_progress",
       "acceptance": [
         "Confirmar domínio controlado/autorizado, pacote final e certificado de assinatura distribuído sem expor chave privada",
         "Publicar assetlinks.json e configuração de verificação somente após autorização concreta, preservando fallback e caminhos aprovados",
         "Testar associação real, toque de link, instalação limpa, domínio errado e diferenças de versão Android; não tratar Intent explícito ou override manual como verificação"
       ],
-      "nextAction": "Aguardar domínio/release e autorização de publicação; roteiro concreto em APP-LINKS-ATIVACAO.md. QA reservado de APP-162 não demonstra domínio verificado. Não alterar associações, preferências do sistema, DNS ou serviços para simular conclusão.",
+      "nextAction": "O pacote oficial desde a 0.1.0 inclui os App Links de convite (commits 929b422 e 711e13f). As rotas da Web foram aplicadas em 17/12 pela execução 50169698668 do Connect Web manual, na main. A publicação de 26/12 (execução 51902917607) conferiu por HTTPS as rotas e o arquivo de associação. Falta comprovar no Android o estado verified e o toque normal no link, com instalação limpa e versões diferentes do sistema.",
       "evidence": [
         "historical/2f5b9b74436fe1e4a1d3da7b44c03d15b6ad1d83c34e931468e1d07e11a63af4.ref",
-        "historical/37a125f56c6b832810d04919d56f7c419062442238de1909756219b4c5979d6a.ref"
+        "historical/37a125f56c6b832810d04919d56f7c419062442238de1909756219b4c5979d6a.ref",
+        "docs/delivery/NOTAS-0.1.0.md",
+        "apps/mobile/scripts/membership-invite-manifest.mjs",
+        "apps/mobile/candidates/messaging39/release-plan.PREPARED.json",
+        "apps/mobile/candidates/staff-invite-qa/README.md"
       ],
       "deliveryPhase": "verified-link-release-after-authorization",
-      "mvpBlocking": false
+      "mvpBlocking": false,
+      "lastReviewedAt": "2026-12-27"
     },
     {
       "id": "APP-164",
@@ -9631,7 +9692,7 @@
         "Backend usa autorização própria e trilha restrita, sem secret/service_role no cliente ou promessa de apagar acervos sujeitos a retenção",
         "Nenhuma simulação/port sem backend é apresentada como exclusão online disponível"
       ],
-      "nextAction": "Ciclo de vida preparado em APP207:21 testes novos/15 regressões, sem montagem nem exclusão. Revisão de impacto APP205 permanece preparação. Antes da integração, aprovar política/inventário por categoria, revisar plano/recibo e implementar executor/status/idempotência autorizados, UI/reautenticação e confirmação Android reais. Phone9 preservado; nenhuma exclusão disponível.",
+      "nextAction": "Sucessão da empresa e encerramento de conta passaram no laboratório isolado (commits b4d6899, 8f00431 e eea0b23). As migrações foram aplicadas ao pré-alfa, restritas a rodadas de QA com contas sintéticas (commit f1f88fc). Não está disponível para pessoas reais. Falta aprovar a política de retenção, classificar as contas técnicas e provar no Android.",
       "evidence": [
         "docs/architecture/CLASSIFICACAO-E-PERMISSOES.md",
         "historical/e8e9f31bad1e5f3ea97afa8d8d67317c2e53c63661274a386e8f0b222305ed94.ref",
@@ -9640,8 +9701,14 @@
         "historical/d6afaf9eb9ac9998f37ad98937ea6f8c8ba6d4e9c64ea7ec52e5788f0b0f0336.ref",
         "historical/274c66b31d9729580a69226ed9bea398e495e262ac27106faa609e22fba70c18.ref",
         "historical/73bd8208412610dd89faaf37045c43c7863fc8f0c026dd2695dc7dbf862d48c5.ref",
-        "historical/1168ceae156b8aa961db2689080933d63a0bfa820f0d698238550d1973f63859.ref"
-      ]
+        "historical/1168ceae156b8aa961db2689080933d63a0bfa820f0d698238550d1973f63859.ref",
+        "supabase/candidates/account-succession/README.md",
+        "supabase/deployment/account-succession/README.md",
+        "supabase/migrations/20261216223304_connect_account_succession_pre_alpha.sql",
+        "supabase/migrations/20261216224220_connect_account_exit_closed_session.sql",
+        "apps/mobile/src/AccountExit.tsx"
+      ],
+      "lastReviewedAt": "2026-12-27"
     },
     {
       "id": "APP-200",
@@ -11196,7 +11263,7 @@
         "Não exigir comprovação documental prévia de representação ou renovação220 no caminho normal",
         "Pedido anterior não bloqueia cadastrar empresa distinta; preservar histórico, unicidade solicitante/CNPJ e intenção original se confirmação se perder; testar contexto e leitura de outra conta."
       ],
-      "nextAction": "Integração local pronta em createCompanyPreviewLotWebRoot/createCompanyPreviewLotAndroidRoot, sem registro ou build; proofOrigin HTTPS loopback exato preparado. Próximo: na validação de entrega, usar essas entradas e janela de UI para formulário web real/Android, sem repetir a prova API nem criar empresa duplicada; depois revisar promoção/versão/empacotamento. Backend última auditoria OFFv5, sem alterações nesta fase. Convites e resumo SQL têm pendências separadas.",
+      "nextAction": "Cadastro pelo CNPJ entregue na 0.1.1, prévia corrigida na 0.1.2, aviso de acesso na 0.1.3 e novo pedido após desistência na 0.1.4 (commits cab7871, 0c71a14, ea92631 e 0fc0811). Testes em Node com dados sintéticos passaram em 27/12 (11 de 11). Falta conferir a jornada completa no Android.",
       "evidence": [
         "docs/product/DIRETRIZES-LUCAS-2026-11-09.md",
         "packages/access/src/company-registry.ts",
@@ -11585,7 +11652,13 @@
         "historical/12cce89d2efb9236dea1c1d83791b9ebc581ca30bde284a02e26eba38b7003b1.ref",
         "historical/e76583013793d355b38e7ce1077ca4bfd094c7b231d08baa47075dd23e5877dd.ref",
         "historical/e3566f2f003917bc92104f3b7f7534b9b1751f2e1cd93037f3bcecfac21fd35d.ref",
-        "historical/96e68759472ec349e0bca2f6b2ed3bf4ec1418f8414a421393e5ff2a67e4ce50.ref"
+        "historical/96e68759472ec349e0bca2f6b2ed3bf4ec1418f8414a421393e5ff2a67e4ce50.ref",
+        "docs/delivery/NOTAS-0.1.1.md",
+        "docs/delivery/NOTAS-0.1.2.md",
+        "docs/delivery/NOTAS-0.1.3.md",
+        "docs/delivery/NOTAS-0.1.4.md",
+        "apps/mobile/tests/company-registration-input.test.mjs",
+        "apps/mobile/tests/company-withdrawal.test.mjs"
       ],
       "dependencies": [
         "APP-008"
@@ -13567,7 +13640,8 @@
           "realBrowser": false,
           "defaultOffManifestUnchanged": true
         }
-      }
+      },
+      "lastReviewedAt": "2026-12-27"
     },
     {
       "id": "APP-224",
@@ -14918,13 +14992,13 @@
     {
       "id": "APP-261",
       "title": "Corrigir teclado e investigar primeira retomada física do aplicativo",
-      "status": "blocked",
+      "status": "monitoring",
       "acceptance": [
         "Novas mensagens e recibos reais atualizam com teclado/rascunho sem encobrir última mensagem ou perder texto",
         "Preservar posição ao ler histórico antigo; guardas de foco/contexto/visibilidade e áudio/cache continuam corretas",
         "Investigar crash físico de primeira retomada; distinguir reprodução, mitigação e limites do emulador"
       ],
-      "nextAction": "Correção de teclado entregue no32; investigação do crash físico de primeira retomada aguarda log/versão exata do aparelho. Duas retomadas do APK32 e QA anteriores sem reprodução não demonstram resolução física. Preservar dados, coletar evidência do aparelho quando disponível, sem bloquear frente independente APP052.",
+      "nextAction": "Em 27/12/2026 Lucas relatou no projeto que o app está sem falhar faz um tempo. O relato não informa versão nem aparelho, e a causa da falha na primeira retomada não foi confirmada. A correção do teclado foi entregue na 0.0.32. Acompanhar; se a falha voltar, registrar versão, aparelho e log. Para concluir, registrar versão e aparelho em que a retomada passou.",
       "evidence": [
         "historical/6c79a9691da8f3b4bf7f4c634abcb18fa7cf103d373c71c45f0d30ceefd1a567.ref",
         "apps/mobile/tests/keyboard-message-viewport.test.ts",
@@ -14943,7 +15017,8 @@
         "historical/bcb90810ce7f1a0c022408a8d57ae0f1bd55e996962ed8c9d32108623355eef5.ref",
         "historical/61a5aa36184a0df51772767c046ca2b424688a1556f153646c0b40feade7261b.ref",
         "historical/941a5df46a50b3fc05730ba41017bc7eef37299d0654513041b7ed2a6e0e6137.ref"
-      ]
+      ],
+      "lastReviewedAt": "2026-12-27"
     },
     {
       "id": "APP-262",
@@ -15109,10 +15184,10 @@
     {
       "id": "APP-266",
       "title": "Administrar vinculos de funcionario e cliente por empresa com auditoria",
-      "status": "next",
+      "status": "in_progress",
       "priority": "P1",
       "owner": "Assistente Connect",
-      "lastReviewedAt": "2026-11-20",
+      "lastReviewedAt": "2026-12-27",
       "deliveryPhase": "primeira-adicao-apos-fechar-0.0.33",
       "dependencies": [
         "APP-006",
@@ -15127,10 +15202,16 @@
         "Desenhar a interface normal com revisao de empresa/alvo/papel/motivo e resultados claros; validar controles positivos e negativos de servidor e a trilha atomica antes da entrega. Testes focados durante dev e regressao agrupada no futuro candidato, preservando audio/imagens/cache/recibos.",
         "Iniciar somente apos fechar o par APK/web e checkpoint do 0.0.33. Este registro nao instala/ativa acesso privilegiado hospedado e nao entra no candidato33 atual."
       ],
-      "nextAction": "Primeira adicao funcional depois do fechamento0.0.33, conformeLucas Sentinel_62a0361e99888191a0fec033ce34f924: preparar o recorte administrador de vinculos escopado, reaproveitando guardas/auditoria deAPP217 sem confundir prova local com disponibilidade. Manter APP224 separado; nao implementar ou conceder acesso agora.",
+      "nextAction": "A tela de vínculos com e-mail exato, papel e motivo entrou desligada na 0.0.38 (commit be907be) e foi ligada na composição desde a 0.0.39 (commit 7686280). Falta localizar ou versionar o SQL do servidor, registrar as negativas e a trilha atômica e conferir a jornada no Android. O fechamento da 0.0.39 (commit bba334a) prova consulta com MFA na prévia hospedada, sem citar criação ou revogação de vínculo por essa tela.",
       "evidence": [
         "docs/project/AMBIENTE.md",
-        "docs/architecture/CLASSIFICACAO-E-PERMISSOES.md"
+        "docs/architecture/CLASSIFICACAO-E-PERMISSOES.md",
+        "docs/delivery/NOTAS-0.0.38.md",
+        "docs/delivery/NOTAS-0.0.39.md",
+        "apps/mobile/src/MembershipAdminView.tsx",
+        "packages/chat-client/src/membership-admin.ts",
+        "apps/mobile/tests/staff-audit-http.test.ts",
+        "apps/mobile/candidates/messaging39/release-plan.PREPARED.json"
       ],
       "sourceUserMessage": "Sentinel_62a0361e99888191a0fec033ce34f924"
     },
@@ -15200,10 +15281,10 @@
     {
       "id": "APP-268",
       "title": "Ajustar selecao de audio,acompanhamento de novas mensagens e balao pendente de texto",
-      "status": "next",
+      "status": "monitoring",
       "priority": "P1",
       "owner": "Assistente Connect",
-      "lastReviewedAt": "2026-11-21",
+      "lastReviewedAt": "2026-12-27",
       "dependencies": [
         "APP-267"
       ],
@@ -15212,9 +15293,15 @@
         "Acompanhar chegada somente perto do fim;preservar leitura do historico e polling sem mudanca.",
         "Texto pendente no mesmo balao por clientMessageId,reconciliacao/retry sem duplicacao e sem acoes prematuras."
       ],
-      "nextAction": "Abrir checkout/branch separado a partir da release34 verificada;primeiro confirmar chegada ao historico Web/Android,depois poucos testes focais de posicao/audio/pendencia. Planejamento apenas;fora do produto34.",
+      "nextAction": "Entregue na 0.0.37 (commit db00d21) e ajustado na 0.0.41 (commits b636ed7 e fb87178). Os testes em Node com transporte sintético passaram em 27/12 (11 de 11). Falta conferir no Android, no APK atual: seleção do áudio, chegada de mensagem perto do fim e durante a leitura do histórico, e balão pendente. Não há registro dessa prova no repositório.",
       "evidence": [
-        "docs/product/CHAT-PROXIMO-RECORTE-APP268.md"
+        "docs/product/CHAT-PROXIMO-RECORTE-APP268.md",
+        "docs/delivery/NOTAS-0.0.37.md",
+        "docs/delivery/NOTAS-0.0.41.md",
+        "apps/mobile/src/conversation-timeline.ts",
+        "apps/mobile/src/recent-arrival-intent.ts",
+        "apps/mobile/tests/chat268-timeline.test.ts",
+        "apps/mobile/tests/message-removal-audio-action.test.mjs"
       ]
     },
     {
@@ -15256,6 +15343,183 @@
       "evidence": [
         "docs/testing/IMAGENS-0.0.35.md"
       ]
+    },
+    {
+      "id": "APP-272",
+      "title": "Reabrir imagem recebida com o acesso atual conferido",
+      "status": "monitoring",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "A foto recebida reabre após atualização ou falha de leitura, com autorização atual do servidor."
+      ],
+      "nextAction": "Entregue na 0.0.36 (commits 6a286dc e 4b1cb14). As notas registram uma mensagem única em dois emuladores Android e a abertura no Chromium. Falta aparelho físico.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.0.36.md",
+        "apps/mobile/candidates/messaging36/release-plan.PREPARED.json",
+        "apps/mobile/tests/image-cache-reentry.test.ts"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
+    },
+    {
+      "id": "APP-273",
+      "title": "Mostrar miniaturas na conversa e guardar mídia recebida em cache",
+      "status": "monitoring",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "Miniatura automática na conversa, JPEG como padrão com Original condicional, progresso no centro e cache cifrado de até 100 MiB."
+      ],
+      "nextAction": "Entregue na 0.0.36 (commits 6a286dc e 4b1cb14), com foto recebida em dois emuladores Android. Falta registro da prova do limite do cache e de aparelho físico. A miniatura trocada segue em APP-054.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.0.36.md",
+        "apps/mobile/candidates/messaging36/release-plan.PREPARED.json",
+        "apps/mobile/tests/image-cache-reentry.test.ts"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
+    },
+    {
+      "id": "APP-278",
+      "title": "Tirar foto pelo chat e revisar antes de enviar",
+      "status": "monitoring",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "A câmera usa a mesma revisão local da galeria, e recusar a permissão não escolhe outra fonte.",
+        "A captura privada é apagada após envio, erro ou troca de conversa."
+      ],
+      "nextAction": "Entregue na 0.0.42 (commit fbed7cf). Web publicada pela execução 49027706349. Testes em Node passaram em 27/12 (3 de 3). Falta conferir câmera e permissão no Android.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.0.42.md",
+        "apps/mobile/tests/photo-capture.test.ts",
+        "apps/mobile/src/android-photo-capture.ts"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
+    },
+    {
+      "id": "APP-282",
+      "title": "Conversar com colegas da mesma empresa",
+      "status": "monitoring",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "Em Equipe, gestor e funcionários da mesma empresa conversam entre si, separados do atendimento aos clientes."
+      ],
+      "nextAction": "Entregue na 0.1.0 (commits 526cb16 e c9ce0a8). Web publicada pela execução 50170196277. Testes em Node passaram em 27/12 (3 de 3). Falta conferir no Android.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.1.0.md",
+        "apps/mobile/src/TeamChat.tsx",
+        "packages/chat-client/tests/team-direct.test.ts",
+        "supabase/migrations/20261214035509_connect_team.sql"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
+    },
+    {
+      "id": "APP-285",
+      "title": "Usar nome fantasia no cadastro, na busca e nas conversas",
+      "status": "monitoring",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "Busca por nome fantasia ou razão social, nome fantasia na lista e no chat, e edição opcional pelo gestor."
+      ],
+      "nextAction": "Entregue na 0.0.43 (commit d4b064e; o 561fdd3, na main, liga a entrega a este ID). Web publicada pela execução 49149809600. Falta conferir no Android.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.0.43.md",
+        "apps/mobile/src/CompanyNameSettings.tsx",
+        "supabase/migrations/20261213165818_connect_company_trade_name.sql"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
+    },
+    {
+      "id": "APP-286",
+      "title": "Integrar conta por e-mail, equipe, clientes e convites na versão oficial",
+      "status": "in_progress",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "Conta por e-mail, cadastro de empresa, equipe, conversas com clientes, autoria e recibos na mesma versão.",
+        "Convites com conferência antes do aceite e rotas de link verificadas."
+      ],
+      "nextAction": "Entregue na 0.1.0 build 50 (commits be66cfe e 711e13f). Web publicada pela execução 50170196277. Falta registrar o resultado da prova hospedada de convites e a aplicação da migração de recibos do gestor no projeto oficial, e conferir a jornada no Android.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.1.0.md",
+        "apps/mobile/candidates/messaging39/release-plan.PREPARED.json",
+        "supabase/candidates/invite-window-qa/managed/OPERACAO-QA.md",
+        "supabase/deployment/manager-customer-chat/README.md"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
+    },
+    {
+      "id": "APP-289",
+      "title": "Cadastrar a empresa pelo CNPJ e corrigir o mesmo pedido",
+      "status": "monitoring",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "O CNPJ preenche a razão social, com a grafia oficial quando só ela muda.",
+        "O pedido pode ser corrigido e retomado sem recomeçar, e a tela avisa quando a conta não pode buscar."
+      ],
+      "nextAction": "Entregue nas versões 0.1.1 a 0.1.3 (commits cab7871, cb39587, 0c71a14 e ea92631). Web publicada pelas execuções 51822314901, 51853476880 e 51869701021. Testes em Node passaram em 27/12 (8 de 8). Falta conferir no Android.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.1.1.md",
+        "docs/delivery/NOTAS-0.1.2.md",
+        "docs/delivery/NOTAS-0.1.3.md",
+        "apps/mobile/tests/company-registration-input.test.mjs",
+        "apps/mobile/tests/legacy-registration.test.mjs"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
+    },
+    {
+      "id": "APP-290",
+      "title": "Desistir do pedido e recomeçar com o mesmo CNPJ",
+      "status": "monitoring",
+      "owner": "Assistente Connect",
+      "lastReviewedAt": "2026-12-27",
+      "acceptance": [
+        "Após desistir, o formulário fica vazio e o mesmo CNPJ gera um pedido novo, com nova conferência.",
+        "Pedido recusado na análise continua com Corrigir dados."
+      ],
+      "nextAction": "Entregue na 0.1.4 build 54 (commits 0fc0811 e 175a084). Web publicada pela execução 51902917607. Testes em Node passaram em 27/12 (3 de 3). Falta conferir a jornada no APK 0.1.4 e registrar a aplicação da migração no banco.",
+      "evidence": [
+        "docs/delivery/NOTAS-0.1.4.md",
+        "apps/mobile/tests/company-withdrawal.test.mjs",
+        "supabase/maintenance/app290/README.md",
+        "supabase/migrations/20261226040000_connect_restart_withdrawn_company.sql"
+      ],
+      "provenance": {
+        "source": "commits e notas de entrega",
+        "recordedAt": "2026-12-27",
+        "note": "Registro reconstruído. O título e os critérios originais deste ID não estão no repositório; conferir com a fila de planejamento citada em docs/project/AMBIENTE.md."
+      }
     }
   ],
   "regulatoryIntegration": {
@@ -15659,7 +15923,7 @@
       "scope": "Slogan principal ResiCheck Connect; aplicar web agora e demais pontos no lote pertinente, sem APK isolado."
     }
   },
-  "implementationSummary": "Hotfix0.0.34 APP267 entregue:APK assinado privado/hash,Web34 e PNG/inbox verificados;checkpoint46c369a publicado e retomado do GitHub. Notas finais apenas;main preservada. Sem prova fisica.",
+  "implementationSummary": "Versão atual: 0.1.4 build 54, fonte 175a084. A Web foi publicada em 26/12 pela execução 51902917607 do Connect Web manual, na main. As notas declaram a versão disponível também no Android, mas o repositório não registra prova dela em emulador ou aparelho físico.",
   "prototype": {
     "version": "0.1.0",
     "framework": {

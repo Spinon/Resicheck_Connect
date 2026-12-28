@@ -1,5 +1,8 @@
 param([Parameter(Mandatory=$true)][string]$CandidateRoot,[Parameter(Mandatory=$true)][string]$Apk)
 $ErrorActionPreference='Stop'
+# Also runs on Windows PowerShell 5.1, which lacks ToHexString, HashData and Latin1.
+Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
+function Get-Sha256Hex([byte[]]$Data){$h=[Security.Cryptography.SHA256]::Create();try{return ([BitConverter]::ToString($h.ComputeHash($Data)) -replace '-','').ToLowerInvariant()}finally{$h.Dispose()}}
 $workspace=[IO.Path]::GetFullPath($CandidateRoot);$candidate=[IO.Path]::GetFullPath($Apk)
 if(-not $candidate.StartsWith($workspace+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -or -not(Test-Path -LiteralPath $candidate -PathType Leaf)){throw 'Candidate APK must remain in owned clone'}
 & node (Join-Path $workspace 'apps/mobile/candidates/messaging39/prepare-android.mjs') --root $workspace --apply-native
@@ -59,7 +62,7 @@ try{
  $expoEntry=$expoEntries[0];if($expoEntry.Length -lt 2 -or $expoEntry.Length -gt 16384){throw 'Embedded Expo config outside reviewed size bound'}
  $expoStream=$expoEntry.Open();$expoMemory=[IO.MemoryStream]::new()
  try{$expoStream.CopyTo($expoMemory);$expoBytes=$expoMemory.ToArray()}finally{$expoStream.Dispose();$expoMemory.Dispose()}
- $expoSha=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($expoBytes)).ToLowerInvariant()
+ $expoSha=Get-Sha256Hex $expoBytes
  if($expoSha -ne $archivedPreparation.expoConfigSha256){throw 'Embedded Expo asset differs from reviewed per-profile configuration'}
  $expoConfig=[Text.Encoding]::UTF8.GetString($expoBytes)|ConvertFrom-Json
  if($expoConfig.version -ne $selected.versionName -or $expoConfig.android.package -ne $selected.package -or $expoConfig.android.versionCode -ne $selected.versionCode -or $expoConfig.name -ne $selected.label -or $expoConfig.extra.buildProfile -ne $Profile -or $expoConfig.extra.realBackend -ne $true -or $expoConfig.updates.enabled -ne $false){throw 'Embedded Expo metadata contradicts native build identity or update policy'}
@@ -69,7 +72,7 @@ try{
  $entry=$archive.GetEntry('assets/index.android.bundle');if(-not $entry){throw 'JS bundle missing'}
  $stream=$entry.Open();$memory=[IO.MemoryStream]::new()
  try{$stream.CopyTo($memory);$bytes=$memory.ToArray()}finally{$stream.Dispose();$memory.Dispose()}
- $strings=[Text.Encoding]::Latin1.GetString($bytes)
+ $strings=[Text.Encoding]::GetEncoding(28591).GetString($bytes)
  if(-not $strings.Contains($config.publishableKey) -or -not $strings.Contains($config.projectUrl)){throw 'Reviewed public configuration not found in bundle'}
  foreach($fixture in @('APP204_QA','expireFirstSignInAfterMs','qa-read-retry','syntheticpass','synthetic-password','synthetic.access.value','synthetic-refresh','opaque-synthetic','local_build_admission_only','@example.invalid','/auth/v1/admin/')){if($strings.Contains($fixture)){throw 'Test/admin fixture found in connected bundle'}}
  foreach($route in @('send_text','basic-manual','my_connect_memberships','my_connect_staff_employer','connect_staff_inbox','search_connect_companies','managed_connect_staff','link_patient','request_staff','approve_staff','revoke_staff')){if(-not $strings.Contains($route)){throw 'Expected membership management surface missing from bundle'}}
@@ -79,7 +82,7 @@ try{
   if($decoded.role -eq 'service_role'){throw 'Privileged JWT found in bundle'}
  }
  foreach($file in $archive.Entries){if($file.FullName -match '(?:^|/)\.env(?:\.|$)|\.keystore$|\.jks$|credentials\.json$'){throw 'Credential artifact found in APK'}}
- $bundleResult=[ordered]@{status='passed-static-bundle-check';reviewedPublicConfigurationPresent=$true;knownTestAdminFixturesAbsent=$true;privilegedKeyPatternAbsent=$true;privilegedJwtRoleAbsent=$true;credentialArtifactsAbsent=$true;membershipReadSurfacePresent=$true;preparationSourceHashesMatch=$true;bundleBytes=$bytes.Length;bundleSha256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant();realAuthExecuted=$false;serverReadOnly=$false}
+ $bundleResult=[ordered]@{status='passed-static-bundle-check';reviewedPublicConfigurationPresent=$true;knownTestAdminFixturesAbsent=$true;privilegedKeyPatternAbsent=$true;privilegedJwtRoleAbsent=$true;credentialArtifactsAbsent=$true;membershipReadSurfacePresent=$true;preparationSourceHashesMatch=$true;bundleBytes=$bytes.Length;bundleSha256=(Get-Sha256Hex $bytes);realAuthExecuted=$false;serverReadOnly=$false}
  $bundleResult|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $folder 'bundle-check.json') -Encoding utf8
 }finally{$archive.Dispose()}
 foreach($p in $plan.android.permissions){if($usedPermissions -notcontains $p){throw 'Required candidate permission missing'}}
