@@ -6,7 +6,11 @@ A branch `claude/project-thread-fv2sey` parte de `release/connect-0.1.4-app` e j
 
 Num só APK de bancada, em emulador API 30 com Auth, banco e API locais, passaram: criar conta, abrir o link de confirmação, CPF ausente, inválido e repetido, abrir a conta, trocar a senha com código de 8 números, recusa da senha antiga e entrada com a nova. [Como montar e limites](../../tests/android-qa/README.md). Faltam o APK oficial assinado, um aparelho físico e um e-mail real.
 
-O pacote Web medido ficou em cerca de 410 mil bytes. O transporte da publicação aceita 414 mil. Conferir o tamanho antes de fechar o próximo lote.
+O envio de fotos passou no emulador Android 14 do GitHub e em 132 envios no Chromium, com o lote inteiro. Os testes recuperados no PR 4 acusaram um efeito do PR 5 na rolagem, corrigido na branch do lote em `recent-scroll-ownership.ts`.
+
+O caminho do APK oficial foi ensaiado por inteiro com Firebase e chave descartáveis: preparação, quatro arquiteturas, assinatura, `inspect-messaging39-apk.ps1` e pacote Web. [Como gerar e assinar](../../apps/mobile/candidates/messaging39/README.md).
+
+O pacote Web medido ficou em cerca de 411 mil bytes. O transporte da publicação aceita 414 mil. Conferir o tamanho antes de fechar o próximo lote.
 
 ## 27/12/2026 - Fila conferida com commits e notas
 
