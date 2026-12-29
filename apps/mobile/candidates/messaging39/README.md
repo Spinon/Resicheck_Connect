@@ -64,9 +64,9 @@ Copy-Item "$P/third-party" $W -Recurse
 Com o APK assinado e conferido, num clone da `main` com a automação já ajustada para esta versão:
 
 ```powershell
-$env:VERSION='0.1.5'; $env:BUILD='55'; $env:SOURCE_SHA='SHA_COMPLETO_DO_LOTE'
+$env:VERSION='0.1.6'; $env:BUILD='56'; $env:SOURCE_SHA='SHA_COMPLETO_DO_LOTE'
 $env:CONNECT_BUILD_TOOLS="$env:ANDROID_HOME\build-tools\36.0.0"
-python -B ops/connect-web/pack.py EXPORTACAO_WEB APK_ASSINADO NOTAS-0.1.5.md PASTA_NOVA
+python -B ops/connect-web/pack.py EXPORTACAO_WEB APK_ASSINADO NOTAS-0.1.6.md PASTA_NOVA
 python -B ops/connect-web/release.py PASTA_NOVA
 python -B ops/connect-web/test_release.py
 ```
