@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "project": "ResiCheck Connect (provisório)",
-  "updatedAt": "2026-12-27",
-  "currentFocus": "APP-290",
+  "updatedAt": "2026-12-29",
+  "currentFocus": "APP-054",
   "items": [
     {
       "id": "APP-001",
@@ -775,7 +775,7 @@
     {
       "id": "APP-007",
       "title": "Implementar conta individual com CPF e níveis de confirmação de identidade",
-      "status": "in_progress",
+      "status": "monitoring",
       "acceptance": [
         "Conta única por CPF, login e recuperação demonstrados sem enumeração pública de cadastro",
         "Validação de formato, consulta cadastral oficial, confirmação de contato e identidade mantêm estados distintos",
@@ -786,7 +786,7 @@
         "[R05] Consulta cadastral não comprova identidade; existência de empresa não comprova representação; evidência e prazo de guarda definidos.",
         "Andamento e próximo passo do próprio cadastro ficam compreensíveis após reinício, sem confundir login, solicitação recebida e identidade ativa, nem expor motivos internos ou logs."
       ],
-      "nextAction": "Lucas confirmou em 27/12/2026 que a regra de conta única por CPF continua valendo. A 0.1.0 passou a ativar a conta por e-mail confirmado, com o selo de identidade opcional e separado das permissões (commit e23a913). A 0.1.2 orienta quem já confirmou o cadastro (commits 341621d e c119bef). O cadastro voltou a exigir CPF e o servidor recusa CPF repetido. Contas existentes não mudam. Provado em servidor local, na Web exportada e em APK de bancada no emulador API 30, na branch do lote 0.1.5. Falta testar no APK candidato, publicar Web e APK e só então aplicar a migração 20261227150000.",
+      "nextAction": "Acompanhar a 0.1.5 em uso. Novos cadastros exigem CPF único. Login legado sem CPF confirmado na Web e no APK após a migração. Nenhuma alteração nas duplicidades preexistentes. Cadastro novo com confirmação e CPF provado em homologação isolada. A estrela continua opcional e não muda permissões. Evidências em docs/project/AMBIENTE.md, 28/12.",
       "evidence": [
         "supabase/maintenance/app007/README.md",
         "tests/unique-cpf-qa/README.md",
@@ -953,7 +953,7 @@
       "implementationEvidence": [],
       "deliveryPhase": "mvp-chat-or-applicable-release-stage",
       "mvpBlocking": true,
-      "lastReviewedAt": "2026-12-27"
+      "lastReviewedAt": "2026-12-28"
     },
     {
       "id": "APP-008",
@@ -2375,7 +2375,7 @@
       "acceptance": [
         "[R12] Testes negativos passam; sem conta privilegiada compartilhada; recuperação não contorna controles de identidade."
       ],
-      "nextAction": "Avisos públicos seguros agora integrados e comprovados no Phone8 em APP-203, preservando confirmação e recuperação. Auth individual/Keystore/restore explícito têm provas próprias. APP-204 registra expiração com app continuamente ativo; Recuperação de senha por código implementada e provada em Auth local, na Web exportada e em APK de bancada no emulador API 30, sem publicação. Em 27/12/2026 o modelo de e-mail foi aplicado no projeto hospedado e o remetente conferido. O emulador repetiu a jornada com código de 8 números, como no hospedado. Antes de publicar: testar com e-mail real e no APK candidato. Reenvio da confirmação e demais critérios R12 continuam pendentes, sem contornar identidade.",
+      "nextAction": "Avisos públicos seguros agora integrados e comprovados no Phone8 em APP-203, preservando confirmação e recuperação. Auth individual/Keystore/restore explícito têm provas próprias. APP-204 registra expiração com app continuamente ativo. Recuperação publicada na 0.1.5 e validada com códigos reais em caixas de QA na Web e no APK 55. Reenvio de confirmação e demais critérios R12 seguem pendentes.",
       "evidence": [
         "apps/mobile/tests/password-reset.test.ts",
         "tests/password-reset-qa/README.md",
@@ -4284,7 +4284,7 @@
         "Regressão, limites e trade-offs registrados; nenhum orçamento é apresentado como alcançado sem evidência",
         "Astra reformula efetivamente o frontend móvel de ponta a ponta, com linguagem visual coesa e fluxos preservados, medição antes/depois das transições e entrega conjunta web/APK."
       ],
-      "nextAction": "O reaproveitamento de miniaturas entrou na 0.0.39 (commits 442e727 e d45d36b). O relato de uma miniatura mostrar outra foto não foi reproduzido em teste, na Web montada nem no emulador Android 14 (PR 5). O mesmo PR corrige a foto presa no ícone na Web e a conversa que não descia até a foto enviada, e está na branch do lote 0.1.5. Falta testar câmera, aparelho físico, Safari e Firefox e medir em aparelho modesto.",
+      "nextAction": "0.1.6 (56) publicada em 29/12. Fotos e rolagem da 0.1.5 preservadas. Espera e retomada da foto verificadas, dois envios únicos e abertura na Web. Atualização Android 55 → 56 preservou a sessão. Ver AMBIENTE.md. Desenvolvimento pausado. Pendências anteriores de câmera, aparelho físico, Safari, Firefox e medições em aparelho modesto mantidas.",
       "evidence": [
         "docs/project/PROTOTIPO-E-DESEMPENHO.md",
         "docs/testing/ESTRATEGIA.md",
@@ -4317,7 +4317,7 @@
       ],
       "implementationEvidence": [],
       "scheduling": "Próxima frente imediatamente após APP-200, por pedido explícito de Lucas em 16/11/2026.",
-      "lastReviewedAt": "2026-12-27"
+      "lastReviewedAt": "2026-12-29"
     },
     {
       "id": "APP-055",
@@ -15923,7 +15923,7 @@
       "scope": "Slogan principal ResiCheck Connect; aplicar web agora e demais pontos no lote pertinente, sem APK isolado."
     }
   },
-  "implementationSummary": "Versão atual: 0.1.4 build 54, fonte 175a084. A Web foi publicada em 26/12 pela execução 51902917607 do Connect Web manual, na main. As notas declaram a versão disponível também no Android, mas o repositório não registra prova dela em emulador ou aparelho físico.",
+  "implementationSummary": "0.1.6 build 56 publicada na Web e no Android. Espera e retomada de fotos no chat. Fonte 47e601631d9f, publicação 52594112540. Sem migração. Otimização do servidor ainda não implantada. Desenvolvimento pausado.",
   "prototype": {
     "version": "0.1.0",
     "framework": {
