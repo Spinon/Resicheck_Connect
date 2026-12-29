@@ -57,6 +57,7 @@ export function ImageReviewComposer({review,sender,disabled=false,pick,renderTex
   {retryUpload&&<ImageUploadRetry onPress={()=>sender?.recover()}/>}
   </View>{canCancel&&<View style={s.cancel}><AudioButton icon="stop" label={preparing?'Cancelar preparação da imagem':'Cancelar imagem'} iconOnly onPress={cancel}/></View>}
   {status&&<Text style={s.caption} accessibilityLiveRegion="polite">{status}</Text>}
+  {delivery.phase==='inspection-paused'&&<Text style={s.caption} accessibilityLiveRegion="polite">{presentation.status}</Text>}
   {cancelNotice&&<Text accessibilityRole="alert" style={s.error}>Confirmação em andamento. Use Conferir.</Text>}
   {v.notice==='original-confirmation-required'&&<Text style={s.caption}>A versão leve não ficou adequada.</Text>}
   {v.notice==='unavailable'&&<Text accessibilityRole="alert" style={s.error}>Não foi possível preparar.</Text>}

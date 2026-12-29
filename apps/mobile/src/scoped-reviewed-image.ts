@@ -9,7 +9,7 @@ type Context=Readonly<{userId:string;sessionKey:string;companyId:string;conversa
  * Cancelling is definitive only BEFORE the send dispatch boundary. Upload/status
  * can finish later, but cannot publish a message without that explicit dispatch. */
 export function createScopedReviewedImage(input:Readonly<{enabled?:boolean;context:Context;current:()=>boolean;review:ReturnType<typeof createImageReview>;transport:Pick<ImageTransfer,'upload'|'status'|'commit'|'active'>;digest:(b:Uint8Array)=>Promise<string>;createId:()=>string;schedule:(f:()=>void,ms:number)=>()=>void;timeoutMs:number;inspectionTimeoutMs?:number;onSent?:()=>void}>){
- const d=Object.freeze({...input,context:Object.freeze({...input.context})}),context=d.context,preview=d.review.snapshot().preview,inspectionTimeout=d.inspectionTimeoutMs??60000;
+ const d=Object.freeze({...input,context:Object.freeze({...input.context})}),context=d.context,preview=d.review.snapshot().preview,inspectionTimeout=d.inspectionTimeoutMs??120000;
  if(![context.userId,context.companyId,context.conversationId].every(imageUuid)||!context.sessionKey||!Number.isSafeInteger(d.timeoutMs)||d.timeoutMs<1||d.timeoutMs>60000||!Number.isSafeInteger(inspectionTimeout)||inspectionTimeout<1||inspectionTimeout>120000)throw imageFailure();
  let closed=false,started=false,physical=false,cancelled=false,commitDispatched=false,inspectionStarted=false,inspectionExpired=false,uploadAcknowledged=false;
  let view:Readonly<{phase:ImageSendPhase;messageId:string|null;canCancel:boolean;confirmationStarted:boolean}>=Object.freeze({phase:(d.enabled===true?'review':'off')as ImageSendPhase,messageId:null as string|null,canCancel:false,confirmationStarted:false});
@@ -26,7 +26,12 @@ export function createScopedReviewedImage(input:Readonly<{enabled?:boolean;conte
  async function sendReady(attachmentId:string){if(!running()||!intent||commit)return;cancelDeadline();cancelPoll();const key=d.createId();if(!imageId(key))throw imageFailure();commit=Object.freeze({companyId:context.companyId,conversationId:context.conversationId,attachmentId,clientMessageId:key});publish('sending');
   try{const r=await bounded(s=>{if(!running()||s.aborted)throw imageFailure();commitDispatched=true;publish('sending');return d.transport.commit('send',commit!,s);});if(r.state!=='accepted')throw imageFailure();publish('sent',r.receipt.id);if(running())try{d.onSent?.();}catch{}}catch{if(running())publish(commitDispatched?'uncertain':'failed');}
  }
+ // Pending is a valid receipt, not a failed request. After the ramp, keep
+ // checking the same intent every 10 s until the original deadline. Manual
+ // checks share the cap and never extend the deadline or start a new upload.
  const checkDelays = [1000, 2000, 3000, 5000, 8000, 10000];
+ const maxChecks = 15, maxConsecutiveFailures = 6;
+ let failures = 0;
  function pauseInspection() {
   inspectionExpired = true;
   cancelPoll();
@@ -45,8 +50,8 @@ export function createScopedReviewedImage(input:Readonly<{enabled?:boolean;conte
  function poll() {
   cancelPoll();
   if (!running()) return;
-  if (inspectionExpired || polls >= checkDelays.length) { pauseInspection(); return; }
-  cancelPoll = d.schedule(() => { void recover(); }, checkDelays[polls]);
+  if (inspectionExpired || polls >= maxChecks || failures >= maxConsecutiveFailures) { pauseInspection(); return; }
+  cancelPoll = d.schedule(() => { void recover(); }, checkDelays[Math.min(polls, checkDelays.length - 1)]);
  }
  async function accept(r: Awaited<ReturnType<ImageTransfer['upload']>>) {
   if (!running()) return;
@@ -55,9 +60,10 @@ export function createScopedReviewedImage(input:Readonly<{enabled?:boolean;conte
   if (attachmentId !== null && attachmentId !== receipt.attachmentId) throw imageFailure();
   attachmentId = receipt.attachmentId;
   uploadAcknowledged = true;
+  failures = 0;
   if (receipt.state === 'ready') { await sendReady(attachmentId); return; }
   if (receipt.state === 'rejected') { cancelDeadline(); cancelPoll(); publish('rejected'); return; }
-  if (inspectionExpired || polls >= checkDelays.length) { pauseInspection(); return; }
+  if (inspectionExpired || polls >= maxChecks) { pauseInspection(); return; }
   deadline();
   publish('waiting');
   poll();
@@ -81,7 +87,8 @@ export function createScopedReviewedImage(input:Readonly<{enabled?:boolean;conte
   } catch {
    if (!running()) return;
    if (commit) { publish('uncertain'); return; }
-   if (inspectionExpired || polls >= checkDelays.length) { pauseInspection(); return; }
+   failures++;
+   if (inspectionExpired || polls >= maxChecks || failures >= maxConsecutiveFailures) { pauseInspection(); return; }
    publish(uploadAcknowledged ? 'inspection-unknown' : 'upload-unknown');
    poll();
   }

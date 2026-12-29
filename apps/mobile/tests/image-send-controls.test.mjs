@@ -7,6 +7,7 @@ for(const platform of['web','android'])test(platform+' inline image controls pre
 let view=render(props);assert(button(view,'Cancelar imagem'));assert(!nodes(view).some(n=>n?.type==='MediaWindow'));assert(!button(view,'Preservar detalhes do original'));button(view,'Cancelar imagem').props.onPress();view=render(props);assert(button(view,'Revisar imagem preservada'));assert.equal(cancels,1);assert.equal(discards,0);button(view,'Revisar imagem preservada').props.onPress();assert.equal(prepares,1);
 phase='inspection-paused';view=render(props);
 assert(nodes(view).includes('Envio pausado'));
+assert(nodes(view).some(t=>typeof t==='string' && t.includes('Toque na seta sobre a foto para conferir e concluir o envio')));
 const retry=v=>nodes(v).find(n=>n?.type==='ImageUploadRetry');
 assert(retry(view));
 assert(!button(view,'Conferir envio da imagem'));
@@ -42,7 +43,7 @@ test('sender retry uses the progress circle as an accessible upload action',()=>
  action.props.onPress();assert.equal(checks,1);
 });
 
-test('pressing the paused image checks the acknowledged upload and commits it once', async () => {
+async function imageControlsFixture(readyAt,inspectionTimeoutMs){
  const {createScopedReviewedImage}=await import('../src/scoped-reviewed-image.ts');
  const id=n=>'27100000-0000-4000-8000-'+String(n).padStart(12,'0');
  const context={userId:id(1),companyId:id(2),conversationId:id(3),sessionKey:'local-fixture'};
@@ -51,18 +52,27 @@ test('pressing the paused image checks the acknowledged upload and commits it on
  const calls=[],timers=new Map();
  const receipt=(c,state)=>({companyId:c.companyId,conversationId:c.conversationId,senderId:context.userId,
   clientUploadId:c.clientUploadId,sha256:c.sha256,byteLength:c.byteLength,attachmentId:id(4),state});
- let sequence=0;
- const sender=createScopedReviewedImage({enabled:true,context,review,current:()=>true,timeoutMs:500,inspectionTimeoutMs:7000,
+ let sequence=0,now=0;
+ const sender=createScopedReviewedImage({enabled:true,context,review,current:()=>true,timeoutMs:5000,inspectionTimeoutMs,
   digest:async()=>'a'.repeat(64),createId:()=>'fixture-'+ ++sequence,
-  schedule:(fn,ms)=>{timers.set(fn,ms);return ()=>timers.delete(fn);},
+  schedule:(fn,ms)=>{timers.set(fn,now+ms);return ()=>timers.delete(fn);},
   transport:{active:()=>true,
-   upload:async c=>{calls.push(['upload',c]);return receipt(c,'quarantined');},
-   status:async c=>{calls.push(['status',c]);return receipt(c,'ready');},
+   upload:async c=>{calls.push(['upload',c]);now+=3200;return receipt(c,'quarantined');},
+   status:async c=>{calls.push(['status',c]);now+=1800;return receipt(c,now>=readyAt?'ready':'quarantined');},
    commit:async(kind,c)=>{calls.push([kind,c]);return {state:'accepted',receipt:{id:id(5),sequence:1,acceptedAt:1}};}
   }});
+ return {sender,review,calls,timers,advance:async()=>{
+  const [fn,t]=[...timers].sort((a,b)=>a[1]-b[1])[0];
+  now=t;timers.delete(fn);fn();
+  await new Promise(resolve=>setImmediate(resolve));
+ }};
+}
+
+test('pressing the paused image checks the acknowledged upload and commits it once', async () => {
+ const {sender,review,calls,timers}=await imageControlsFixture(0,7000);
  try {
   await sender.start();
-  const deadline=[...timers].find(([,ms])=>ms===7000);
+  const deadline=[...timers].find(([,ms])=>ms===10200);
   assert.ok(deadline);
   deadline[0]();
   assert.equal(sender.snapshot().phase,'inspection-paused');
@@ -74,5 +84,24 @@ test('pressing the paused image checks the acknowledged upload and commits it on
   assert.deepEqual(calls.map(([kind])=>kind),['upload','status','send']);
   assert.equal(calls[0][1],calls[1][1]);
   assert(!nodes(render()).some(n=>n?.type==='ImageUploadRetry'));
+ } finally { sender.close(); }
+});
+
+for(const platform of ['web','android']) test(platform+' Enviar imagem completes on a slow inspection without another tap', async()=>{
+ const {sender,review,calls,timers,advance}=await imageControlsFixture(70810);
+ const render=load(platform),view=()=>render({review,sender,renderText:()=>null});
+ try {
+  const send=button(view(),'Enviar imagem');
+  assert.equal(send.props.disabled,false);
+  await send.props.onPress();
+  for(let i=0;i<15&&sender.snapshot().phase==='waiting';i++){
+   assert(button(view(),'Cancelar imagem'));
+   assert(!nodes(view()).some(n=>n?.type==='ImageUploadRetry'));
+   await advance();
+   if(i===5)assert.equal(sender.snapshot().phase,'waiting');
+  }
+  assert.equal(sender.snapshot().phase,'sent');
+  assert.deepEqual(calls.map(([kind])=>kind).filter(c=>c!=='status'),['upload','send']);
+  assert.equal(timers.size,0);
  } finally { sender.close(); }
 });

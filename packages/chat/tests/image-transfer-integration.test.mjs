@@ -43,10 +43,10 @@ test('default OFF, foreign company, oversized/malformed metadata and unknown ori
 test('private manifest cannot smuggle a URL, wrong identity or an extra authority field',()=>{
  for(const changed of [{...descriptor,objectKey:'q/'+objectId},{...descriptor,companyId:ids[5]},{...descriptor,width:16384,height:16384},{...descriptor,mime:'image/svg+xml'}])assert.throws(()=>decodeImageDescriptor(changed,command));
 });
-function reviewed(e){
+function reviewed(e, timer=schedule){
  let current=true;const fns=new Set(),source={uri:'file://owned/image.jpg',name:'Imagem sintética',bytes:bytes.length,mime:'image/jpeg'};
  const review=createImageReview({current:()=>current,subscribe:f=>{fns.add(f);return()=>fns.delete(f);}},{pick:async()=>source,prepare:async s=>({...s,width:2480,height:3508,mode:'original',profile:null}),owns:u=>u===source.uri,read:async()=>Uint8Array.from(bytes),release(){},dispose(){}});
- let ids=0;const create=()=>createScopedReviewedImage({enabled:true,context:{...scope,userId,sessionKey:'synthetic-session'},current:()=>current,review,transport:e.client,digest:async b=>hash(b),createId:()=>++ids===1?'upload-once':'message-once',schedule,timeoutMs:1000});
+ let ids=0;const create=()=>createScopedReviewedImage({enabled:true,context:{...scope,userId,sessionKey:'synthetic-session'},current:()=>current,review,transport:e.client,digest:async b=>hash(b),createId:()=>++ids===1?'upload-once':'message-once',schedule:timer,timeoutMs:1000});
  return{review,create,close(){current=false;for(const fn of fns)fn();}};
 }
 test('reviewed image: lost upload acknowledgement reconciles; does not upload twice',async()=>{
@@ -76,4 +76,41 @@ test('replaced owner while request is pending discards bytes and does not reuse 
  let live=true,resolveReply;const received=Uint8Array.from(bytes);const fns=new Set();let created=0;
  const read=createConversationImageRead({command,scope:{current:()=>live,subscribe:f=>{fns.add(f);return()=>fns.delete(f);}},transport:{active:()=>true,read:()=>new Promise(r=>resolveReply=r)},createResource:async()=>{created++;throw Error();}});
  const pending=read.load();live=false;for(const f of fns)f();resolveReply({descriptor,bytes:received});await pending;assert.equal(created,0);assert.ok(received.every(v=>v===0));assert.equal(read.snapshot().phase,'closed');
+});
+
+
+// Fake only the sender's clock and inspection time. The JPEG, transfer
+// protocol, handler, scoped review and receipt verification run normally.
+for (const readyAt of [70_810, 99_000]) test('late inspection at '+readyAt+' ms publishes once without another tap',async()=>{
+ const timers=new Map(),e=environment();
+ let now=0;
+ const r=reviewed(e,(fn,ms)=>{timers.set(fn,now+ms);return()=>timers.delete(fn);});
+ await r.review.select();
+ const sender=r.create();
+ try {
+  await sender.start();
+  let checks=0;
+  while (sender.snapshot().phase==='waiting' && checks++<16) {
+   const [fn,time]=[...timers].sort((a,b)=>a[1]-b[1])[0];
+   now=time;
+   if(now>=readyAt)e.inspect();
+   assert.equal(e.stats().commits,0);
+   timers.delete(fn);
+   fn();
+   await new Promise(resolve=>setImmediate(resolve));
+  }
+  assert.equal(sender.snapshot().phase,'sent');
+  assert.equal(sender.snapshot().messageId,messageId);
+  assert.ok(now>=readyAt && now<=readyAt+10_000);
+  assert.equal(timers.size,0);
+  await Promise.all([sender.start(),sender.recover()]);
+  assert.equal(e.stats().uploads,1);
+  assert.equal(e.stats().objects,1);
+  assert.equal(e.stats().commits,1);
+  for(let i=0;i<2;i++){
+   const image=await e.client.read(command,signal());
+   assert.equal(hash(image.bytes),sha256);
+   image.bytes.fill(0);
+  }
+ } finally {sender.close();r.close();e.client.close();}
 });
