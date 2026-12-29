@@ -208,7 +208,7 @@ Evidências: docs/product/FLUXOS-E-IDENTIDADE.md, docs/research/INTEGRACAO.md, d
 
 Estado: in_progress
 
-Revisado em: 2026-12-27
+Revisado em: 2026-12-28
 
 - Login administrativo separado do cadastro público, com autenticação reforçada e privilégios definidos
 - Painel lista empresas e usuários e oferece auditoria e logs necessários com dados minimizados
@@ -218,7 +218,7 @@ Revisado em: 2026-12-27
 - Dados exclusivos de ADM, logs restritos e informações de desenvolvimento não aparecem ao gestor, funcionário ou paciente por interface/API/push/exportação
 - [R10] Gestor/admin não leem chat clínico por padrão; suporte excepcional tem finalidade, prazo e trilha.
 
-Próxima ação: O painel ADM com vínculos, moderação e feedback entrou na 0.0.39 (commits 6e8e5e7 e 7686280), e a busca de empresas, usuários e pendências na 0.0.40 (commit 33cf3ea). O fechamento da 0.0.39 (commit bba334a) registra consulta com MFA na prévia hospedada e deixa sem prova o uso administrativo na raiz pública. Faltam essa prova, a consulta de logs e a conferência no Android.
+Próxima ação: O painel ADM com vínculos, moderação e feedback entrou na 0.0.39 (commits 6e8e5e7 e 7686280), e a busca de empresas, usuários e pendências na 0.0.40 (commit 33cf3ea). O fechamento da 0.0.39 (commit bba334a) registra consulta com MFA na prévia hospedada e deixa sem prova o uso administrativo na raiz pública. Faltam essa prova, a consulta de logs e a conferência no Android. Em 28/12/2026, somente a concessão inicial do ADM proprietário passou a prazo indeterminado. Mantidos MFA, revogação e escopo. Migração 20261229002613 e testes em AMBIENTE.md. Ajuste operacional encerrado, sem reabrir o lote.
 
 Evidências: docs/product/FLUXOS-E-IDENTIDADE.md, docs/testing/ESTRATEGIA.md, docs/architecture/CLASSIFICACAO-E-PERMISSOES.md, docs/research/INTEGRACAO.md, docs/delivery/NOTAS-0.0.39.md, docs/delivery/NOTAS-0.0.40.md, apps/mobile/src/AdminDirectory.tsx, apps/mobile/src/MembershipAdminSurface.tsx, apps/mobile/tests/moderation-menu-session.test.ts
 
